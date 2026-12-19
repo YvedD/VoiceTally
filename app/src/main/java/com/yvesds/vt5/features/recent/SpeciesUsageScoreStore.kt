@@ -5,9 +5,20 @@ package com.yvesds.vt5.features.recent
 import android.content.Context
 import android.util.Log
 import androidx.core.content.edit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Score-based "favorites" for species, based on usage across the last 7 days.
@@ -43,6 +54,14 @@ object SpeciesUsageScoreStore {
      * where lambda = ln(2)/halfLifeDays
      */
     private const val HALF_LIFE_DAYS = 30.0
+    private const val SAVE_DEBOUNCE_MS = 2_000L
+
+    private val stateLock = Any()
+    private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val flushMutex = Mutex()
+    @Volatile
+    private var debounceSaveJob: Job? = null
+    private val dirtyContexts = ConcurrentHashMap<String, Context>()
 
     private val memCacheByContext = ConcurrentHashMap<String, State>()
 
@@ -67,58 +86,110 @@ object SpeciesUsageScoreStore {
 
     @Suppress("unused")
     fun startNewSession(context: Context) {
-        val st = load(context)
+        val appContext = context.applicationContext
         val now = System.currentTimeMillis()
-        val sid = st.nextSessionId++
+        synchronized(stateLock) {
+            val st = load(appContext)
+            val sid = st.nextSessionId++
 
-        st.sessions.add(0, Session(id = sid, startedMs = now, speciesIds = LinkedHashSet()))
-        trimSessions(st)
-        pruneState(st, now)
-        save(context, st)
+            st.sessions.add(0, Session(id = sid, startedMs = now, speciesIds = LinkedHashSet()))
+            trimSessions(st)
+            pruneState(st, now)
+        }
+        markDirtyAndScheduleSave(appContext)
     }
 
     @Suppress("unused")
     fun recordUse(context: Context, soortId: String) {
-        val st = load(context)
+        val appContext = context.applicationContext
         val now = System.currentTimeMillis()
-        pruneState(st, now)
 
-        val session = st.sessions.firstOrNull() ?: run {
-            // Ensure there is a session (defensive). If none, start one.
-            val sid = st.nextSessionId++
-            val s = Session(id = sid, startedMs = now, speciesIds = LinkedHashSet())
-            st.sessions.add(0, s)
-            trimSessions(st)
-            s
+        storeScope.launch {
+            synchronized(stateLock) {
+                val st = load(appContext)
+                pruneState(st, now)
+
+                val session = st.sessions.firstOrNull() ?: run {
+                    // Ensure there is a session (defensive). If none, start one.
+                    val sid = st.nextSessionId++
+                    val s = Session(id = sid, startedMs = now, speciesIds = LinkedHashSet())
+                    st.sessions.add(0, s)
+                    trimSessions(st)
+                    s
+                }
+
+                // Update session membership
+                session.speciesIds.add(soortId)
+
+                // Decay existing score first
+                val entry = st.entries[soortId]
+                val decayedScore = entry?.let { decayScore(it.score, it.lastUsedMs, now) } ?: 0.0
+
+                // Boost: 1.0 per use
+                val boost = 1.0
+                val newScore = decayedScore + boost
+
+                if (entry == null) {
+                    st.entries[soortId] = Entry(
+                        soortId = soortId,
+                        score = newScore,
+                        lastUsedMs = now,
+                        lastSessionId = session.id
+                    )
+                } else {
+                    entry.score = newScore
+                    entry.lastUsedMs = now
+                    entry.lastSessionId = session.id
+                }
+
+                pruneState(st, now)
+            }
+            markDirtyAndScheduleSave(appContext)
         }
+    }
 
-        // Update session membership
-        session.speciesIds.add(soortId)
-
-        // Decay existing score first
-        val entry = st.entries[soortId]
-        val decayedScore = entry?.let { decayScore(it.score, it.lastUsedMs, now) } ?: 0.0
-
-        // Boost: 1.0 per use; +0.5 extra if within latest session.
-        val boost = 1.0
-        val newScore = decayedScore + boost
-
-        if (entry == null) {
-            st.entries[soortId] = Entry(
-                soortId = soortId,
-                score = newScore,
-                lastUsedMs = now,
-                lastSessionId = session.id
-            )
-        } else {
-            entry.score = newScore
-            entry.lastUsedMs = now
-            entry.lastSessionId = session.id
+    /**
+     * Schrijft eventuele openstaande (gedebounced) wijzigingen direct weg naar SharedPreferences.
+     * Veilig om aan te roepen vanuit onPause().
+     */
+    suspend fun flushPendingWrites(context: Context) = withContext(Dispatchers.IO + NonCancellable) {
+        val appContext = context.applicationContext
+        synchronized(stateLock) {
+            debounceSaveJob?.cancel()
+            debounceSaveJob = null
         }
+        flushContext(appContext)
+    }
 
-        pruneState(st, now)
+    private fun markDirtyAndScheduleSave(appContext: Context) {
+        synchronized(stateLock) {
+            dirtyContexts[cacheKey(appContext)] = appContext
+            debounceSaveJob?.cancel()
+            debounceSaveJob = storeScope.launch {
+                delay(SAVE_DEBOUNCE_MS.milliseconds)
+                flushAllDirty()
+            }
+        }
+    }
 
-        save(context, st)
+    private suspend fun flushAllDirty() {
+        val contexts = dirtyContexts.values.toList()
+        for (ctx in contexts) {
+            flushContext(ctx)
+        }
+    }
+
+    private suspend fun flushContext(appContext: Context) {
+        val ck = cacheKey(appContext)
+        flushMutex.withLock {
+            val encoded = synchronized(stateLock) {
+                if (!dirtyContexts.containsKey(ck)) return
+                dirtyContexts.remove(ck)
+                val state = memCacheByContext[ck] ?: return
+                encodeState(state)
+            }
+            saveEncoded(appContext, encoded)
+        }
     }
 
     /**
@@ -128,19 +199,21 @@ object SpeciesUsageScoreStore {
      */
     @Suppress("unused")
     fun getTopSpeciesIds(context: Context, limit: Int): List<String> {
-        val st = load(context)
         val now = System.currentTimeMillis()
-        pruneState(st, now)
+        val sorted = synchronized(stateLock) {
+            val st = load(context.applicationContext)
+            pruneState(st, now)
 
-        val sorted = st.entries.values
-            .asSequence()
-            .filter { isWithinRecentWindow(it.lastUsedMs, now) }
-            .map { e ->
-                val scoreNow = decayScore(e.score, e.lastUsedMs, now)
-                e.soortId to scoreNow
-            }
-            .sortedWith(compareByDescending<Pair<String, Double>> { it.second }.thenBy { it.first })
-            .toList()
+            st.entries.values
+                .asSequence()
+                .filter { isWithinRecentWindow(it.lastUsedMs, now) }
+                .map { e ->
+                    val scoreNow = decayScore(e.score, e.lastUsedMs, now)
+                    e.soortId to scoreNow
+                }
+                .sortedWith(compareByDescending<Pair<String, Double>> { it.second }.thenBy { it.first })
+                .toList()
+        }
 
         return if (limit <= 0) {
             sorted.map { it.first }
@@ -154,16 +227,18 @@ object SpeciesUsageScoreStore {
      */
     @Suppress("unused")
     fun getRecents(context: Context, limit: Int): List<Pair<String, Long>> {
-        val st = load(context)
         val now = System.currentTimeMillis()
-        pruneState(st, now)
+        val sorted = synchronized(stateLock) {
+            val st = load(context.applicationContext)
+            pruneState(st, now)
 
-        val sorted = st.entries.values
-            .asSequence()
-            .filter { isWithinRecentWindow(it.lastUsedMs, now) }
-            .sortedByDescending { it.lastUsedMs }
-            .map { it.soortId to it.lastUsedMs }
-            .toList()
+            st.entries.values
+                .asSequence()
+                .filter { isWithinRecentWindow(it.lastUsedMs, now) }
+                .sortedByDescending { it.lastUsedMs }
+                .map { it.soortId to it.lastUsedMs }
+                .toList()
+        }
 
         return if (limit <= 0) sorted else sorted.take(limit.coerceAtMost(MAX_ALL_CAP))
     }
@@ -226,11 +301,10 @@ object SpeciesUsageScoreStore {
         return state
     }
 
-    private fun save(context: Context, state: State) {
-        memCacheByContext[cacheKey(context)] = state
+    private fun saveEncoded(context: Context, encoded: String) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.edit {
-            putString(KEY_STATE, encodeState(state))
+            putString(KEY_STATE, encoded)
         }
     }
 
@@ -309,6 +383,11 @@ object SpeciesUsageScoreStore {
 
     @Suppress("unused")
     fun invalidateCache() {
-        memCacheByContext.clear()
+        synchronized(stateLock) {
+            debounceSaveJob?.cancel()
+            debounceSaveJob = null
+            dirtyContexts.clear()
+            memCacheByContext.clear()
+        }
     }
 }

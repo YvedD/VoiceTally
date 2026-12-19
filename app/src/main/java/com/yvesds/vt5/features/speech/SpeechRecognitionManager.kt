@@ -63,9 +63,12 @@ class SpeechRecognitionManager(private val activity: Activity) {
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var isListening = false
-    private var availableSpecies = HashMap<String, String>()
-    private var normalizedToOriginal = HashMap<String, String>()
+    @Volatile
+    private var availableSpecies: Map<String, String> = HashMap()
+    @Volatile
+    private var normalizedToOriginal: Map<String, String> = HashMap()
 
+    @Volatile
     private var phoneticIndex: PhoneticIndex? = null
     private val parsingBuffer = SpeechParsingBuffer()
 
@@ -74,8 +77,6 @@ class SpeechRecognitionManager(private val activity: Activity) {
     private var onHypothesesListener: ((List<Pair<String, Float>>, List<String>) -> Unit)? = null
     private var onListeningStateListener: ((ListeningState) -> Unit)? = null
     private var onErrorListener: ((errorCode: Int, message: String) -> Unit)? = null
-
-    private val normalizeStringBuilder = StringBuilder(100)
 
     private val aliasRepository: AliasRepository by lazy {
         AliasRepository.getInstance(activity)
@@ -100,6 +101,9 @@ class SpeechRecognitionManager(private val activity: Activity) {
     }
     private val parsingDispatcher = parsingExecutor.asCoroutineDispatcher()
     private val parsingScope = CoroutineScope(parsingDispatcher + SupervisorJob())
+    private val indexBuildScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+    @Volatile
+    private var speciesIndexBuildJob: Job? = null
 
     // session id and current parse job for cancelling/ignoring stale parses
     private val lastSessionId = AtomicInteger(0)
@@ -229,28 +233,42 @@ class SpeechRecognitionManager(private val activity: Activity) {
     }
 
     fun setAvailableSpecies(speciesMap: Map<String, String>) {
-        val newMap = HashMap<String, String>(speciesMap.size * 2)
-        val newNormalizedMap = HashMap<String, String>(speciesMap.size * 2)
-        newMap.putAll(speciesMap)
-        for ((name, id) in speciesMap) {
-            val normalized = normalizeSpeciesName(name)
-            newNormalizedMap[normalized] = name
-        }
-        availableSpecies = newMap
-        normalizedToOriginal = newNormalizedMap
-
-        try {
-            val entries = ArrayList<PhoneticEntry>(speciesMap.size)
-            for ((name, id) in speciesMap) {
-                val words = name.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-                val phoneticWords = words.map { word ->
-                    PhoneticWord(word, ColognePhonetic.encode(word))
-                }
-                entries.add(PhoneticEntry(id, name, phoneticWords))
+        val snapshot = HashMap(speciesMap)
+        speciesIndexBuildJob?.cancel()
+        speciesIndexBuildJob = indexBuildScope.launch {
+            val newMap = HashMap<String, String>(snapshot.size * 2)
+            val newNormalizedMap = HashMap<String, String>(snapshot.size * 2)
+            newMap.putAll(snapshot)
+            for ((name, _) in snapshot) {
+                ensureActive()
+                val normalized = normalizeSpeciesName(name)
+                newNormalizedMap[normalized] = name
             }
-            phoneticIndex = PhoneticIndex(entries)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error building phonetic index", e)
+
+            val newPhoneticIndex = try {
+                val entries = ArrayList<PhoneticEntry>(snapshot.size)
+                for ((name, id) in snapshot) {
+                    ensureActive()
+                    val words = name.lowercase(Locale.ROOT).split(Regex("\\s+")).filter { it.isNotEmpty() }
+                    val phoneticWords = words.map { word ->
+                        PhoneticWord(word, ColognePhonetic.encode(word))
+                    }
+                    entries.add(PhoneticEntry(id, name, phoneticWords))
+                }
+                PhoneticIndex(entries)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Error building phonetic index", e)
+                null
+            }
+
+            ensureActive()
+            availableSpecies = newMap
+            normalizedToOriginal = newNormalizedMap
+            if (newPhoneticIndex != null) {
+                phoneticIndex = newPhoneticIndex
+            }
         }
     }
 
@@ -280,7 +298,9 @@ class SpeechRecognitionManager(private val activity: Activity) {
         try {
             stopListening()
             currentParseJob?.cancel()
+            speciesIndexBuildJob?.cancel()
             parsingScope.cancel()
+            indexBuildScope.cancel()
 
             try { parsingDispatcher.close() } catch (ex: Exception) { try { parsingExecutor.shutdownNow() } catch (_: Exception) {} }
 
@@ -637,31 +657,31 @@ class SpeechRecognitionManager(private val activity: Activity) {
     // ------------------------
 
     private fun normalize(text: String): String {
-        normalizeStringBuilder.setLength(0)
+        val sb = StringBuilder(text.length)
         val lowercase = text.lowercase(Locale.ROOT)
         for (c in lowercase) {
             when {
-                c.isLetterOrDigit() -> normalizeStringBuilder.append(c)
-                c.isWhitespace() -> normalizeStringBuilder.append(' ')
+                c.isLetterOrDigit() -> sb.append(c)
+                c.isWhitespace() -> sb.append(' ')
                 else -> {}
             }
         }
         var i = 0
-        while (i < normalizeStringBuilder.length - 1) {
-            if (normalizeStringBuilder[i] == ' ' && normalizeStringBuilder[i + 1] == ' ') {
-                normalizeStringBuilder.deleteCharAt(i)
+        while (i < sb.length - 1) {
+            if (sb[i] == ' ' && sb[i + 1] == ' ') {
+                sb.deleteCharAt(i)
             } else {
                 i++
             }
         }
         var start = 0
-        var end = normalizeStringBuilder.length - 1
-        while (start <= end && normalizeStringBuilder[start] == ' ') start++
-        while (end >= start && normalizeStringBuilder[end] == ' ') end--
-        return if (start > 0 || end < normalizeStringBuilder.length - 1) {
-            normalizeStringBuilder.substring(start, end + 1)
+        var end = sb.length - 1
+        while (start <= end && sb[start] == ' ') start++
+        while (end >= start && sb[end] == ' ') end--
+        return if (start > 0 || end < sb.length - 1) {
+            sb.substring(start, end + 1)
         } else {
-            normalizeStringBuilder.toString()
+            sb.toString()
         }
     }
 
@@ -705,31 +725,31 @@ class SpeechRecognitionManager(private val activity: Activity) {
     private fun isDigitOne(token: String): Boolean = token == "1"
 
     private fun normalizeSpeciesName(name: String): String {
-        normalizeStringBuilder.setLength(0)
+        val sb = StringBuilder(name.length)
         val lowercase = name.lowercase(Locale.ROOT)
         for (c in lowercase) {
             when {
-                c.isLetterOrDigit() -> normalizeStringBuilder.append(c)
-                c.isWhitespace() -> normalizeStringBuilder.append(' ')
-                else -> normalizeStringBuilder.append(' ')
+                c.isLetterOrDigit() -> sb.append(c)
+                c.isWhitespace() -> sb.append(' ')
+                else -> sb.append(' ')
             }
         }
         var i = 0
-        while (i < normalizeStringBuilder.length - 1) {
-            if (normalizeStringBuilder[i] == ' ' && normalizeStringBuilder[i + 1] == ' ') {
-                normalizeStringBuilder.deleteCharAt(i)
+        while (i < sb.length - 1) {
+            if (sb[i] == ' ' && sb[i + 1] == ' ') {
+                sb.deleteCharAt(i)
             } else {
                 i++
             }
         }
         var start = 0
-        var end = normalizeStringBuilder.length - 1
-        while (start <= end && normalizeStringBuilder[start] == ' ') start++
-        while (end >= start && normalizeStringBuilder[end] == ' ') end--
-        val trimmed = if (start > 0 || end < normalizeStringBuilder.length - 1) {
-            normalizeStringBuilder.substring(start, end + 1)
+        var end = sb.length - 1
+        while (start <= end && sb[start] == ' ') start++
+        while (end >= start && sb[end] == ' ') end--
+        val trimmed = if (start > 0 || end < sb.length - 1) {
+            sb.substring(start, end + 1)
         } else {
-            normalizeStringBuilder.toString()
+            sb.toString()
         }
         val words = trimmed.split(' ')
         val result = StringBuilder(trimmed.length)

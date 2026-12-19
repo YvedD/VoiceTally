@@ -3,15 +3,26 @@ package com.yvesds.vt5.features.recent
 import android.content.Context
 import android.util.Log
 import androidx.core.content.edit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Verbeterde 'recent gebruikt' opslag met in-memory caching.
  * - Bewaart max [DEFAULT_MAX_RECENTS] soortIDs met laatste gebruikstijd, meest recent eerst.
- * - recordUse() promoot of voegt toe; trimt lijst.
- * - Optimalisaties: in-memory caching voor snellere toegang zonder IO
+ * - recordUse() werkt direct in-memory (O(1)) en schrijft gedebounced op Dispatchers.IO.
+ * - flushPendingWrites() garandeert dat openstaande wijzigingen bij onPause() worden opgeslagen.
  *
  * Let op:
  * - Deze store is globaal (app-breed), niet telpost-specifiek.
@@ -22,31 +33,94 @@ object RecentSpeciesStore {
     private const val PREFS = "recent_species_prefs"
     private const val KEY = "recent_species_list"
     private const val DEFAULT_MAX_RECENTS = 30 // maximum aantal recente soorten
+    private const val SAVE_DEBOUNCE_MS = 2_000L
+
+    private val stateLock = Any()
+    private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val flushMutex = Mutex()
+    @Volatile
+    private var debounceSaveJob: Job? = null
+    @Volatile
+    private var legacyDirty = false
+    private var legacyRecentsCache: MutableList<Pair<String, Long>>? = null
 
     // In-memory cache van recente soorten
+    @Volatile
     private var cachedRecents: List<Pair<String, Long>>? = null
-    // Memory-efficient lookup voor membership checks
+    // Memory-efficient lookup voor membership checks (atomair vervangen voor lock-vrije reads)
+    @Volatile
     private var cachedRecentIdsSet = ConcurrentHashMap<String, Boolean>()
 
     /**
-     * Registreer het gebruik van een soort-id.
-     * Houdt legacy "recents" bij én voedt het nieuw score/decay systeem.
+     * Registreer het gebruik van een soort-id (non-blocking op Main).
+     * Houdt legacy "recents" bij én voedt het score/decay systeem gedebounced op Dispatchers.IO.
      */
     fun recordUse(context: Context, soortId: String, maxEntries: Int = DEFAULT_MAX_RECENTS) {
-        // NEW score-based favorites model
-        SpeciesUsageScoreStore.recordUse(context, soortId)
-
-        // Legacy recents list (kept for backwards compatibility)
-        val list = load(context).toMutableList()
+        val appContext = context.applicationContext
         val now = System.currentTimeMillis()
-        val without = list.filterNot { it.first == soortId }
-        val updated = listOf(soortId to now) + without
-        save(context, updated.take(maxEntries))
 
-        // Update cache
-        cachedRecents = updated.take(maxEntries)
-        cachedRecentIdsSet.clear()
-        cachedRecents?.forEach { (id, _) -> cachedRecentIdsSet[id] = true }
+        // Directe O(1) in-memory markering zonder disk-I/O
+        cachedRecentIdsSet[soortId] = true
+
+        // Score-based favorites model (non-blocking, gedebounced op Dispatchers.IO)
+        SpeciesUsageScoreStore.recordUse(appContext, soortId)
+
+        // Legacy recents list (kept for backwards compatibility, gedebounced op Dispatchers.IO)
+        storeScope.launch {
+            synchronized(stateLock) {
+                val list = legacyRecentsCache ?: load(appContext).toMutableList().also {
+                    legacyRecentsCache = it
+                }
+                list.removeAll { it.first == soortId }
+                list.add(0, soortId to now)
+                if (list.size > maxEntries) {
+                    list.subList(maxEntries, list.size).clear()
+                }
+                val snapshot = list.toList()
+                cachedRecents = snapshot
+                val newSet = ConcurrentHashMap<String, Boolean>(snapshot.size)
+                snapshot.forEach { (id, _) -> newSet[id] = true }
+                cachedRecentIdsSet = newSet
+                legacyDirty = true
+            }
+            scheduleDebouncedLegacySave(appContext)
+        }
+    }
+
+    /**
+     * Flusht openstaande (gedebounced) writes van zowel SpeciesUsageScoreStore als legacy recents.
+     * Veilig aan te roepen vanuit onPause().
+     */
+    suspend fun flushPendingWrites(context: Context) = withContext(Dispatchers.IO + NonCancellable) {
+        val appContext = context.applicationContext
+        SpeciesUsageScoreStore.flushPendingWrites(appContext)
+
+        synchronized(stateLock) {
+            debounceSaveJob?.cancel()
+            debounceSaveJob = null
+        }
+        flushLegacy(appContext)
+    }
+
+    private fun scheduleDebouncedLegacySave(appContext: Context) {
+        synchronized(stateLock) {
+            debounceSaveJob?.cancel()
+            debounceSaveJob = storeScope.launch {
+                delay(SAVE_DEBOUNCE_MS.milliseconds)
+                flushLegacy(appContext)
+            }
+        }
+    }
+
+    private suspend fun flushLegacy(appContext: Context) {
+        flushMutex.withLock {
+            val snapshot = synchronized(stateLock) {
+                if (!legacyDirty) return
+                legacyDirty = false
+                legacyRecentsCache?.toList() ?: return
+            }
+            save(appContext, snapshot)
+        }
     }
 
     /**
@@ -56,8 +130,9 @@ object RecentSpeciesStore {
     fun getRecents(context: Context): List<Pair<String, Long>> {
         val loaded = SpeciesUsageScoreStore.getRecents(context, limit = 0)
         cachedRecents = loaded
-        cachedRecentIdsSet.clear()
-        loaded.forEach { (id, _) -> cachedRecentIdsSet[id] = true }
+        val newSet = ConcurrentHashMap<String, Boolean>(loaded.size)
+        loaded.forEach { (id, _) -> newSet[id] = true }
+        cachedRecentIdsSet = newSet
         return loaded
     }
 
@@ -125,7 +200,13 @@ object RecentSpeciesStore {
      */
     @Suppress("unused")
     fun invalidateCache() {
-        cachedRecents = null
-        cachedRecentIdsSet.clear()
+        synchronized(stateLock) {
+            debounceSaveJob?.cancel()
+            debounceSaveJob = null
+            legacyDirty = false
+            legacyRecentsCache = null
+            cachedRecents = null
+            cachedRecentIdsSet = ConcurrentHashMap()
+        }
     }
 }

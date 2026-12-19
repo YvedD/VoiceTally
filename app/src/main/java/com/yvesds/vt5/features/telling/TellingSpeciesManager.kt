@@ -196,7 +196,9 @@ class TellingSpeciesManager(
                     tegelBeheer.verhoogSoortAantal(speciesId, extractedCount)
                 }
             }
-            onTilesUpdated?.invoke()
+            if (added) {
+                onTilesUpdated?.invoke()
+            }
             val maxRecents = InstellingenScherm.getMaxFavorieten(activity)
                 .let { if (it == InstellingenScherm.MAX_FAVORIETEN_ALL) com.yvesds.vt5.features.recent.SpeciesUsageScoreStore.MAX_ALL_CAP else it }
             RecentSpeciesStore.recordUse(activity, speciesId, maxEntries = maxRecents)
@@ -240,7 +242,6 @@ class TellingSpeciesManager(
         val maxRecents3 = InstellingenScherm.getMaxFavorieten(activity)
             .let { if (it == InstellingenScherm.MAX_FAVORIETEN_ALL) com.yvesds.vt5.features.recent.SpeciesUsageScoreStore.MAX_ALL_CAP else it }
         RecentSpeciesStore.recordUse(activity, soortId, maxEntries = maxRecents3)
-        onTilesUpdated?.invoke()
     }
 
     /**
@@ -251,7 +252,6 @@ class TellingSpeciesManager(
         val maxRecents3 = InstellingenScherm.getMaxFavorieten(activity)
             .let { if (it == InstellingenScherm.MAX_FAVORIETEN_ALL) com.yvesds.vt5.features.recent.SpeciesUsageScoreStore.MAX_ALL_CAP else it }
         RecentSpeciesStore.recordUse(activity, soortId, maxEntries = maxRecents3)
-        onTilesUpdated?.invoke()
     }
 
     /**

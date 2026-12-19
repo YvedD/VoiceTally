@@ -176,6 +176,9 @@ class TellingScherm : AppCompatActivity() {
     private var restoredFromSavedEnvelope = false
     private var historicalReopenSession = false
 
+    // Diff guard so PhoneticIndex / selected species map only rebuilds when species IDs change
+    private var lastSyncedSpeciesIds: Set<String> = emptySet()
+
     // Master-client state
     private var mcPairingManager: PairingManager? = null
     private var mcEventProcessor: MasterEventProcessor? = null
@@ -1048,7 +1051,9 @@ class TellingScherm : AppCompatActivity() {
         lifecycleScope.launch {
             // 1. Voeg de tegel toe aan het scherm indien nog niet aanwezig
             val addedNewTile = tegelBeheer.voegSoortToeIndienNodig(resolved.soortId, resolved.dutchName, 1)
-            if (!addedNewTile) {
+            if (addedNewTile) {
+                updateSelectedSpeciesMap()
+            } else {
                 // Tegel bestond al: verhoog het aantal met +1
                 tegelBeheer.verhoogSoortAantal(resolved.soortId, 1)
             }
@@ -1710,6 +1715,7 @@ class TellingScherm : AppCompatActivity() {
         }
         lifecycleScope.launch {
             tileTapAggregationManager.flushAllAndAwait()
+            RecentSpeciesStore.flushPendingWrites(this@TellingScherm)
 
             // Always persist the latest envelope snapshot as a safety net
             withContext(Dispatchers.IO) {
@@ -1792,14 +1798,6 @@ class TellingScherm : AppCompatActivity() {
 
         speciesManager.updateSoortCountInternal(row.soortId, delta)
         tileTapAggregationManager.registerTap(row.soortId, row.naam, delta)
-
-        RecentSpeciesStore.recordUse(
-            this,
-            row.soortId,
-            maxEntries = InstellingenScherm.getMaxFavorieten(this).let {
-                if (it == InstellingenScherm.MAX_FAVORIETEN_ALL) SpeciesUsageScoreStore.MAX_ALL_CAP else it
-            }
-        )
     }
 
 
@@ -1871,7 +1869,6 @@ class TellingScherm : AppCompatActivity() {
                 speciesManager.collectFinalAsRecord(speciesId, count)
             }
         }
-        RecentSpeciesStore.recordUse(this, speciesId, maxEntries = InstellingenScherm.getMaxFavorieten(this).let { if (it == InstellingenScherm.MAX_FAVORIETEN_ALL) SpeciesUsageScoreStore.MAX_ALL_CAP else it })
     }
 
     private fun handleRecognizedCandidate(utteranceId: String?, candidate: Candidate, count: Int, isReturn: Boolean = false) {
@@ -1893,7 +1890,6 @@ class TellingScherm : AppCompatActivity() {
                 speciesManager.collectFinalAsRecord(speciesId, count)
             }
         }
-        RecentSpeciesStore.recordUse(this, speciesId, maxEntries = InstellingenScherm.getMaxFavorieten(this).let { if (it == InstellingenScherm.MAX_FAVORIETEN_ALL) SpeciesUsageScoreStore.MAX_ALL_CAP else it })
     }
 
     /**
@@ -2084,12 +2080,6 @@ class TellingScherm : AppCompatActivity() {
             .setItems(items) { _, which ->
                 val chosen = candidates[which]
                 handleRecognizedCandidate(utteranceId, chosen, count)
-                RecentSpeciesStore.recordUse(
-                    this,
-                    chosen.speciesId,
-                    maxEntries = InstellingenScherm.getMaxFavorieten(this).let { if (it == InstellingenScherm.MAX_FAVORIETEN_ALL) SpeciesUsageScoreStore.MAX_ALL_CAP else it }
-                )
-
             }
             .setNegativeButton("Annuleer", null)
             .show()
@@ -2207,17 +2197,18 @@ class TellingScherm : AppCompatActivity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (::speechHandler.isInitialized && speechHandler.handleKeyDown(keyCode, event)) {
-            updateSelectedSpeciesMap()
             return true
         }
         return super.onKeyDown(keyCode, event)
     }
 
     private fun updateSelectedSpeciesMap() {
+        if (!::speechHandler.isInitialized || !speechHandler.isInitialized()) return
         val speciesMap = tegelBeheer.buildSelectedSpeciesMap()
-        if (::speechHandler.isInitialized) {
-            speechHandler.buildSelectedSpeciesMap(speciesMap)
-        }
+        val currentIds = speciesMap.keys
+        if (currentIds == lastSyncedSpeciesIds) return
+        lastSyncedSpeciesIds = currentIds.toSet()
+        speechHandler.buildSelectedSpeciesMap(speciesMap)
     }
 
     // Launch soort selectie
