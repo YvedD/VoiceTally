@@ -62,7 +62,7 @@ class AiPrognoseActiviteit : AppCompatActivity() {
             val snapshot = withContext(Dispatchers.IO) { try { ServerDataCache.getOrLoad(this@AiPrognoseActiviteit) } catch (_: Exception) { null } }
 
             val saf = SaFStorageHelper(this@AiPrognoseActiviteit)
-            val jsonStr = withContext(Dispatchers.IO) { saf.readServerDataFile("telpost_locaties.json") ?: "{}" }
+            val jsonStr = withContext(Dispatchers.IO) { saf.readTelpostMetadataJson() ?: "{}" }
             val root = try { com.yvesds.vt5.VT5App.json.decodeFromString<com.yvesds.vt5.core.database.entities.TelpostLocatiesRoot>(jsonStr) } catch (_: Exception) { null }
             val siteList = root?.locaties ?: emptyList()
             val closestSite = siteList.minByOrNull { BsiClusterManager.calculateDistanceKm(userLat, userLon, it.latitude, it.longitude) }
@@ -87,7 +87,7 @@ class AiPrognoseActiviteit : AppCompatActivity() {
             val saf = SaFStorageHelper(this@AiPrognoseActiviteit)
             val clusterIds = withContext(Dispatchers.IO) {
                 try {
-                    val jsonStr = saf.readServerDataFile("telpost_locaties.json") ?: "{}"
+                    val jsonStr = saf.readTelpostMetadataJson() ?: "{}"
                     val root = com.yvesds.vt5.VT5App.json.decodeFromString<com.yvesds.vt5.core.database.entities.TelpostLocatiesRoot>(jsonStr)
                     val primarySite = root.locaties.firstOrNull()
                     if (primarySite != null) {
@@ -172,7 +172,14 @@ class AiPrognoseActiviteit : AppCompatActivity() {
         val viewIndicator = view.findViewById<View>(R.id.viewDateIndicator)
         val clGraph = view.findViewById<View>(R.id.clGraphContainer)
         
-        view.findViewById<TextView>(R.id.tvGuild).text = item.guildName
+        if (item.isPioneer && !item.pioneerLabel.isNullOrBlank()) {
+            view.findViewById<TextView>(R.id.tvGuild).text = "${item.guildName} • ${item.pioneerLabel}"
+            val pioneerColor = if (item.pioneerLabel.contains("Late")) Color.parseColor("#80D8FF") else Color.parseColor("#A7FFEB")
+            view.findViewById<com.google.android.material.card.MaterialCardView>(R.id.cardSuggestion)?.strokeColor = pioneerColor
+            view.findViewById<com.google.android.material.card.MaterialCardView>(R.id.cardSuggestion)?.strokeWidth = 3
+        } else {
+            view.findViewById<TextView>(R.id.tvGuild).text = item.guildName
+        }
         tvName.text = item.soortnaam
         tvName.setTextColor(if (isHighlight) getColor(R.color.vt5_orange) else getGuildColor(item.guildName))
         

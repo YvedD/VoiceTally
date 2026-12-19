@@ -54,6 +54,13 @@ class SpeechRecognitionManager(private val activity: Activity) {
         )
     }
 
+    enum class ListeningState {
+        IDLE,
+        READY,
+        SPEAKING,
+        PROCESSING
+    }
+
     private var speechRecognizer: SpeechRecognizer? = null
     private var isListening = false
     private var availableSpecies = HashMap<String, String>()
@@ -65,6 +72,8 @@ class SpeechRecognitionManager(private val activity: Activity) {
     private var onSpeciesCountListener: ((soortId: String, name: String, count: Int) -> Unit)? = null
     private var onRawResultListener: ((rawText: String) -> Unit)? = null
     private var onHypothesesListener: ((List<Pair<String, Float>>, List<String>) -> Unit)? = null
+    private var onListeningStateListener: ((ListeningState) -> Unit)? = null
+    private var onErrorListener: ((errorCode: Int, message: String) -> Unit)? = null
 
     private val normalizeStringBuilder = StringBuilder(100)
 
@@ -179,6 +188,7 @@ class SpeechRecognitionManager(private val activity: Activity) {
                 }
             } catch (_: Exception) {}
             isListening = false
+            onListeningStateListener?.invoke(ListeningState.IDLE)
         }
     }
 
@@ -196,6 +206,7 @@ class SpeechRecognitionManager(private val activity: Activity) {
                 isListening = false
                 currentParseJob?.cancel()
                 currentParseJob = null
+                onListeningStateListener?.invoke(ListeningState.IDLE)
             }
         }
     }
@@ -213,6 +224,7 @@ class SpeechRecognitionManager(private val activity: Activity) {
             Log.w(TAG, "forceStopNow failed: ${ex.message}", ex)
         } finally {
             isListening = false
+            onListeningStateListener?.invoke(ListeningState.IDLE)
         }
     }
 
@@ -254,6 +266,14 @@ class SpeechRecognitionManager(private val activity: Activity) {
         onHypothesesListener = listener
     }
 
+    fun setOnListeningStateListener(listener: (ListeningState) -> Unit) {
+        onListeningStateListener = listener
+    }
+
+    fun setOnErrorListener(listener: (errorCode: Int, message: String) -> Unit) {
+        onErrorListener = listener
+    }
+
     fun isCurrentlyListening(): Boolean = isListening
 
     fun destroy() {
@@ -276,9 +296,11 @@ class SpeechRecognitionManager(private val activity: Activity) {
     private fun createRecognitionListener(): RecognitionListener {
         return object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
+                onListeningStateListener?.invoke(ListeningState.READY)
             }
 
             override fun onBeginningOfSpeech() {
+                onListeningStateListener?.invoke(ListeningState.SPEAKING)
             }
 
             override fun onRmsChanged(rmsdB: Float) {
@@ -288,6 +310,7 @@ class SpeechRecognitionManager(private val activity: Activity) {
             override fun onBufferReceived(buffer: ByteArray?) {}
 
             override fun onEndOfSpeech() {
+                onListeningStateListener?.invoke(ListeningState.PROCESSING)
             }
 
             override fun onError(error: Int) {
@@ -306,6 +329,8 @@ class SpeechRecognitionManager(private val activity: Activity) {
                 Log.e(TAG, "Error during speech recognition: $errorMessage ($error)")
                 isListening = false
                 synchronized(asrPartials) { asrPartials.clear() }
+                onListeningStateListener?.invoke(ListeningState.IDLE)
+                onErrorListener?.invoke(error, errorMessage)
             }
 
             override fun onResults(results: Bundle?) {
@@ -423,6 +448,7 @@ class SpeechRecognitionManager(private val activity: Activity) {
                 }
 
                 isListening = false
+                onListeningStateListener?.invoke(ListeningState.IDLE)
             }
 
             override fun onPartialResults(partialResults: Bundle?) {

@@ -2,6 +2,7 @@ package com.yvesds.vt5.ai
 
 import android.content.Context
 import com.yvesds.vt5.VT5App
+import com.yvesds.vt5.core.database.entities.TelpostLocatie
 import com.yvesds.vt5.core.database.entities.TelpostLocatiesRoot
 import com.yvesds.vt5.core.opslag.SaFStorageHelper
 import kotlinx.coroutines.Dispatchers
@@ -9,6 +10,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * SiteContextResolver - Dynamische analyse van telpost-context (Kustzone vs. Binnenland, Zicht-op-Zee, Anchor Sites).
+ *
+ * Gebruikt expliciete metadata (`is_pelagic`) uit `Documents/VT5/assets/telpost_metadata.json`
+ * zodra die is ingesteld, en valt automatisch terug op afstand-tot-kustlijn of `serverdata/telpost_locaties.json`.
  */
 object SiteContextResolver {
 
@@ -40,25 +44,37 @@ object SiteContextResolver {
     }
 
     /**
-     * BSI 5.4: Bepaal of de telpost echt "Zicht-op-Zee" heeft (<= 2.0 km van de kustlijn).
-     * Binnenland/duin-telposten op 3-5 km hebben GEEN zicht op zee voor pelagische zeevogels.
+     * Bepaal of de telpost "Zicht-op-Zee" (Pelagic) heeft.
+     * Respecteert de expliciet opgeslagen `is_pelagic` waarde uit `telpost_metadata.json`,
+     * met fallback naar afstand-tot-kustlijn (<= 2.0 km) voor oudere entries.
+     */
+    fun hasSeaView(loc: TelpostLocatie): Boolean {
+        return loc.isPelagic ?: hasSeaView(loc.latitude, loc.longitude)
+    }
+
+    /**
+     * BSI 5.4: Bepaal o.b.v. coördinaten of een locatie binnen 2.0 km van de kustlijn ligt.
+     * Binnenland/duin-telposten op 3-5 km hebben zonder expliciete override GEEN zicht op zee.
      */
     fun hasSeaView(lat: Double, lon: Double): Boolean {
         return getDistanceToCoastlineKm(lat, lon) <= SEA_VIEW_THRESHOLD_KM
     }
 
     /**
-     * Bepaal dynamisch of een specifieke telpost zich in de bredere kustzone (<= 15 km) bevindt.
+     * Bepaal dynamisch of een specifieke telpost zich in de bredere kustzone (<= 15 km) bevindt
+     * of expliciet als Pelagic is gemarkeerd.
      */
     suspend fun isCoastalSite(context: Context, siteId: String? = null, lat: Double? = null, lon: Double? = null): Boolean = withContext(Dispatchers.IO) {
         val saf = SaFStorageHelper(context)
         try {
-            val jsonStr = saf.readServerDataFile("telpost_locaties.json") ?: "{}"
+            val jsonStr = saf.readTelpostMetadataJson() ?: "{}"
             val root = VT5App.json.decodeFromString<TelpostLocatiesRoot>(jsonStr)
-            
+
             val targetSite = if (siteId != null) {
                 root.locaties.find { it.telpostid == siteId }
             } else null
+
+            if (targetSite?.isPelagic == true) return@withContext true
 
             val targetLat = lat ?: targetSite?.latitude ?: root.locaties.firstOrNull()?.latitude ?: 51.2
             val targetLon = lon ?: targetSite?.longitude ?: root.locaties.firstOrNull()?.longitude ?: 3.0
@@ -75,7 +91,7 @@ object SiteContextResolver {
     suspend fun getAnchorSiteIds(context: Context): List<String> = withContext(Dispatchers.IO) {
         val saf = SaFStorageHelper(context)
         try {
-            val jsonStr = saf.readServerDataFile("telpost_locaties.json") ?: "{}"
+            val jsonStr = saf.readTelpostMetadataJson() ?: "{}"
             val root = VT5App.json.decodeFromString<TelpostLocatiesRoot>(jsonStr)
             root.locaties.take(2).map { it.telpostid }
         } catch (_: Exception) {

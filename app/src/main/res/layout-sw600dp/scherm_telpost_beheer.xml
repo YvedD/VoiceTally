@@ -3,8 +3,8 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fitsSystemWindows="true"
     android:background="@color/vt5_black"
+    android:fitsSystemWindows="true"
     android:orientation="vertical"
     android:paddingTop="30dp">
 
@@ -35,6 +35,18 @@
             android:textColor="@color/vt5_on_surface"
             android:textSize="22sp"
             android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/btnInfoTelpostBeheer"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="16dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="@string/telpost_beheer_info_desc"
+            android:focusable="true"
+            android:padding="4dp"
+            android:src="@drawable/ic_info_circle_exclamation" />
     </LinearLayout>
 
     <View
@@ -49,83 +61,179 @@
         android:orientation="horizontal"
         android:padding="24dp">
 
-        <!-- Linkse paneel: Selectie en Info -->
-        <LinearLayout
+        <!-- Linkse paneel: Scrollbare Selectie, Metadata en Info -->
+        <ScrollView
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:orientation="vertical"
-            android:paddingEnd="24dp">
+            android:fadeScrollbars="false"
+            android:fillViewport="true"
+            android:paddingEnd="16dp">
 
-            <com.google.android.material.textfield.TextInputLayout
-                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="@string/telpost_beheer_hint_select"
-                app:boxStrokeColor="@color/vt5_light_blue"
-                app:hintTextColor="@color/vt5_light_blue">
+                android:orientation="vertical"
+                android:paddingEnd="8dp">
 
-                <AutoCompleteTextView
-                    android:id="@+id/acTelpost"
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:inputType="none"
-                    android:textColor="@color/vt5_on_surface" />
-            </com.google.android.material.textfield.TextInputLayout>
+                    android:hint="@string/telpost_beheer_hint_select"
+                    app:boxStrokeColor="@color/vt5_light_blue"
+                    app:hintTextColor="@color/vt5_light_blue">
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="@string/telpost_beheer_instructions"
-                android:textColor="@color/vt5_light_gray"
-                android:textSize="14sp" />
+                    <AutoCompleteTextView
+                        android:id="@+id/acTelpost"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="none"
+                        android:textColor="@color/vt5_on_surface" />
+                </com.google.android.material.textfield.TextInputLayout>
 
-            <TextView
-                android:id="@+id/tvCoords"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="Locatie: - "
-                android:textColor="@color/vt5_white"
-                android:textSize="18sp"
-                android:textStyle="bold" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/telpost_beheer_instructions"
+                    android:textColor="@color/vt5_light_gray"
+                    android:textSize="14sp" />
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
+                <TextView
+                    android:id="@+id/tvCoords"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Locatie: - "
+                    android:textColor="@color/vt5_white"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnReset"
-                style="@style/Widget.VT5.Button.Outlined"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                android:text="@string/telpost_beheer_btn_reset"
-                android:textColor="@color/vt5_red"
-                app:strokeColor="@color/vt5_red" />
+                <!-- Biotoop / Habitat -->
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:hint="@string/telpost_beheer_hint_biotoop"
+                    app:boxStrokeColor="@color/vt5_light_blue"
+                    app:hintTextColor="@color/vt5_light_blue">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnSave"
-                style="@style/Widget.VT5.Button"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:text="@string/telpost_beheer_btn_save"
-                app:icon="@android:drawable/ic_menu_save" />
+                    <AutoCompleteTextView
+                        android:id="@+id/acBiotoop"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="none"
+                        android:textColor="@color/vt5_on_surface" />
+                </com.google.android.material.textfield.TextInputLayout>
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:alpha="0.7"
-                android:text="De eerste telpost die u bewaart, wordt automatisch de 'hoofdtelpost' voor uw regionale 35km-cluster. Dit is cruciaal voor de nauwkeurigheid van de biologische data: weergegevens en trek-curves worden namelijk per cluster berekend, omdat lokale omstandigheden bepalend zijn voor de trek-intensiteit in uw regio."
-                android:textColor="@color/vt5_white"
-                android:textSize="14sp"
-                android:textStyle="italic" />
+                <!-- Pelagic (Zicht op Zee) -->
+                <com.google.android.material.checkbox.MaterialCheckBox
+                    android:id="@+id/cbIsPelagic"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:checked="false"
+                    android:text="@string/telpost_beheer_is_pelagic"
+                    android:textColor="@color/vt5_white"
+                    app:buttonTint="@color/vt5_light_blue" />
 
-        </LinearLayout>
+                <!-- Trekrichting Voorjaar (16-traps windroos uit codes.json) -->
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:hint="@string/telpost_beheer_hint_trek_voorjaar"
+                    app:boxStrokeColor="@color/vt5_light_blue"
+                    app:hintTextColor="@color/vt5_light_blue">
+
+                    <AutoCompleteTextView
+                        android:id="@+id/acTrekVoorjaar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="none"
+                        android:textColor="@color/vt5_on_surface" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <!-- Trekrichting Najaar (16-traps windroos uit codes.json) -->
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:hint="@string/telpost_beheer_hint_trek_najaar"
+                    app:boxStrokeColor="@color/vt5_light_blue"
+                    app:hintTextColor="@color/vt5_light_blue">
+
+                    <AutoCompleteTextView
+                        android:id="@+id/acTrekNajaar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="none"
+                        android:textColor="@color/vt5_on_surface" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="16dp"
+                    android:alpha="0.25"
+                    android:background="@color/vt5_on_surface" />
+
+                <com.google.android.material.checkbox.MaterialCheckBox
+                    android:id="@+id/cbToonZusterposten"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:checked="true"
+                    android:text="Toon regionale 35km-cluster (Zusterposten)"
+                    android:textColor="@color/vt5_white"
+                    app:buttonTint="@color/vt5_light_blue" />
+
+                <com.google.android.material.checkbox.MaterialCheckBox
+                    android:id="@+id/cbToonAlleTelposten"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:checked="false"
+                    android:text="Override: Toon alle telposten"
+                    android:textColor="@color/vt5_white"
+                    app:buttonTint="@color/vt5_light_blue" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnReset"
+                    style="@style/Widget.VT5.Button.Outlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginBottom="10dp"
+                    android:text="@string/telpost_beheer_btn_reset"
+                    android:textColor="@color/vt5_red"
+                    app:strokeColor="@color/vt5_red" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSave"
+                    style="@style/Widget.VT5.Button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:text="@string/telpost_beheer_btn_save"
+                    app:icon="@android:drawable/ic_menu_save" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="16dp"
+                    android:alpha="0.7"
+                    android:text="De eerste telpost die u bewaart, wordt automatisch de 'hoofdtelpost' voor uw regionale 35km-cluster. Dit is cruciaal voor de nauwkeurigheid van de biologische data: weergegevens en trek-curves worden namelijk per cluster berekend, omdat lokale omstandigheden bepalend zijn voor de trek-intensiteit in uw regio."
+                    android:textColor="@color/vt5_white"
+                    android:textSize="13sp"
+                    android:textStyle="italic" />
+
+            </LinearLayout>
+        </ScrollView>
 
         <!-- Rechtse paneel: Kaart -->
         <FrameLayout

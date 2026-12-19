@@ -84,6 +84,22 @@ class InstallatieScherm : AppCompatActivity() {
         binding.etUitleg.setText(getString(R.string.install_uitleg))
         refreshSafStatus()
         binding.etUitleg.measure(0, 0)
+        initAccountModeSelection()
+    }
+
+    private fun initAccountModeSelection() {
+        val creds = CredentialsStore(this)
+        val isDemo = creds.isDemoAccount()
+        if (isDemo) {
+            binding.rbInstallModeDemo.isChecked = true
+        } else {
+            binding.rbInstallModeRegular.isChecked = true
+        }
+
+        binding.rgInstallAccountMode.setOnCheckedChangeListener { _, checkedId ->
+            val setDemo = checkedId == R.id.rbInstallModeDemo
+            creds.setDemoAccount(setDemo)
+        }
     }
 
     private fun wireClicks() = with(binding) {

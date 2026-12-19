@@ -32,6 +32,8 @@ object FloatingInfoDialog {
         bgDrawableResId: Int? = null,
         closeButtonText: CharSequence = "Sluiten",
         showDontShowAgainOption: Boolean = false,
+        dontShowAgainText: CharSequence? = null,
+        initialDontShowAgainChecked: Boolean = false,
         onDontShowAgainChecked: ((Boolean) -> Unit)? = null,
         onClose: (() -> Unit)? = null
     ): Dialog {
@@ -57,6 +59,10 @@ object FloatingInfoDialog {
 
         if (showDontShowAgainOption && cbDontShow != null) {
             cbDontShow.visibility = View.VISIBLE
+            if (!dontShowAgainText.isNullOrBlank()) {
+                cbDontShow.text = dontShowAgainText
+            }
+            cbDontShow.isChecked = initialDontShowAgainChecked
         } else {
             cbDontShow?.visibility = View.GONE
         }
@@ -83,8 +89,11 @@ object FloatingInfoDialog {
         }
 
         btnClose.setOnClickListener {
-            if (showDontShowAgainOption && cbDontShow != null && cbDontShow.isChecked) {
-                onDontShowAgainChecked?.invoke(true)
+            if (showDontShowAgainOption && cbDontShow != null) {
+                val checked = cbDontShow.isChecked
+                if (checked || initialDontShowAgainChecked) {
+                    onDontShowAgainChecked?.invoke(checked)
+                }
             }
             dialog.dismiss()
             onClose?.invoke()

@@ -14,12 +14,16 @@ import android.widget.BaseAdapter
 import android.widget.NumberPicker
 import com.yvesds.vt5.features.serverdata.model.ServerDataRepository
 import com.yvesds.vt5.core.secure.CredentialsStore
+import com.yvesds.vt5.core.secure.DemoCredentials
 import com.yvesds.vt5.features.opstart.helpers.ServerAuthenticationManager
 import com.yvesds.vt5.features.opstart.helpers.ServerDataDownloadManager
 import com.yvesds.vt5.features.opstart.helpers.InstallationSafManager
 import com.yvesds.vt5.features.opstart.helpers.AliasIndexManager
 import com.yvesds.vt5.features.opstart.helpers.InstallationDialogManager
 import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import android.widget.RadioGroup
+import android.widget.RadioButton
 import java.util.Locale
 import android.widget.Spinner
 import android.widget.TextView
@@ -912,11 +916,20 @@ class InstellingenScherm : AppCompatActivity() {
 
     private fun setupSkipSpeciesSelectionToggle() {
         val cb = findViewById<MaterialCheckBox>(R.id.cbSkipSpeciesSelection) ?: return
+        val creds = CredentialsStore(this)
         lifecycleScope.launch {
-            cb.isChecked = AppDataStore.getSkipSpeciesSelection(this@InstellingenScherm)
+            if (creds.isDemoAccount()) {
+                cb.isEnabled = false
+                cb.isChecked = false
+            } else {
+                cb.isEnabled = true
+                cb.isChecked = AppDataStore.getSkipSpeciesSelection(this@InstellingenScherm)
+            }
             cb.setOnCheckedChangeListener { _, isChecked ->
-                lifecycleScope.launch {
-                    AppDataStore.setSkipSpeciesSelection(this@InstellingenScherm, isChecked)
+                if (!creds.isDemoAccount()) {
+                    lifecycleScope.launch {
+                        AppDataStore.setSkipSpeciesSelection(this@InstellingenScherm, isChecked)
+                    }
                 }
             }
         }
@@ -966,13 +979,57 @@ class InstellingenScherm : AppCompatActivity() {
 
         val etLogin = findViewById<TextInputEditText>(R.id.etLogin)
         val etPass = findViewById<TextInputEditText>(R.id.etPass)
+        val tilLogin = findViewById<TextInputLayout>(R.id.tilLogin)
+        val tilPass = findViewById<TextInputLayout>(R.id.tilPass)
         val btnWis = findViewById<MaterialButton>(R.id.btnWis)
         val btnBewaar = findViewById<MaterialButton>(R.id.btnBewaar)
         val btnLoginTest = findViewById<MaterialButton>(R.id.btnLoginTest)
         val btnDownloadJsons = findViewById<MaterialButton>(R.id.btnDownloadJsons)
 
-        etLogin?.setText(creds.getUsername().orEmpty())
-        etPass?.setText(creds.getPassword().orEmpty())
+        val rgAccountMode = findViewById<RadioGroup>(R.id.rgAccountMode)
+        val rbModeDemo = findViewById<RadioButton>(R.id.rbModeDemo)
+        val rbModeRegular = findViewById<RadioButton>(R.id.rbModeRegular)
+
+        fun updateAccountModeUi(isDemo: Boolean) {
+            val cbSkip = findViewById<MaterialCheckBox>(R.id.cbSkipSpeciesSelection)
+            if (isDemo) {
+                tilLogin?.isEnabled = false
+                tilPass?.isEnabled = false
+                btnWis?.isEnabled = false
+                btnBewaar?.isEnabled = false
+                cbSkip?.isEnabled = false
+                cbSkip?.isChecked = false
+                etLogin?.setText(DemoCredentials.TEST_USERNAME)
+                etPass?.setText(DemoCredentials.TEST_PASSWORD)
+            } else {
+                tilLogin?.isEnabled = true
+                tilPass?.isEnabled = true
+                btnWis?.isEnabled = true
+                btnBewaar?.isEnabled = true
+                cbSkip?.isEnabled = true
+                lifecycleScope.launch {
+                    cbSkip?.isChecked = AppDataStore.getSkipSpeciesSelection(this@InstellingenScherm)
+                }
+                val rawUser = creds.getUsername()
+                val isDemoUser = rawUser == DemoCredentials.TEST_USERNAME
+                etLogin?.setText(if (isDemoUser) "" else rawUser.orEmpty())
+                etPass?.setText(if (isDemoUser) "" else creds.getPassword().orEmpty())
+            }
+        }
+
+        val isDemoCurrent = creds.isDemoAccount()
+        if (isDemoCurrent) {
+            rbModeDemo?.isChecked = true
+        } else {
+            rbModeRegular?.isChecked = true
+        }
+        updateAccountModeUi(isDemoCurrent)
+
+        rgAccountMode?.setOnCheckedChangeListener { _, checkedId ->
+            val isDemo = checkedId == R.id.rbModeDemo
+            creds.setDemoAccount(isDemo)
+            updateAccountModeUi(isDemo)
+        }
 
         btnWis?.setOnClickListener {
             try {
@@ -997,6 +1054,9 @@ class InstellingenScherm : AppCompatActivity() {
         }
 
         fun getCredsOrWarn(): Pair<String, String>? {
+            if (creds.isDemoAccount()) {
+                return DemoCredentials.TEST_USERNAME to DemoCredentials.TEST_PASSWORD
+            }
             val u = etLogin?.text?.toString().orEmpty().trim()
             val p = etPass?.text?.toString().orEmpty()
             if (u.isBlank() || p.isBlank()) {

@@ -49,7 +49,8 @@ object AliasMasterIO {
         val speciesCount: Int,
         val aliasCount: Int,
         val wroteMasterSaf: Boolean,
-        val wroteCborSaf: Boolean
+        val wroteCborSaf: Boolean,
+        val wroteBinSaf: Boolean = false
     )
 
     /**
@@ -196,6 +197,15 @@ object AliasMasterIO {
                 Log.e(TAG, "writeMasterAndCbor: failed creating $CBOR_FILE in binaries")
             }
             
+            // --- SERVERDATA: VT5BIN10 binary index (serverdata/alias_index.bin) ---
+            val wroteBinSaf = AliasVT5BinWriter.writeToBinary(
+                context = context,
+                vt5RootDir = vt5RootDir,
+                index = index,
+                preEncodedCbor = cborBytes,
+                preGzippedCbor = gzipped
+            )
+
             // Always update internal cache so runtime uses latest index
             try {
                 AliasIndexCache.write(context, index)
@@ -211,7 +221,8 @@ object AliasMasterIO {
                 speciesCount = master.species.size,
                 aliasCount = master.species.sumOf { it.aliases.size },
                 wroteMasterSaf = wroteMasterSaf,
-                wroteCborSaf = wroteCborSaf
+                wroteCborSaf = wroteCborSaf,
+                wroteBinSaf = wroteBinSaf
             )
 
         } catch (ex: Exception) {

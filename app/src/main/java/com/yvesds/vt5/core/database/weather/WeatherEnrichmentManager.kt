@@ -36,7 +36,7 @@ class WeatherEnrichmentManager(context: Context) {
             val allActive = db.tellingDao().getAllTelpostYears()
             if (allActive.isEmpty()) return@withContext true
 
-            val locatiesJson = saf.readServerDataFile("telpost_locaties.json") ?: "{}"
+            val locatiesJson = saf.readTelpostMetadataJson() ?: "{}"
             val locRoot = try { VT5App.json.decodeFromString<TelpostLocatiesRoot>(locatiesJson) } catch (_: Exception) { TelpostLocatiesRoot() }
             val locMap = locRoot.locaties.associateBy { it.telpostid }
 
@@ -132,7 +132,7 @@ class WeatherEnrichmentManager(context: Context) {
         val total = headers.size
         if (total == 0) return
 
-        val locatiesJson = saf.readServerDataFile("telpost_locaties.json") ?: "{}"
+        val locatiesJson = saf.readTelpostMetadataJson() ?: "{}"
         val locRoot = try { VT5App.json.decodeFromString<TelpostLocatiesRoot>(locatiesJson) } catch (_: Exception) { TelpostLocatiesRoot() }
         val locMap = locRoot.locaties.associateBy { it.telpostid }
         val updates = mutableListOf<com.yvesds.vt5.core.database.entities.TellingHeader>()
@@ -172,7 +172,7 @@ class WeatherEnrichmentManager(context: Context) {
         if (updates.isNotEmpty()) db.tellingDao().updateHeaders(updates)
     }
 
-    private fun isFieldMissing(v: String?): Boolean = v.isNullOrBlank() || v.trim().lowercase() in listOf("null", "0", "nan", "onbekend", "-", "?", "nan")
+    private fun isFieldMissing(v: String?): Boolean = v.isNullOrBlank() || v.trim().lowercase() in listOf("null", "0", "nan", "onbekend", "-", "?", "nan", "0.0", "none")
 
     private fun clusterTelpostYears(
         all: List<com.yvesds.vt5.core.database.dao.TelpostYear>, 
@@ -212,7 +212,7 @@ class WeatherEnrichmentManager(context: Context) {
 
     private suspend fun findArchiveLocationId(lat: Double, lon: Double): String? {
         val locations = db.tellingDao().getWeatherAvailableLocations()
-        val locatiesJson = saf.readServerDataFile("telpost_locaties.json") ?: "{}"
+        val locatiesJson = saf.readTelpostMetadataJson() ?: "{}"
         val locRoot = try { VT5App.json.decodeFromString<TelpostLocatiesRoot>(locatiesJson) } catch (_: Exception) { TelpostLocatiesRoot() }
         val locList = locRoot.locaties
         

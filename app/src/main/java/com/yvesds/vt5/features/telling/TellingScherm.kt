@@ -37,7 +37,6 @@ import com.yvesds.vt5.core.opslag.SaFStorageHelper
 import com.yvesds.vt5.core.ui.ProgressDialogHelper
 import com.yvesds.vt5.databinding.SchermTellingBinding
 import com.yvesds.vt5.features.alias.AliasRepository
-import com.yvesds.vt5.features.alias.AliasManager
 import com.yvesds.vt5.features.masterClient.ClientConnector
 import com.yvesds.vt5.features.masterClient.ClientEventQueue
 import com.yvesds.vt5.features.masterClient.MasterClientPrefs
@@ -1184,31 +1183,14 @@ class TellingScherm : AppCompatActivity() {
                 }
 
                 ensureAvailableSpeciesFlat { flat ->
-                    dialogHelper.showAddAliasDialog(aliasCandidates, cnt, flat, 
+                    dialogHelper.showAddAliasDialog(aliasCandidates, cnt, flat,
                         onAliasAdded = { speciesId, canonical, count ->
-                            val trainedAlias = aliasCandidates.firstOrNull() ?: nameOnly // Approximate
                             addLog("Alias toegevoegd: '$canonical'", "alias")
-                            Toast.makeText(this, getString(R.string.telling_alias_saved_buffer), Toast.LENGTH_SHORT).show()
-                            
-                            lifecycleScope.launch {
-                                Toast.makeText(this@TellingScherm, getString(R.string.telling_index_updating), Toast.LENGTH_SHORT).show()
-                                val ok = withContext(Dispatchers.IO) {
-                                    try {
-                                        AliasManager.forceRebuildCborNow(this@TellingScherm, safHelper)
-                                        true
-                                    } catch (ex: Exception) {
-                                        Log.w(TAG, "forceRebuildCborNow failed: ${ex.message}", ex)
-                                        false
-                                    }
-                                }
-                                if (ok) {
-                                    Toast.makeText(this@TellingScherm, getString(R.string.telling_alias_saved_index_updated), Toast.LENGTH_SHORT).show()
-                                    speciesManager.refreshAliasesRuntimeAsync(speechHandler) { context ->
-                                        speechHandler.updateCachedMatchContext(context)
-                                    }
-                                } else {
-                                    Toast.makeText(this@TellingScherm, getString(R.string.telling_alias_saved_index_later), Toast.LENGTH_LONG).show()
-                                }
+                            Toast.makeText(this@TellingScherm, getString(R.string.telling_alias_saved_index_updated), Toast.LENGTH_SHORT).show()
+
+                            // AliasManager.addSingleUserAlias heeft JSON, CBOR, BIN en interne cache al synchroon bijgewerkt
+                            speciesManager.refreshAliasesRuntimeAsync(speechHandler) { context ->
+                                speechHandler.updateCachedMatchContext(context)
                             }
                             
                             if (count > 0 && speciesId != com.yvesds.vt5.features.alias.SPECIES_ID_DIR_RETURN) {

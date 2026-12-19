@@ -204,6 +204,54 @@
                                 app:tint="@color/floating_info_bg_color" />
                         </LinearLayout>
 
+                        <RadioGroup
+                            android:id="@+id/rgGlobalSeason"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="8dp"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.radiobutton.MaterialRadioButton
+                                android:id="@+id/rbGlobalYear"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="@string/chart_season_full_year"
+                                android:textColor="@color/vt5_white"
+                                android:textSize="13sp"
+                                app:buttonTint="@color/vt5_light_blue" />
+
+                            <com.google.android.material.radiobutton.MaterialRadioButton
+                                android:id="@+id/rbGlobalSpring"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="16dp"
+                                android:text="@string/chart_season_spring"
+                                android:textColor="@color/vt5_white"
+                                android:textSize="13sp"
+                                app:buttonTint="@color/vt5_light_blue" />
+
+                            <com.google.android.material.radiobutton.MaterialRadioButton
+                                android:id="@+id/rbGlobalAutumn"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="16dp"
+                                android:text="@string/chart_season_autumn"
+                                android:textColor="@color/vt5_white"
+                                android:textSize="13sp"
+                                app:buttonTint="@color/vt5_light_blue" />
+                        </RadioGroup>
+
+                        <TextView
+                            android:id="@+id/tvGlobalTotalCount"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="8dp"
+                            android:textColor="@color/vt5_light_blue"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            android:text="@string/chart_global_totals_placeholder" />
+
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -244,7 +292,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:alignmentMode="alignMargins"
-                    android:columnCount="2"
+                    android:columnCount="1"
                     android:orientation="horizontal"
                     android:useDefaultMargins="false" />
             </LinearLayout>

@@ -4,54 +4,81 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/vt5_black"
+    android:fitsSystemWindows="true"
     android:orientation="vertical">
 
+    <!-- Top Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="12dp">
+        android:paddingStart="12dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="6dp">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnTerug"
             style="@style/Widget.VT5.Button.Outlined"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="48dp"
+            android:layout_height="44dp"
+            android:minWidth="46dp"
+            android:minHeight="44dp"
             android:text="@string/instellingen_back_arrow"
             android:textSize="18sp" />
 
-        <TextView
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="10dp"
             android:layout_weight="1"
-            android:text="@string/alias_beheer_title"
-            android:textColor="@color/vt5_on_surface"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/alias_beheer_title"
+                android:textColor="@color/vt5_white"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvSubtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:alpha="0.78"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/alias_beheer_subtitle"
+                android:textColor="@color/vt5_on_surface"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/btnInfoAliasStudio"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="6dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="@string/alias_info_desc"
+            android:focusable="true"
+            android:padding="5dp"
+            android:src="@drawable/ic_info_circle_exclamation" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnRefresh"
-            style="@style/Widget.VT5.Button.Outlined"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/alias_beheer_refresh"
-            android:textSize="12sp" />
+            style="@style/Widget.VT5.Button.Outlined.IconOnly"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:contentDescription="@string/alias_beheer_refresh"
+            app:icon="@drawable/ic_action_refresh"
+            app:iconSize="20dp"
+            app:iconTint="@color/vt5_white" />
     </LinearLayout>
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="8dp"
-        android:text="@string/alias_beheer_subtitle"
-        android:textColor="@color/vt5_on_surface"
-        android:alpha="0.82"
-        android:textSize="12sp" />
-
+    <!-- Mode Tabs: Spraak-Trainer vs Gemist in veld -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -60,45 +87,445 @@
         android:paddingEnd="12dp"
         android:paddingBottom="8dp">
 
-        <EditText
-            android:id="@+id/etSearch"
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnTabTrainer"
+            style="@style/Widget.VT5.Button"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="42dp"
+            android:layout_marginEnd="4dp"
             android:layout_weight="1"
-            android:hint="@string/alias_beheer_search_hint"
-            android:imeOptions="actionSearch"
-            android:inputType="text"
-            android:maxLines="1"
-            android:padding="10dp"
-            android:textColor="@color/vt5_on_surface"
-            android:textColorHint="@color/vt5_on_surface" />
+            android:minHeight="42dp"
+            android:text="@string/alias_studio_tab_trainer"
+            android:textSize="13sp"
+            android:textStyle="bold" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnSearch"
+            android:id="@+id/btnTabMissed"
             style="@style/Widget.VT5.Button.Outlined"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:text="@string/alias_beheer_search"
-            android:textSize="12sp" />
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:minHeight="42dp"
+            android:text="@string/alias_studio_tab_missed"
+            android:textSize="13sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <ProgressBar
         android:id="@+id/progressBar"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="8dp"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:indeterminate="true"
         android:visibility="gone" />
 
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/recyclerView"
+    <!-- Main Content Container -->
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:clipToPadding="false"
-        android:padding="8dp" />
+        android:layout_weight="1">
+
+        <!-- TAB 1: SPRAAK-TRAINER (wisselend tussen Soortkiezer & Werkruimte op telefoon) -->
+        <FrameLayout
+            android:id="@+id/containerTrainerTab"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <!-- 1A: Soortkiezer -->
+            <LinearLayout
+                android:id="@+id/containerSpeciesPicker"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp">
+
+                <EditText
+                    android:id="@+id/etSearch"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:background="@drawable/vt5_input_background"
+                    android:hint="@string/alias_beheer_search_hint"
+                    android:imeOptions="actionSearch"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textColor="@color/vt5_white"
+                    android:textColorHint="#99FFFFFF"
+                    android:textSize="14sp" />
+
+                <!-- Snelfilter chips -->
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="6dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnFilterRecent"
+                            style="@style/Widget.VT5.Button.Outlined.Compact"
+                            android:layout_width="wrap_content"
+                            android:layout_height="34dp"
+                            android:layout_marginEnd="6dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="@string/alias_studio_filter_recent"
+                            android:textSize="12sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnFilterUser"
+                            style="@style/Widget.VT5.Button.Outlined.Compact"
+                            android:layout_width="wrap_content"
+                            android:layout_height="34dp"
+                            android:layout_marginEnd="6dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="@string/alias_studio_filter_user"
+                            android:textSize="12sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnFilterDirection"
+                            style="@style/Widget.VT5.Button.Outlined.Compact"
+                            android:layout_width="wrap_content"
+                            android:layout_height="34dp"
+                            android:layout_marginEnd="6dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="@string/alias_studio_filter_direction"
+                            android:textSize="12sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnFilterAll"
+                            style="@style/Widget.VT5.Button.Outlined.Compact"
+                            android:layout_width="wrap_content"
+                            android:layout_height="34dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="@string/alias_studio_filter_all"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+                </HorizontalScrollView>
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/recyclerViewSpecies"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:clipToPadding="false"
+                    android:paddingBottom="16dp" />
+            </LinearLayout>
+
+            <!-- 1B: Actieve Spraak-Trainer Werkruimte voor gekozen soort -->
+            <ScrollView
+                android:id="@+id/containerTrainerWorkspace"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fillViewport="true"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="24dp">
+
+                    <!-- Empty state (alleen zichtbaar op tablet wanneer nog geen soort gekozen is) -->
+                    <TextView
+                        android:id="@+id/tvWorkspaceEmptyPrompt"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:padding="28dp"
+                        android:text="@string/alias_studio_select_species_prompt"
+                        android:textColor="#B3FFFFFF"
+                        android:textSize="15sp"
+                        android:visibility="gone" />
+
+                    <LinearLayout
+                        android:id="@+id/layoutActiveSpeciesContent"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <!-- KAART 1: Gekozen Soort -->
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="10dp"
+                            app:cardBackgroundColor="#1B2632"
+                            app:cardCornerRadius="12dp"
+                            app:strokeColor="@color/vt5_light_blue"
+                            app:strokeWidth="1.2dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:padding="12dp">
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:id="@+id/tvSelectedSpeciesName"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:textColor="@color/vt5_white"
+                                        android:textSize="20sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/tvSelectedSpeciesMeta"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:textColor="#B8D4E8"
+                                        android:textSize="12sp" />
+                                </LinearLayout>
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnChangeSpecies"
+                                    style="@style/Widget.VT5.Button.Outlined.Compact"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="38dp"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp"
+                                    android:text="@string/alias_studio_change_species"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+                        </com.google.android.material.card.MaterialCardView>
+
+                        <!-- KAART 2: Spraak-Trainer (Doorlopende Lus) -->
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="10dp"
+                            app:cardBackgroundColor="#16202A"
+                            app:cardCornerRadius="12dp"
+                            app:strokeColor="#3DDC84"
+                            app:strokeWidth="1.2dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:padding="12dp">
+
+                                <!-- Grote Microfoon Knop -->
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnSpeakAlias"
+                                    style="@style/Widget.VT5.Button"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="56dp"
+                                    android:text="@string/alias_studio_mic_idle"
+                                    android:textSize="15sp"
+                                    android:textStyle="bold"
+                                    app:backgroundTint="@color/vt5_light_blue"
+                                    app:icon="@drawable/ic_alias_mic"
+                                    app:iconGravity="textStart"
+                                    app:iconPadding="10dp"
+                                    app:iconSize="26dp"
+                                    app:iconTint="@color/vt5_white" />
+
+                                <!-- Status / Laatst gehoord / Bevestiging -->
+                                <TextView
+                                    android:id="@+id/tvSpeechFeedback"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:text="@string/alias_studio_candidates_empty"
+                                    android:textColor="#D0FFFFFF"
+                                    android:textSize="12.5sp" />
+
+                                <!-- Geparsede kandidaat-kaarten -->
+                                <TextView
+                                    android:id="@+id/tvCandidatesHeader"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="10dp"
+                                    android:text="@string/alias_studio_candidates_header"
+                                    android:textColor="@color/vt5_green"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold"
+                                    android:visibility="gone" />
+
+                                <LinearLayout
+                                    android:id="@+id/containerCandidates"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="6dp"
+                                    android:orientation="vertical" />
+
+                                <!-- Scheidingslijn -->
+                                <View
+                                    android:layout_width="match_parent"
+                                    android:layout_height="1dp"
+                                    android:layout_marginTop="12dp"
+                                    android:layout_marginBottom="10dp"
+                                    android:background="#28FFFFFF" />
+
+                                <!-- Compacte handmatige fallback -->
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal">
+
+                                    <EditText
+                                        android:id="@+id/etManualAlias"
+                                        android:layout_width="0dp"
+                                        android:layout_height="44dp"
+                                        android:layout_weight="1"
+                                        android:background="@drawable/vt5_input_background"
+                                        android:hint="@string/alias_studio_manual_hint"
+                                        android:imeOptions="actionDone"
+                                        android:inputType="text"
+                                        android:maxLines="1"
+                                        android:paddingStart="10dp"
+                                        android:paddingEnd="10dp"
+                                        android:textColor="@color/vt5_white"
+                                        android:textColorHint="#88FFFFFF"
+                                        android:textSize="13sp" />
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btnAddManualAlias"
+                                        style="@style/Widget.VT5.Button.Outlined.Compact"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="44dp"
+                                        android:layout_marginStart="8dp"
+                                        android:paddingStart="14dp"
+                                        android:paddingEnd="14dp"
+                                        android:text="@string/alias_studio_manual_add"
+                                        android:textSize="12sp" />
+                                </LinearLayout>
+                            </LinearLayout>
+                        </com.google.android.material.card.MaterialCardView>
+
+                        <!-- KAART 3: Bestaande Aliassen (inclusief wissen van oude verhaspelingen) -->
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            app:cardBackgroundColor="#181F27"
+                            app:cardCornerRadius="12dp"
+                            app:strokeColor="@color/vt5_light_gray"
+                            app:strokeWidth="1dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:padding="12dp">
+
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/alias_beheer_user_aliases"
+                                    android:textColor="@color/vt5_green"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvNoUserAliases"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:text="@string/alias_studio_no_user_aliases"
+                                    android:textColor="#99FFFFFF"
+                                    android:textSize="12sp"
+                                    android:visibility="gone" />
+
+                                <com.google.android.material.chip.ChipGroup
+                                    android:id="@+id/chipGroupUserAliases"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="6dp"
+                                    app:chipSpacingHorizontal="6dp"
+                                    app:chipSpacingVertical="6dp" />
+
+                                <View
+                                    android:layout_width="match_parent"
+                                    android:layout_height="1dp"
+                                    android:layout_marginTop="12dp"
+                                    android:layout_marginBottom="10dp"
+                                    android:background="#22FFFFFF" />
+
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/alias_beheer_seed_aliases"
+                                    android:textColor="#B8D4E8"
+                                    android:textSize="12.5sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvSeedAliases"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:lineSpacingExtra="2dp"
+                                    android:textColor="#C8FFFFFF"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+                        </com.google.android.material.card.MaterialCardView>
+                    </LinearLayout>
+                </LinearLayout>
+            </ScrollView>
+        </FrameLayout>
+
+        <!-- TAB 2: GEMIST IN VELD (Uit recente match_logs) -->
+        <LinearLayout
+            android:id="@+id/containerMissedTab"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvMissedEmpty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:padding="28dp"
+                android:text="@string/alias_studio_missed_empty"
+                android:textColor="#B3FFFFFF"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/recyclerViewMissed"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:paddingBottom="12dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnRestoreDismissed"
+                style="@style/Widget.VT5.Button.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="10dp"
+                android:minHeight="42dp"
+                android:textSize="12sp"
+                android:visibility="gone" />
+        </LinearLayout>
+    </FrameLayout>
 
 </LinearLayout>
-
-

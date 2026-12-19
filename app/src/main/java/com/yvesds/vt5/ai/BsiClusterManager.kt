@@ -41,7 +41,7 @@ object BsiClusterManager {
     ): List<String> = withContext(Dispatchers.IO) {
         val saf = SaFStorageHelper(context)
         try {
-            val jsonStr = saf.readServerDataFile("telpost_locaties.json") ?: "{}"
+            val jsonStr = saf.readTelpostMetadataJson() ?: "{}"
             val root = VT5App.json.decodeFromString<TelpostLocatiesRoot>(jsonStr)
             if (root.locaties.isEmpty()) return@withContext emptyList()
 

@@ -75,7 +75,7 @@ class AiReportDetailsActiviteit : AppCompatActivity() {
             
             reportClusterIds = withContext(Dispatchers.IO) {
                 val saf = SaFStorageHelper(this@AiReportDetailsActiviteit)
-                val jsonStr = saf.readServerDataFile("telpost_locaties.json") ?: "{}"
+                val jsonStr = saf.readTelpostMetadataJson() ?: "{}"
                 val root = com.yvesds.vt5.VT5App.json.decodeFromString<com.yvesds.vt5.core.database.entities.TelpostLocatiesRoot>(jsonStr)
                 
                 // BEPAAL HOOFDTELPOST (De allereerste in het JSON bestand)
@@ -279,7 +279,7 @@ class AiReportDetailsActiviteit : AppCompatActivity() {
 
     private fun getLocalSiteClusterIds(saf: SaFStorageHelper, lat: Double, lon: Double): List<String>? {
         return try {
-            val jsonStr = saf.readServerDataFile("telpost_locaties.json") ?: return null
+            val jsonStr = saf.readTelpostMetadataJson() ?: return null
             val root = com.yvesds.vt5.VT5App.json.decodeFromString<com.yvesds.vt5.core.database.entities.TelpostLocatiesRoot>(jsonStr)
             root.locaties.filter { 
                 val r = 6371.0

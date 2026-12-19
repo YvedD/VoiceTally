@@ -156,7 +156,7 @@ class Trainer(private val context: Context, private val modelStore: ModelStore) 
             val dao = db.tellingDao()
             val saf = SaFStorageHelper(context)
             
-            val jsonStr = saf.readServerDataFile("telpost_locaties.json") ?: "{}"
+            val jsonStr = saf.readTelpostMetadataJson() ?: "{}"
             val root = try { com.yvesds.vt5.VT5App.json.decodeFromString<com.yvesds.vt5.core.database.entities.TelpostLocatiesRoot>(jsonStr) } catch (_: Exception) { null }
             val siteList = root?.locaties ?: emptyList()
 

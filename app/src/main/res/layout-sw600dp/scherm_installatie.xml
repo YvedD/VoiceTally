@@ -202,7 +202,40 @@
                                 style="@style/Widget.VT5.Button.Outlined"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:layout_marginBottom="16dp"
                                 android:text="@string/btn_alias_precompute" />
+
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="1dp"
+                                android:layout_marginBottom="12dp"
+                                android:background="#33FFFFFF" />
+
+                            <RadioGroup
+                                android:id="@+id/rgInstallAccountMode"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical">
+
+                                <com.google.android.material.radiobutton.MaterialRadioButton
+                                    android:id="@+id/rbInstallModeDemo"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:checked="true"
+                                    android:text="@string/account_mode_demo"
+                                    android:textColor="@color/vt5_on_surface"
+                                    android:textSize="14sp"
+                                    app:buttonTint="@color/vt5_light_blue" />
+
+                                <com.google.android.material.radiobutton.MaterialRadioButton
+                                    android:id="@+id/rbInstallModeRegular"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/account_mode_regular"
+                                    android:textColor="@color/vt5_on_surface"
+                                    android:textSize="14sp"
+                                    app:buttonTint="@color/vt5_light_blue" />
+                            </RadioGroup>
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>

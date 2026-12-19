@@ -76,32 +76,52 @@ class AliasRepository(private val context: Context) {
         repoScope.launch {
             AliasManager.indexFlow.collectLatest { index ->
                 if (index != null) {
-                    loadFromAliasIndex(index)
-                    buildReverseMapping()
-                    isDataLoaded = true
+                    applyIndexNow(index)
                     Log.i(TAG, "Repository cache updated from AliasManager flow")
                 }
             }
         }
     }
 
+    private fun applyIndexNow(index: AliasIndex) {
+        loadFromAliasIndex(index)
+        buildReverseMapping()
+        isDataLoaded = true
+    }
+
     /**
      * Load all alias data (async).
-     * Now primarily ensures AliasManager has loaded the index.
+     * Now primarily ensures AliasManager has loaded the index and syncs cache immediately.
      */
     @OptIn(ExperimentalSerializationApi::class)
     suspend fun loadAliasData(): Boolean {
         if (isDataLoaded) return true
+        val existing = AliasManager.indexFlow.value
+        if (existing != null) {
+            withContext(Dispatchers.IO) { applyIndexNow(existing) }
+            return true
+        }
         val saf = SaFStorageHelper(appContext)
         AliasManager.ensureIndexLoadedSuspend(appContext, saf)
+        AliasManager.indexFlow.value?.let { idx ->
+            withContext(Dispatchers.IO) { applyIndexNow(idx) }
+        }
         return isDataLoaded
     }
 
-    suspend fun reloadAliasData(): Boolean {
-        isDataLoaded = false
+    /**
+     * Herlaadt de repository-cache zonder isDataLoaded ooit onnodig op false te laten hangen.
+     */
+    suspend fun reloadAliasData(): Boolean = withContext(Dispatchers.IO) {
         val saf = SaFStorageHelper(appContext)
-        AliasManager.ensureIndexLoadedSuspend(appContext, saf)
-        return isDataLoaded
+        AliasManager.ensureIndexLoadedSuspend(appContext, saf, forceReload = true)
+        val latest = AliasManager.indexFlow.value
+        if (latest != null) {
+            applyIndexNow(latest)
+            true
+        } else {
+            isDataLoaded
+        }
     }
 
     /**

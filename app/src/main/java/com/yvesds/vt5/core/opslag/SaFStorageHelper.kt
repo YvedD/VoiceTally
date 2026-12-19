@@ -228,6 +228,70 @@ class SaFStorageHelper(private val context: Context) {
     }
 
     // ========================================================================
+    // ASSETS DIRECTORY HELPERS (Documents/VT5/assets)
+    // ========================================================================
+
+    /**
+     * Haal de assets-map op binnen de VT5 SAF-root als die bestaat.
+     */
+    fun getAssetsDir(): DocumentFile? {
+        val vt5Dir = getVt5DirIfExists() ?: return null
+        return vt5Dir.findFile(ASSETS_DIR)?.takeIf { it.isDirectory }
+    }
+
+    /**
+     * Suspend variant van getAssetsDir().
+     */
+    suspend fun getAssetsDirSuspend(): DocumentFile? = withContext(Dispatchers.IO) {
+        getAssetsDir()
+    }
+
+    /**
+     * Lees een bestand uit de SAF assets-map (Documents/VT5/assets).
+     */
+    fun readAssetsFile(filename: String): String? {
+        if (filename.contains("..") || filename.contains("/") || filename.contains("\\")) return null
+        val dir = getAssetsDir() ?: return null
+        val file = dir.findFile(filename) ?: return null
+        return try {
+            context.contentResolver.openInputStream(file.uri)?.use { it.bufferedReader().readText() }
+        } catch (_: Exception) { null }
+    }
+
+    /**
+     * Schrijf een bestand naar de SAF assets-map (Documents/VT5/assets).
+     * Maakt de submap 'assets' aan als die nog niet bestaat.
+     */
+    fun writeAssetsFile(filename: String, content: String): Boolean {
+        if (filename.contains("..") || filename.contains("/") || filename.contains("\\")) return false
+        val vt5Dir = getVt5DirIfExists() ?: return false
+        val dir = findOrCreateDirectory(vt5Dir, ASSETS_DIR) ?: return false
+        val mimeType = if (filename.endsWith(".json")) "application/json" else "text/plain"
+        val file = dir.findFile(filename) ?: dir.createFile(mimeType, filename) ?: return false
+        return try {
+            context.contentResolver.openOutputStream(file.uri, "wt")?.use { it.write(content.toByteArray()) }
+            true
+        } catch (_: Exception) { false }
+    }
+
+    /**
+     * Lees telpost-metadata uit Documents/VT5/assets/telpost_metadata.json,
+     * met automatische fallback naar Documents/VT5/serverdata/telpost_locaties.json.
+     */
+    fun readTelpostMetadataJson(): String? {
+        val primary = readAssetsFile(TELPOST_METADATA_FILE)
+        if (!primary.isNullOrBlank()) return primary
+        return readServerDataFile(LEGACY_TELPOST_LOCATIES_FILE)
+    }
+
+    /**
+     * Schrijf telpost-metadata naar Documents/VT5/assets/telpost_metadata.json.
+     */
+    fun writeTelpostMetadataJson(content: String): Boolean {
+        return writeAssetsFile(TELPOST_METADATA_FILE, content)
+    }
+
+    // ========================================================================
     // COUNTS DIRECTORY HELPERS
     // ========================================================================
     
@@ -601,7 +665,9 @@ class SaFStorageHelper(private val context: Context) {
                lower == "aliases_optimized.cbor.gz" ||
                lower == "species.json" ||
                lower == "sites.json" ||
-               lower == "site_species.json"
+               lower == "site_species.json" ||
+               lower == TELPOST_METADATA_FILE ||
+               lower == LEGACY_TELPOST_LOCATIES_FILE
     }
 
     private val regexDateExtractor = Regex("(20\\d{2})[_-]?(0[1-9]|1[0-2])[_-]?(0[1-9]|[12]\\d|3[01])")
@@ -874,6 +940,7 @@ class SaFStorageHelper(private val context: Context) {
     }
 
     companion object {
+        private const val ASSETS_DIR = "assets"
         private const val SERVERDATA_DIR = "serverdata"
         private const val COUNTS_DIR = "counts"
         private const val EXPORTS_DIR = "exports"
@@ -881,6 +948,9 @@ class SaFStorageHelper(private val context: Context) {
         private const val ERRORLOGS_DIR = "errorlogs"
         private const val PREFS_NAME = "saf_storage_prefs"
         private const val KEY_ROOT_URI = "root_tree_uri"
+
+        const val TELPOST_METADATA_FILE = "telpost_metadata.json"
+        const val LEGACY_TELPOST_LOCATIES_FILE = "telpost_locaties.json"
 
         fun buildOpenDocumentTreeIntent(): Intent {
             return Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {

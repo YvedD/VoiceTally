@@ -459,8 +459,9 @@ class MetadataScherm : AppCompatActivity() {
                     // Success! Record effective telpost for today's follow-up tellings
                     AppDataStore.recordTellingTelpost(this@MetadataScherm, telpostId)
 
-                    // Check if user configured to skip species selection screen
-                    val skipSpeciesSelection = AppDataStore.getSkipSpeciesSelection(this@MetadataScherm)
+                    // Check if user configured to skip species selection screen (in Demo mode, species selection is ALWAYS active)
+                    val isDemo = com.yvesds.vt5.core.secure.CredentialsStore(this@MetadataScherm).isDemoAccount()
+                    val skipSpeciesSelection = if (isDemo) false else AppDataStore.getSkipSpeciesSelection(this@MetadataScherm)
 
                     if (skipSpeciesSelection) {
                         val recent30DaysIds = RecentSpeciesStore.getRecentSpeciesIds30Days(this@MetadataScherm)

@@ -108,22 +108,85 @@ class TellingDialogHelper(
                     try {
                         val isDirection = speciesId == com.yvesds.vt5.features.alias.SPECIES_ID_DIR_RETURN
                         val snapshot = ServerDataCache.getOrLoad(activity)
-                        val canonical = if (isDirection) com.yvesds.vt5.features.alias.SPECIES_NAME_DIR_RETURN else snapshot.speciesById[speciesId]?.soortnaam ?: aliasText
+                        val canonical = if (isDirection) {
+                            com.yvesds.vt5.features.alias.SPECIES_NAME_DIR_RETURN
+                        } else {
+                            snapshot.speciesById[speciesId]?.soortnaam ?: aliasText
+                        }
                         val tilename = if (isDirection) "Terug" else snapshot.speciesById[speciesId]?.soortkey
 
-                        val added = AliasManager.addAlias(
-                            context = activity,
-                            saf = safHelper,
-                            speciesId = speciesId,
-                            aliasText = aliasText.trim(),
-                            canonical = canonical,
-                            tilename = tilename
-                        )
-
-                        if (added) {
-                            // Notify caller
-                            onAliasAdded(speciesId, canonical, count)
+                        fun submit(replaceConflict: Boolean) {
+                            lifecycleOwner.lifecycleScope.launch {
+                                val result = AliasManager.addSingleUserAlias(
+                                    context = activity,
+                                    saf = safHelper,
+                                    speciesId = speciesId,
+                                    aliasText = aliasText.trim(),
+                                    canonical = canonical,
+                                    tilename = tilename,
+                                    replaceConflictIfUserOwned = replaceConflict
+                                )
+                                when (result) {
+                                    is AliasManager.SingleAliasResult.Added -> {
+                                        onAliasAdded(speciesId, canonical, count)
+                                    }
+                                    is AliasManager.SingleAliasResult.AlreadyExistsForSpecies -> {
+                                        android.widget.Toast.makeText(
+                                            activity,
+                                            activity.getString(R.string.alias_studio_already_exists, result.existingText),
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                    is AliasManager.SingleAliasResult.ConflictWithOtherSpecies -> {
+                                        if (result.ownerIsSeed) {
+                                            val conflictDlg = AlertDialog.Builder(activity)
+                                                .setTitle(R.string.alias_studio_conflict_dialog_title)
+                                                .setMessage(
+                                                    activity.getString(
+                                                        R.string.alias_studio_conflict_seed_message,
+                                                        result.existingText,
+                                                        result.ownerSpeciesName
+                                                    )
+                                                )
+                                                .setPositiveButton(R.string.sluiten, null)
+                                                .create()
+                                            conflictDlg.show()
+                                            DialogStyler.apply(conflictDlg)
+                                        } else {
+                                            val moveDlg = AlertDialog.Builder(activity)
+                                                .setTitle(R.string.alias_studio_conflict_dialog_title)
+                                                .setMessage(
+                                                    activity.getString(
+                                                        R.string.alias_studio_conflict_move_message,
+                                                        aliasText.trim(),
+                                                        result.ownerSpeciesName,
+                                                        canonical
+                                                    )
+                                                )
+                                                .setNegativeButton(R.string.annuleer, null)
+                                                .setPositiveButton(R.string.alias_studio_conflict_confirm_move) { _, _ ->
+                                                    submit(replaceConflict = true)
+                                                }
+                                                .create()
+                                            moveDlg.show()
+                                            DialogStyler.apply(moveDlg)
+                                        }
+                                    }
+                                    is AliasManager.SingleAliasResult.Invalid -> {
+                                        android.widget.Toast.makeText(activity, result.reason, android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                    is AliasManager.SingleAliasResult.Error -> {
+                                        android.widget.Toast.makeText(
+                                            activity,
+                                            activity.getString(R.string.alias_beheer_save_failed),
+                                            android.widget.Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                            }
                         }
+
+                        submit(replaceConflict = false)
                     } catch (ex: Exception) {
                         Log.w(TAG, "Failed to add alias: ${ex.message}", ex)
                     }

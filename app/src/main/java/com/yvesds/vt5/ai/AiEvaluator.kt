@@ -245,7 +245,7 @@ object AiEvaluator {
 
     private fun getLocalSiteClusterIds(saf: SaFStorageHelper, lat: Double, lon: Double): List<String>? {
         return try {
-            val jsonStr = saf.readServerDataFile("telpost_locaties.json") ?: return null
+            val jsonStr = saf.readTelpostMetadataJson() ?: return null
             val root = VT5App.json.decodeFromString<TelpostLocatiesRoot>(jsonStr)
             root.locaties.filter { 
                 val r = 6371.0

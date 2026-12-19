@@ -34,16 +34,9 @@ object AliasManager {
     private const val TAG = "AliasManager"
 
     /* FILE PATHS & CONSTANTS */
-    private const val MASTER_FILE = "alias_master.json"
     private const val BINARIES = "binaries"
-    private const val ASSETS = "assets"
-
-    /* JSON SERIALIZER */
-    private val jsonPretty = Json {
-        prettyPrint = true
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
+    private const val CURRENT_MASTER_VERSION = "2.2"
+    const val SOURCE_USER_TRAINING = "user_field_training"
 
     /* INDEX LOAD SYNCHRONIZATION */
     private val indexLoadMutex = Mutex()
@@ -54,14 +47,44 @@ object AliasManager {
     /* MASTER WRITE SYNCHRONIZATION */
     private val masterWriteMutex = Mutex()
 
-    /* WRITE SCOPE */
-    private val writeScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-
     data class UserAliasUpdateResult(
         val success: Boolean,
         val changed: Boolean,
         val skippedConflicts: List<String>
     )
+
+    sealed class SingleAliasResult {
+        data class Added(
+            val alias: AliasData,
+            val updatedMaster: AliasMaster,
+            val movedFromSpeciesName: String? = null
+        ) : SingleAliasResult()
+
+        data class AlreadyExistsForSpecies(
+            val existingText: String
+        ) : SingleAliasResult()
+
+        data class ConflictWithOtherSpecies(
+            val ownerSpeciesId: String,
+            val ownerSpeciesName: String,
+            val ownerIsSeed: Boolean,
+            val existingText: String
+        ) : SingleAliasResult()
+
+        data class Invalid(val reason: String) : SingleAliasResult()
+        data class Error(val message: String) : SingleAliasResult()
+    }
+
+    sealed class RemoveAliasResult {
+        data class Removed(
+            val removedText: String,
+            val updatedMaster: AliasMaster
+        ) : RemoveAliasResult()
+
+        data object NotFound : RemoveAliasResult()
+        data object SeedProtected : RemoveAliasResult()
+        data class Error(val message: String) : RemoveAliasResult()
+    }
 
     /* INITIALIZATION: ensure SAF structure and optionally generate initial seed */
     suspend fun initialize(context: Context, saf: SaFStorageHelper): Boolean = withContext(Dispatchers.IO) {
@@ -128,18 +151,22 @@ object AliasManager {
         }
     }
 
-    suspend fun ensureIndexLoadedSuspend(context: Context, saf: SaFStorageHelper) = withContext(Dispatchers.IO) {
-        if (indexLoaded && _indexFlow.value != null) return@withContext
+    suspend fun ensureIndexLoadedSuspend(
+        context: Context,
+        saf: SaFStorageHelper,
+        forceReload: Boolean = false
+    ) = withContext(Dispatchers.IO) {
+        if (!forceReload && indexLoaded && _indexFlow.value != null) return@withContext
 
         indexLoadMutex.withLock {
-            if (indexLoaded && _indexFlow.value != null) return@withLock
+            if (!forceReload && indexLoaded && _indexFlow.value != null) return@withLock
 
             val index = AliasIndexLoader.loadIndex(context, saf)
             if (index != null) {
                 _indexFlow.value = index
                 indexLoaded = true
-                Log.i(TAG, "AliasIndex loaded")
-            } else {
+                Log.i(TAG, "AliasIndex loaded (forceReload=$forceReload, records=${index.json.size})")
+            } else if (!forceReload) {
                 _indexFlow.value = null
                 indexLoaded = false
             }
@@ -167,7 +194,219 @@ object AliasManager {
         }
     }
 
-    /* ADD ALIAS (HOT-RELOAD) */
+    /**
+     * Voegt één enkele user-alias atomair en gesynchroniseerd toe aan:
+     * - SAF assets/alias_master.json
+     * - SAF binaries/aliases_optimized.cbor.gz
+     * - SAF serverdata/alias_index.bin (VT5BIN10)
+     * - Interne cache (filesDir/aliases_optimized.cbor.gz)
+     * - In-memory AliasManager.indexFlow + AliasMatcher
+     *
+     * Ondersteunt conflictcontrole en (indien [replaceConflictIfUserOwned] == true)
+     * het veilig verplaatsen van een bestaande user-alias van een andere soort.
+     */
+    suspend fun addSingleUserAlias(
+        context: Context,
+        saf: SaFStorageHelper,
+        speciesId: String,
+        aliasText: String,
+        canonical: String,
+        tilename: String?,
+        replaceConflictIfUserOwned: Boolean = false
+    ): SingleAliasResult = withContext(Dispatchers.IO + NonCancellable) {
+        try {
+            val cleanedText = aliasText.trim().lowercase()
+            val norm = TextUtils.normalizeLowerNoDiacritics(cleanedText)
+            if (cleanedText.isBlank() || norm.isBlank()) {
+                return@withContext SingleAliasResult.Invalid("Lege alias")
+            }
+            if (TextUtils.isFilterWord(norm)) {
+                return@withContext SingleAliasResult.Invalid("Systeemwoord kan niet als alias")
+            }
+            if (com.yvesds.vt5.features.speech.NumberPatterns.isNumberWord(norm)) {
+                return@withContext SingleAliasResult.Invalid("Een telwoord kan niet als vogelalias")
+            }
+
+            masterWriteMutex.withLock {
+                val vt5 = saf.getVt5DirIfExists()
+                    ?: return@withContext SingleAliasResult.Error("SAF VT5-map niet ingesteld")
+
+                val rawMaster = AliasMasterIO.readMasterFromAssets(context, vt5)
+                    ?: AliasMasterIO.readMasterFromBinaries(context, vt5)
+                    ?: AliasMaster(CURRENT_MASTER_VERSION, Instant.now().toString(), emptyList())
+
+                val master = ensureDirectionSpecies(rawMaster)
+                val speciesMap = master.species.associateBy { it.speciesId }.toMutableMap()
+
+                val targetEntry = speciesMap.getOrElse(speciesId) {
+                    SpeciesEntry(
+                        speciesId = speciesId,
+                        canonical = canonical,
+                        tilename = tilename?.takeIf { it.isNotBlank() },
+                        aliases = emptyList()
+                    ).also { speciesMap[speciesId] = it }
+                }
+
+                // 1) Al aanwezig bij dezelfde soort?
+                val existingSame = targetEntry.aliases.firstOrNull { it.norm == norm }
+                if (existingSame != null) {
+                    return@withContext SingleAliasResult.AlreadyExistsForSpecies(existingSame.text)
+                }
+
+                // 2) Conflict bij andere soort?
+                var movedFromSpeciesName: String? = null
+                for ((otherId, otherEntry) in speciesMap.toMap()) {
+                    if (otherId == speciesId) continue
+                    val conflicting = otherEntry.aliases.firstOrNull { it.norm == norm } ?: continue
+                    val ownerIsSeed = conflicting.source != SOURCE_USER_TRAINING
+
+                    if (ownerIsSeed || !replaceConflictIfUserOwned) {
+                        return@withContext SingleAliasResult.ConflictWithOtherSpecies(
+                            ownerSpeciesId = otherId,
+                            ownerSpeciesName = otherEntry.canonical,
+                            ownerIsSeed = ownerIsSeed,
+                            existingText = conflicting.text
+                        )
+                    }
+
+                    // Verplaats user-owned alias weg bij de vorige soort
+                    val trimmedOtherAliases = otherEntry.aliases.filterNot {
+                        it.norm == norm && it.source == SOURCE_USER_TRAINING
+                    }
+                    speciesMap[otherId] = otherEntry.copy(aliases = trimmedOtherAliases)
+                    movedFromSpeciesName = otherEntry.canonical
+                }
+
+                // 3) Nieuwe alias opbouwen en invoegen
+                val newAlias = generateAliasData(cleanedText, source = SOURCE_USER_TRAINING)
+                speciesMap[speciesId] = targetEntry.copy(aliases = targetEntry.aliases + newAlias)
+
+                val updatedMaster = master.copy(
+                    version = CURRENT_MASTER_VERSION,
+                    timestamp = Instant.now().toString(),
+                    species = speciesMap.values.sortedBy { it.speciesId }
+                )
+
+                // Directe hotpatch voor onmiddellijke herkenning
+                if (movedFromSpeciesName == null) {
+                    runCatching {
+                        com.yvesds.vt5.features.speech.AliasMatcher.addAliasHotpatch(
+                            speciesId, cleanedText, targetEntry.canonical, targetEntry.tilename
+                        )
+                    }
+                }
+
+                // Atomair wegschrijven naar JSON + CBOR + BIN + interne cache
+                val writeResult = AliasMasterIO.writeMasterAndCbor(context, updatedMaster, vt5, saf)
+                if (writeResult == null) {
+                    AliasCborRebuilder.scheduleRebuild(context, saf, immediate = true)
+                    return@withContext SingleAliasResult.Error("Wegschrijven naar opslag mislukt")
+                }
+
+                val updatedIndex = updatedMaster.toAliasIndex()
+                _indexFlow.value = updatedIndex
+                indexLoaded = true
+
+                if (!writeResult.wroteCborSaf || !writeResult.wroteBinSaf) {
+                    AliasCborRebuilder.scheduleRebuild(context, saf)
+                }
+
+                runCatching {
+                    com.yvesds.vt5.features.speech.AliasMatcher.applyIndex(updatedIndex)
+                }
+
+                SingleAliasResult.Added(
+                    alias = newAlias,
+                    updatedMaster = updatedMaster,
+                    movedFromSpeciesName = movedFromSpeciesName
+                )
+            }
+        } catch (ex: Exception) {
+            Log.e(TAG, "addSingleUserAlias failed: ${ex.message}", ex)
+            SingleAliasResult.Error(ex.message ?: "Onbekende fout")
+        }
+    }
+
+    /**
+     * Verwijdert één user_field_training alias van een soort en werkt direct
+     * JSON, CBOR, BIN, interne cache en in-memory matcher bij.
+     * Seed-aliassen worden nooit verwijderd.
+     */
+    suspend fun removeSingleUserAlias(
+        context: Context,
+        saf: SaFStorageHelper,
+        speciesId: String,
+        aliasTextOrNorm: String
+    ): RemoveAliasResult = withContext(Dispatchers.IO + NonCancellable) {
+        try {
+            val targetNorm = TextUtils.normalizeLowerNoDiacritics(aliasTextOrNorm.trim())
+            if (targetNorm.isBlank()) return@withContext RemoveAliasResult.NotFound
+
+            masterWriteMutex.withLock {
+                val vt5 = saf.getVt5DirIfExists()
+                    ?: return@withContext RemoveAliasResult.Error("SAF VT5-map niet ingesteld")
+
+                val master = AliasMasterIO.readMasterFromAssets(context, vt5)
+                    ?: AliasMasterIO.readMasterFromBinaries(context, vt5)
+                    ?: return@withContext RemoveAliasResult.Error("Alias-master niet gevonden")
+
+                val speciesMap = master.species.associateBy { it.speciesId }.toMutableMap()
+                val entry = speciesMap[speciesId] ?: return@withContext RemoveAliasResult.NotFound
+
+                val matchingUser = entry.aliases.firstOrNull {
+                    it.source == SOURCE_USER_TRAINING &&
+                        (it.norm == targetNorm || it.text.equals(aliasTextOrNorm.trim(), ignoreCase = true))
+                }
+
+                if (matchingUser == null) {
+                    val matchingSeed = entry.aliases.firstOrNull {
+                        it.norm == targetNorm || it.text.equals(aliasTextOrNorm.trim(), ignoreCase = true)
+                    }
+                    return@withContext if (matchingSeed != null) {
+                        RemoveAliasResult.SeedProtected
+                    } else {
+                        RemoveAliasResult.NotFound
+                    }
+                }
+
+                val updatedAliases = entry.aliases.filterNot {
+                    it.source == SOURCE_USER_TRAINING &&
+                        (it.norm == matchingUser.norm && it.text == matchingUser.text)
+                }
+                speciesMap[speciesId] = entry.copy(aliases = updatedAliases)
+
+                val updatedMaster = master.copy(
+                    version = CURRENT_MASTER_VERSION,
+                    timestamp = Instant.now().toString(),
+                    species = speciesMap.values.sortedBy { it.speciesId }
+                )
+
+                val writeResult = AliasMasterIO.writeMasterAndCbor(context, updatedMaster, vt5, saf)
+                if (writeResult == null) {
+                    AliasCborRebuilder.scheduleRebuild(context, saf, immediate = true)
+                    return@withContext RemoveAliasResult.Error("Wegschrijven na verwijderen mislukt")
+                }
+
+                val updatedIndex = updatedMaster.toAliasIndex()
+                _indexFlow.value = updatedIndex
+                indexLoaded = true
+
+                runCatching {
+                    com.yvesds.vt5.features.speech.AliasMatcher.applyIndex(updatedIndex)
+                }
+
+                RemoveAliasResult.Removed(
+                    removedText = matchingUser.text,
+                    updatedMaster = updatedMaster
+                )
+            }
+        } catch (ex: Exception) {
+            Log.e(TAG, "removeSingleUserAlias failed: ${ex.message}", ex)
+            RemoveAliasResult.Error(ex.message ?: "Onbekende fout")
+        }
+    }
+
+    /* ADD ALIAS (HOT-RELOAD, synchroon via addSingleUserAlias) */
     suspend fun addAlias(
         context: Context,
         saf: SaFStorageHelper,
@@ -175,45 +414,16 @@ object AliasManager {
         aliasText: String,
         canonical: String,
         tilename: String?
-    ): Boolean = withContext(Dispatchers.IO) {
-        try {
-            val normalizedText = aliasText.trim()
-            if (normalizedText.isBlank()) return@withContext false
-
-            val found = com.yvesds.vt5.features.speech.AliasMatcher.findExact(TextUtils.normalizeLowerNoDiacritics(normalizedText), context, saf)
-            if (found.isNotEmpty()) return@withContext false
-
-            com.yvesds.vt5.features.speech.AliasMatcher.addAliasHotpatch(speciesId, normalizedText, canonical, tilename)
-
-            val timestamp = Instant.now().toString()
-            writeScope.launch {
-                try {
-                    val persisted = writeSingleAliasToMasterImmediate(context, saf, speciesId, normalizedText, canonical, tilename, timestamp)
-                    if (!persisted) return@launch
-
-                    val vt5Local = saf.getVt5DirIfExists() ?: return@launch
-                    val masterObj = AliasMasterIO.readMasterFromAssets(context, vt5Local) ?: return@launch
-                    val writeResult = AliasMasterIO.writeMasterAndCbor(context, masterObj, vt5Local, saf)
-                    
-                    _indexFlow.value = masterObj.toAliasIndex()
-                    indexLoaded = true
-
-                    if (writeResult == null || !writeResult.wroteCborSaf) {
-                        AliasCborRebuilder.scheduleRebuild(context, saf)
-                    }
-
-                    try {
-                        com.yvesds.vt5.features.speech.AliasMatcher.reloadIndex(context, saf)
-                    } catch (_: Exception) {}
-                } catch (ex: Exception) {
-                    AliasCborRebuilder.scheduleRebuild(context, saf)
-                }
-            }
-            return@withContext true
-        } catch (ex: Exception) {
-            Log.e(TAG, "addAlias failed: ${ex.message}", ex)
-            return@withContext false
-        }
+    ): Boolean {
+        return addSingleUserAlias(
+            context = context,
+            saf = saf,
+            speciesId = speciesId,
+            aliasText = aliasText,
+            canonical = canonical,
+            tilename = tilename,
+            replaceConflictIfUserOwned = false
+        ) is SingleAliasResult.Added
     }
 
     suspend fun forceRebuildCborNow(context: Context, saf: SaFStorageHelper) {
@@ -280,6 +490,7 @@ object AliasManager {
 
                 speciesMap[speciesId] = speciesEntry.copy(aliases = updatedAliases)
                 val updatedMaster = master.copy(
+                    version = CURRENT_MASTER_VERSION,
                     timestamp = Instant.now().toString(),
                     species = speciesMap.values.sortedBy { it.speciesId }
                 )
@@ -290,10 +501,11 @@ object AliasManager {
                     return@withContext UserAliasUpdateResult(false, false, skipped)
                 }
 
-                _indexFlow.value = updatedMaster.toAliasIndex()
+                val updatedIndex = updatedMaster.toAliasIndex()
+                _indexFlow.value = updatedIndex
                 indexLoaded = true
                 try {
-                    com.yvesds.vt5.features.speech.AliasMatcher.reloadIndex(context, saf)
+                    com.yvesds.vt5.features.speech.AliasMatcher.applyIndex(updatedIndex)
                 } catch (_: Exception) {}
 
                 return@withContext UserAliasUpdateResult(true, true, skipped)
@@ -341,57 +553,7 @@ object AliasManager {
             cologne = col,
             phonemes = phon,
             source = source,
-            timestamp = if (source == "user_field_training") Instant.now().toString() else null
+            timestamp = if (source == SOURCE_USER_TRAINING) Instant.now().toString() else null
         )
-    }
-
-    private suspend fun writeSingleAliasToMasterImmediate(
-        context: Context,
-        saf: SaFStorageHelper,
-        speciesId: String,
-        aliasText: String,
-        canonical: String,
-        tilename: String?,
-        timestamp: String
-    ): Boolean = withContext(Dispatchers.IO) {
-        try {
-            masterWriteMutex.withLock {
-                val vt5 = saf.getVt5DirIfExists() ?: return@withContext false
-                val assetsDir = vt5.findFile(ASSETS)?.takeIf { it.isDirectory } ?: vt5.createDirectory(ASSETS) ?: return@withContext false
-                val masterDoc = assetsDir.findFile(MASTER_FILE)?.takeIf { it.isFile } ?: assetsDir.createFile("application/json", MASTER_FILE) ?: return@withContext false
-
-                val masterJson = runCatching { context.contentResolver.openInputStream(masterDoc.uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
-                val master: AliasMaster = if (masterJson.isNullOrBlank()) {
-                    AliasMaster("2.1", Instant.now().toString(), emptyList())
-                } else {
-                    runCatching { jsonPretty.decodeFromString<AliasMaster>(AliasMaster.serializer(), masterJson) }.getOrElse {
-                        AliasMaster("2.1", Instant.now().toString(), emptyList())
-                    }
-                }
-
-                val speciesMap = master.species.associateBy { it.speciesId }.toMutableMap()
-                val speciesEntry = speciesMap.getOrElse(speciesId) {
-                    SpeciesEntry(speciesId, canonical, tilename, emptyList()).also { speciesMap[speciesId] = it }
-                }
-
-                val newAlias = generateAliasData(aliasText, "user_field_training").copy(timestamp = timestamp)
-                if (speciesEntry.aliases.any { it.norm == newAlias.norm }) {
-                    val updatedMaster = master.copy(timestamp = Instant.now().toString(), species = speciesMap.values.sortedBy { it.speciesId })
-                    AliasSafWriter.safeWriteTextToDocument(context, masterDoc, jsonPretty.encodeToString(AliasMaster.serializer(), updatedMaster))
-                    return@withContext true
-                } else {
-                    val updatedSpeciesEntry = speciesEntry.copy(aliases = speciesEntry.aliases + newAlias)
-                    speciesMap[speciesId] = updatedSpeciesEntry
-                    val updatedMaster = master.copy(timestamp = Instant.now().toString(), species = speciesMap.values.sortedBy { it.speciesId })
-                    val prettyJson = jsonPretty.encodeToString(AliasMaster.serializer(), updatedMaster)
-                    val wrote = AliasSafWriter.safeWriteTextToDocument(context, masterDoc, prettyJson)
-                    if (!wrote) AliasIndexCache.write(context, updatedMaster.toAliasIndex())
-                    return@withContext true
-                }
-            }
-        } catch (ex: Exception) {
-            Log.w(TAG, "writeSingleAliasToMasterImmediate failed: ${ex.message}")
-            false
-        }
     }
 }

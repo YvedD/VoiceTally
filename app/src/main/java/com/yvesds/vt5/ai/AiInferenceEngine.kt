@@ -60,16 +60,23 @@ object AiInferenceEngine {
         val currentTemp = (cur.temperature2m ?: 15.0).toFloat()
 
         // BEPAAL CLUSTER GEANKERD AAN DE HOOFDTELPOST (Eerste in JSON)
-        val cluster = withContext(Dispatchers.IO) {
-            val jsonStr = saf.readServerDataFile("telpost_locaties.json") ?: "{}"
+        val (cluster, activeHasSeaView) = withContext(Dispatchers.IO) {
+            val jsonStr = saf.readTelpostMetadataJson() ?: "{}"
             val root = VT5App.json.decodeFromString<TelpostLocatiesRoot>(jsonStr)
             val primarySite = root.locaties.firstOrNull()
-            if (primarySite != null) {
+            val nearestSite = root.locaties
+                .minByOrNull { calculateDistance(lat, lon, it.latitude, it.longitude) }
+                ?.takeIf { calculateDistance(lat, lon, it.latitude, it.longitude) <= 2.5 }
+                ?: primarySite
+            val seaView = nearestSite?.let { SiteContextResolver.hasSeaView(it) }
+                ?: SiteContextResolver.hasSeaView(lat, lon)
+            val clusterIds = if (primarySite != null) {
                 root.locaties.filter { calculateDistance(primarySite.latitude, primarySite.longitude, it.latitude, it.longitude) <= 35.0 }
                     .map { it.telpostid }
             } else {
                 getLocalSiteCluster(saf, lat, lon)
             }
+            Pair(clusterIds, seaView)
         }
         
         val phase = SolarTimeEngine.getSolarPhase(lat, lon, cal)
@@ -166,22 +173,33 @@ object AiInferenceEngine {
             if (guild == SpeciesGuildMapper.Guild.OTHER) return@mapNotNull null
             val strategy = guild.strategy
 
-            // BSI 5.2 Fenologisch Seizoensveto:
-            // Controleer seizoensgebonden BpH (dagnorm) uit de vault.
-            // Als de soort op deze dag seizoensgebonden afwezig is (< 0.001 ex/h), gefilterd met 0%.
+            // BSI 5.2 Fenologisch Seizoensveto & Pionier/Nakomer Detectie:
             val vault = vaultEntries[p.soortid]
             val seasonalBph = (vault?.getBphForDay(dayOfYear) ?: 0f).toDouble()
-            if (seasonalBph < 0.001 && p.count < 10) {
+
+            if (seasonalBph < 0.0001) {
                 Log.d(TAG, "PHENOLOGY VETO: ${p.soortid} ($name) is out of season on day $dayOfYear (BpH=$seasonalBph)")
                 return@mapNotNull null
             }
 
+            val isPioneer = seasonalBph in 0.0001..0.0099
+            val pioneerLabel = if (isPioneer) {
+                val giga = clusterIndices[p.soortid]
+                val peakAutumn = giga?.peakDay2 ?: 280
+                val peakSpring = giga?.peakDay1 ?: 130
+                if (dayOfYear > peakAutumn) {
+                    "❄️ Extreem Late Nakomer"
+                } else if (dayOfYear < peakSpring) {
+                    "🌱 Vroege Seizoenspionier"
+                } else {
+                    "🌱 Seizoenspionier"
+                }
+            } else null
+
             // BSI 5.4: Micro-Biotoop Zicht-op-Zee Veto for Strict Pelagics:
-            // Strikt open-zee pelagische vogels (Jan-van-Gent, Pijlstormvogels, Kleine Jager, Zeekoet)
-            // vereisen direct Zicht-op-Zee (d_kust <= 2.0 km). Binnenland/duin posten op 3-5 km krijgen 0%.
-            val hasSeaView = SiteContextResolver.hasSeaView(lat, lon)
-            if (SpeciesGuildMapper.isStrictPelagic(latin) && !hasSeaView) {
-                Log.d(TAG, "SEA-VIEW VETO: ${p.soortid} ($name) requires Zicht-op-Zee (d_coast > 2.0km)")
+            // Gebruikt expliciete is_pelagic metadata indien ingesteld, anders d_kust <= 2.0 km.
+            if (SpeciesGuildMapper.isStrictPelagic(latin) && !activeHasSeaView) {
+                Log.d(TAG, "SEA-VIEW VETO: ${p.soortid} ($name) requires Zicht-op-Zee (is_pelagic=false)")
                 return@mapNotNull null
             }
 
@@ -339,7 +357,7 @@ object AiInferenceEngine {
                 name, total, combinedScore, seasonalBph))
 
             val displayNorm = if (seasonalBph > 0.0) seasonalBph.toFloat() else (clusterIndices[p.soortid]?.clusterIndex ?: 0f)
-            ScoredSpecies(p.soortid, name, combinedScore, guild, displayNorm)
+            ScoredSpecies(p.soortid, name, combinedScore, guild, displayNorm, isPioneer, pioneerLabel)
         }
 
         // 4. Gilde selectie & Krenten-Highlights
@@ -372,7 +390,7 @@ object AiInferenceEngine {
                 val prob = (probRaw * (0.5f + avgRating * 0.5f)).toInt() 
 
                 // BSI 4.1: Dynamic Quality Cutoff (Drempelwaarde)
-                if (prob >= AiConfig.MIN_BSI_QUALITY_THRESHOLD) {
+                if (prob >= AiConfig.MIN_BSI_QUALITY_THRESHOLD || w.isPioneer) {
                     val latin = snapshot?.speciesById?.get(w.soortid)?.latin
                     val suggestion = VogelSuggestie(
                         guildName = guild.displayName, 
@@ -380,17 +398,20 @@ object AiInferenceEngine {
                         kans = prob, 
                         soortid = w.soortid,
                         latinName = latin,
-                        expectedIndex = w.expectedIndex
+                        expectedIndex = w.expectedIndex,
+                        isPioneer = w.isPioneer,
+                        pioneerLabel = w.pioneerLabel
                     )
-                                    finalResults.add(suggestion)
+                    finalResults.add(suggestion)
 
-                    // EXTRA: KRENTEN HIGHLIGHTS ("Uitkijken voor")
+                    // EXTRA: KRENTEN & PIONIER HIGHLIGHTS ("Uitkijken voor")
                     val isKrentHighlight = (expertKB?.discoveredKrenten?.contains(w.soortid) == true || 
-                                          expertKB?.pinnedSpecies?.contains(w.soortid) == true) &&
+                                          expertKB?.pinnedSpecies?.contains(w.soortid) == true ||
+                                          w.isPioneer) &&
                                           expertKB?.excludedSpecies?.contains(w.soortid) != true
                     
                     if (guild.isSpecial || isKrentHighlight) {
-                        Log.i(TAG, "HIGHLIGHT FOUND: ${w.soortnaam} (${prob}%)")
+                        Log.i(TAG, "HIGHLIGHT FOUND: ${w.soortnaam} (${prob}%) [Pioneer: ${w.isPioneer}]")
                         rareHighlights.add(suggestion)
                     }
                 }
@@ -539,7 +560,7 @@ object AiInferenceEngine {
 
     private fun getLocalSiteCluster(saf: SaFStorageHelper, lat: Double, lon: Double): List<String>? {
         return try {
-            val jsonStr = saf.readServerDataFile("telpost_locaties.json") ?: return null
+            val jsonStr = saf.readTelpostMetadataJson() ?: return null
             val root = VT5App.json.decodeFromString<TelpostLocatiesRoot>(jsonStr)
             val ids = root.locaties.filter { calculateDistance(lat, lon, it.latitude, it.longitude) <= 35.0 }.map { it.telpostid }
             ids.ifEmpty { null }
@@ -563,6 +584,8 @@ object AiInferenceEngine {
         val soortnaam: String, 
         val score: Double, 
         val guild: SpeciesGuildMapper.Guild,
-        val expectedIndex: Float? = null
+        val expectedIndex: Float? = null,
+        val isPioneer: Boolean = false,
+        val pioneerLabel: String? = null
     )
 }

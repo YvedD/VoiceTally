@@ -1,0 +1,23 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="64dp"
+    android:viewportWidth="24"
+    android:viewportHeight="32">
+    <!-- De marker-vorm (Pin) - Geselecteerd rood met een iets dikkere rand -->
+    <path
+        android:fillColor="@color/vt5_red"
+        android:strokeColor="@color/vt5_white"
+        android:strokeWidth="2.2"
+        android:pathData="M12,1.5 C5.65,1.5 0.5,6.65 0.5,13 C0.5,21.6 12,30.5 12,30.5 C12,30.5 23.5,21.6 23.5,13 C23.5,6.65 18.35,1.5 12,1.5 Z"/>
+
+    <!-- Het exacte 'Bird Hide' icoon uit OpenStreetMap (pixel perfect nagemaakt) -->
+    <group
+        android:translateX="4.5"
+        android:translateY="5.5"
+        android:scaleX="0.15"
+        android:scaleY="0.15">
+        <path
+            android:fillColor="@color/vt5_white"
+            android:pathData="M23,7 H41 V20 H23 Z M59,7 H77 V20 H59 Z M45,24 H55 V55 H45 Z M41,24 V55 L45,63 V95 H10 Q3,95 3,88 V63 L14,24 Z M59,24 H86 L97,63 V88 Q97,95 90,95 H55 V63 L59,55 Z"/>
+    </group>
+</vector>

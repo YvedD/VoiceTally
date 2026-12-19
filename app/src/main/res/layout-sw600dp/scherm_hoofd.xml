@@ -372,6 +372,21 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
+        <!-- Alias Studio Icoon knop voor Tablets -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAliasHeader"
+            style="@style/Widget.VT5.Button.Outlined.IconOnly"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="15dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/alias_studio_header_icon_desc"
+            app:backgroundTint="@android:color/transparent"
+            app:icon="@drawable/ic_alias_studio_header"
+            app:iconSize="36dp"
+            app:iconTint="@null"
+            app:strokeWidth="0dp" />
+
         <!-- BSI Logo Icoon knop (links van instellingen) voor Tablets -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnBsiHeader"

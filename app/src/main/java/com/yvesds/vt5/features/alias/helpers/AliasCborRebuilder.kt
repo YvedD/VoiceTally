@@ -191,6 +191,18 @@ object AliasCborRebuilder {
                 Log.w(TAG, "rebuildCborCache: failed creating CBOR doc in binaries")
             }
             
+            // Sync VT5BIN10 binary in SAF serverdata/alias_index.bin
+            val vt5Root = saf.getVt5DirIfExists()
+            val wroteBin = if (vt5Root != null) {
+                AliasVT5BinWriter.writeToBinary(
+                    context = context,
+                    vt5RootDir = vt5Root,
+                    index = index,
+                    preEncodedCbor = cborBytes,
+                    preGzippedCbor = gzipped
+                )
+            } else false
+
             // Always update internal cache
             try {
                 AliasIndexCache.write(context, index)
@@ -199,7 +211,7 @@ object AliasCborRebuilder {
                 Log.w(TAG, "Failed to update internal cache after rebuildCborCache: ${ex.message}")
             }
             
-            Log.i(TAG, "Rebuilt CBOR cache: ${index.json.size} records, ${gzipped.size} bytes compressed (safWrite=$wroteSaf)")
+            Log.i(TAG, "Rebuilt CBOR+BIN cache: ${index.json.size} records, ${gzipped.size} bytes compressed (safCbor=$wroteSaf, safBin=$wroteBin)")
         } catch (ex: Exception) {
             Log.e(TAG, "rebuildCborCache failed: ${ex.message}", ex)
             try {

@@ -153,6 +153,29 @@ class DatabaseSoortOverzichtActiviteit : AppCompatActivity() {
                     refreshCurrentTab()
                 }
             }
+
+            // Check if intent passed a species ID or auto pre-select the first species
+            if (selectedSoortId == null) {
+                val intentSpeciesId = intent.getStringExtra("SOORT_ID")
+                    ?: intent.getStringExtra("soort_id")
+                    ?: intent.getStringExtra("soortId")
+
+                val initialSpecies = if (!intentSpeciesId.isNullOrBlank()) {
+                    speciesList.find { it.soortid == intentSpeciesId }
+                } else {
+                    val dbSpeciesIds = withContext(Dispatchers.IO) { database.tellingDao().getAllUniqueSpeciesIds() }
+                    val firstDbId = dbSpeciesIds.firstOrNull()
+                    speciesList.find { it.soortid == firstDbId } ?: speciesList.firstOrNull()
+                }
+
+                if (initialSpecies != null) {
+                    selectedSoortId = initialSpecies.soortid
+                    atvSoortZoeken.setText(initialSpecies.soortnaam, false)
+                    tvSoortInfo.text = "Soort: ${initialSpecies.soortnaam} (ID: ${initialSpecies.soortid})"
+                    ensureWindChartsCreated()
+                    refreshCurrentTab()
+                }
+            }
         }
     }
 
@@ -217,6 +240,19 @@ class DatabaseSoortOverzichtActiviteit : AppCompatActivity() {
         cbGlobalShowTrek?.setOnClickListener(listener)
         cbGlobalShowReturn?.setOnClickListener(listener)
 
+        val rgGlobalSeason = findViewById<RadioGroup>(R.id.rgGlobalSeason)
+        rgGlobalSeason?.setOnCheckedChangeListener { _, checkedId ->
+            val targetSubRbId = when (checkedId) {
+                R.id.rbGlobalSpring -> R.id.rbSpring
+                R.id.rbGlobalAutumn -> R.id.rbAutumn
+                else -> R.id.rbYear
+            }
+            chartBindings.values.forEach { binding ->
+                binding.rgSeason.check(targetSubRbId)
+            }
+            prepareAndShowCharts()
+        }
+
         chart.modelProducer = globalChartProducer
         val bgColor = ContextCompat.getColor(this, R.color.grafiek_achtergrondkleur)
         chart.setBackgroundColor(bgColor)
@@ -270,22 +306,82 @@ class DatabaseSoortOverzichtActiviteit : AppCompatActivity() {
             performGlobalExport()
             true
         }
+
+        ensureWindChartsCreated()
+    }
+
+    private fun isWindDirectionMatch(dbWind: String, chartDir: String): Boolean {
+        val clean = dbWind.trim().uppercase()
+        val target = chartDir.trim().uppercase()
+        if (clean.isEmpty() || target.isEmpty()) return false
+        if (clean == target) return true
+        
+        val equivalent = when (target) {
+            "NNO" -> "NNE"
+            "NO"  -> "NE"
+            "ONO" -> "ENE"
+            "O"   -> "E"
+            "OZO" -> "ESE"
+            "ZO"  -> "SE"
+            "ZZO" -> "SSE"
+            "Z"   -> "S"
+            "ZZW" -> "SSW"
+            "ZW"  -> "SW"
+            "WZW" -> "WSW"
+            else  -> ""
+        }
+        if (equivalent.isNotEmpty() && clean == equivalent) return true
+
+        val reverseEquivalent = when (clean) {
+            "NNO" -> "NNE"
+            "NO"  -> "NE"
+            "ONO" -> "ENE"
+            "O"   -> "E"
+            "OZO" -> "ESE"
+            "ZO"  -> "SE"
+            "ZZO" -> "SSE"
+            "Z"   -> "S"
+            "ZZW" -> "SSW"
+            "ZW"  -> "SW"
+            "WZW" -> "WSW"
+            else  -> ""
+        }
+        if (reverseEquivalent.isNotEmpty() && reverseEquivalent == target) return true
+
+        if (clean.endsWith("_$target") || (equivalent.isNotEmpty() && clean.endsWith("_$equivalent"))) return true
+
+        return false
     }
 
     private fun prepareAndShowCharts() {
-        val soortId = selectedSoortId ?: return
+        val soortId = selectedSoortId
         val siteIdx = spinnerSiteFilter.selectedItemPosition
         val filterSiteId = if (siteIdx > 0) availableSiteIds[siteIdx] else null
         val filterYear = if (spinnerYears.selectedItemPosition > 0) spinnerYears.selectedItem.toString() else null
 
         lifecycleScope.launch(Dispatchers.IO) {
-            // DE SUPER-QUERY: Alle data voor alle 16 grafieken in één keer geaggregeerd.
-            val stats = database.tellingDao().getSpeciesWindStats(soortId, filterSiteId, filterYear)
+            // DE SUPER-QUERY: Alle data voor alle 16 grafieken in één keer geaggregeerd (of lege lijst bij geen soort).
+            val stats = if (!soortId.isNullOrBlank()) {
+                database.tellingDao().getSpeciesWindStats(soortId, filterSiteId, filterYear)
+            } else {
+                emptyList()
+            }
             
             withContext(Dispatchers.Main) {
                 ensureWindChartsCreated()
 
-                // 1. Globale Jaartrend Grafiek (Alle windrichtingen samen)
+                // 1. Globale Jaartrend Grafiek (Gefilterd op Seizoen)
+                val rgGlobalSeason = findViewById<RadioGroup>(R.id.rgGlobalSeason)
+                val globalSeasonFilter = when (rgGlobalSeason?.checkedRadioButtonId) {
+                    R.id.rbGlobalSpring -> 1..6
+                    R.id.rbGlobalAutumn -> 7..12
+                    else -> 1..12
+                }
+
+                var sumFullYear = 0L
+                var sumSpring = 0L
+                var sumAutumn = 0L
+
                 val globalWeekAantal = FloatArray(53)
                 val globalWeekTerug = FloatArray(53)
                 var globalSumAantal = 0L
@@ -293,12 +389,32 @@ class DatabaseSoortOverzichtActiviteit : AppCompatActivity() {
 
                 stats.forEach { row ->
                     if (row.week in 1..52) {
-                        globalWeekAantal[row.week] += row.totalAantal.toFloat()
-                        globalWeekTerug[row.week] += row.totalTerug.toFloat()
-                        globalSumAantal += row.totalAantal
-                        globalSumTerug += row.totalTerug
+                        val rowTotal = row.totalAantal + row.totalTerug
+                        sumFullYear += rowTotal
+                        val approxMonth = ((row.week - 1) / 4.33).toInt() + 1
+                        if (approxMonth <= 6) {
+                            sumSpring += rowTotal
+                        } else {
+                            sumAutumn += rowTotal
+                        }
+
+                        if (approxMonth in globalSeasonFilter) {
+                            globalWeekAantal[row.week] += row.totalAantal.toFloat()
+                            globalWeekTerug[row.week] += row.totalTerug.toFloat()
+                            globalSumAantal += row.totalAantal
+                            globalSumTerug += row.totalTerug
+                        }
                     }
                 }
+
+                val tvGlobalTotalCount = findViewById<TextView>(R.id.tvGlobalTotalCount)
+                tvGlobalTotalCount?.text = String.format(
+                    Locale.getDefault(),
+                    "Totaal: %,d ex.  |  Voorjaar: %,d ex.  |  Najaar: %,d ex.",
+                    sumFullYear,
+                    sumSpring,
+                    sumAutumn
+                )
 
                 tvGlobalChartHeader?.text = String.format(
                     Locale.getDefault(),
@@ -330,7 +446,9 @@ class DatabaseSoortOverzichtActiviteit : AppCompatActivity() {
                         else -> 1..12
                     }
 
-                    val filteredStats = stats.filter { it.windrichting == dir }
+                    val filteredStats = stats.filter { row ->
+                        isWindDirectionMatch(row.windrichting, dir)
+                    }
 
                     val weekAantal = FloatArray(53)
                     val weekTerug = FloatArray(53)
@@ -418,6 +536,26 @@ class DatabaseSoortOverzichtActiviteit : AppCompatActivity() {
             binding.rgSeason.setOnCheckedChangeListener { _, _ -> prepareAndShowCharts() }
             
             chartBindings[dir] = binding
+
+            val cols = gridWindCharts.columnCount
+            if (cols > 1) {
+                val params = GridLayout.LayoutParams().apply {
+                    width = 0
+                    height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    rowSpec = GridLayout.spec(GridLayout.UNDEFINED)
+                    setMargins(6, 6, 6, 6)
+                }
+                view.layoutParams = params
+            } else {
+                val params = GridLayout.LayoutParams().apply {
+                    width = ViewGroup.LayoutParams.MATCH_PARENT
+                    height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    setMargins(0, 0, 0, 12)
+                }
+                view.layoutParams = params
+            }
+
             gridWindCharts.addView(view)
         }
     }

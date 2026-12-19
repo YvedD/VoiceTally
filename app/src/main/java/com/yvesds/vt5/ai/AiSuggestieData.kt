@@ -21,5 +21,7 @@ data class VogelSuggestie(
     val soortid: String,
     val debugReasoning: String = "",
     val latinName: String? = null,
-    val expectedIndex: Float? = null
+    val expectedIndex: Float? = null,
+    val isPioneer: Boolean = false,
+    val pioneerLabel: String? = null
 ) : Parcelable

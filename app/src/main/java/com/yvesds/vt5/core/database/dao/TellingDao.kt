@@ -320,7 +320,7 @@ interface TellingDao {
     @Query("""
         SELECT 
             w.soortid, 
-            SUM(CAST(w.aantal AS INTEGER) + CAST(w.aantalterug AS INTEGER) + CAST(w.aantal_plus AS INTEGER) + CAST(w.aantalterug_plus AS INTEGER)) as count,
+            (SUM(CAST(w.aantal AS INTEGER) + CAST(w.aantalterug AS INTEGER) + CAST(w.aantal_plus AS INTEGER) + CAST(w.aantalterug_plus AS INTEGER)) / MAX(1, COUNT(DISTINCT h.telpostid))) / MAX(1, COUNT(DISTINCT strftime('%Y', datetime(CAST(h.begintijd AS INTEGER), 'unixepoch')))) as count,
             AVG(CAST(NULLIF(h.temperatuur, '') AS FLOAT)) as avgTemp,
             UPPER(h.windrichting) as mainWind,
             AVG(CAST(NULLIF(h.windkracht, '') AS FLOAT)) as avgBft,
@@ -366,12 +366,12 @@ interface TellingDao {
 
     /**
      * Berekent de Giga-Baseline voor alle soorten in een cluster.
-     * Nu volledig dynamisch gebaseerd op de werkelijke tel-inspanning die als parameter wordt meegegeven.
+     * Nu geamendeerd met actieve telpost normalisatie en kalenderjaar normalisatie.
      */
     @Query("""
         SELECT 
             w.soortid,
-            SUM(CAST(w.aantal AS INTEGER) + CAST(w.aantalterug AS INTEGER) + CAST(w.aantal_plus AS INTEGER) + CAST(w.aantalterug_plus AS INTEGER)) / MAX(1.0, :totalHours) as clusterIndex,
+            ((SUM(CAST(w.aantal AS INTEGER) + CAST(w.aantalterug AS INTEGER) + CAST(w.aantal_plus AS INTEGER) + CAST(w.aantalterug_plus AS INTEGER)) / MAX(1, COUNT(DISTINCT h.telpostid))) / MAX(1, COUNT(DISTINCT strftime('%Y', datetime(CAST(h.begintijd AS INTEGER), 'unixepoch'))))) / MAX(1.0, :totalHours) as clusterIndex,
             (SELECT COUNT(DISTINCT telpostid) FROM telling_headers WHERE telpostid IN (:siteIds)) as activePosts,
             (SELECT CAST(strftime('%j', datetime(CAST(h2.begintijd AS INTEGER), 'unixepoch')) AS INTEGER) 
              FROM waarnemingen w2 

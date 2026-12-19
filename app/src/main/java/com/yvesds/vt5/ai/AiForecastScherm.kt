@@ -82,7 +82,7 @@ class AiForecastScherm : AppCompatActivity() {
             val dbTelpostIds = withContext(Dispatchers.IO) { database.tellingDao().getUniqueTelpostIds() }
 
             val saf = SaFStorageHelper(this@AiForecastScherm)
-            val jsonStr = withContext(Dispatchers.IO) { saf.readServerDataFile("telpost_locaties.json") ?: "{}" }
+            val jsonStr = withContext(Dispatchers.IO) { saf.readTelpostMetadataJson() ?: "{}" }
             val root = try { com.yvesds.vt5.VT5App.json.decodeFromString<com.yvesds.vt5.core.database.entities.TelpostLocatiesRoot>(jsonStr) } catch (_: Exception) { null }
             val allUserSites = root?.locaties ?: emptyList()
 
@@ -112,9 +112,10 @@ class AiForecastScherm : AppCompatActivity() {
             val promptCard = LayoutInflater.from(this@AiForecastScherm).inflate(R.layout.item_ai_suggestion, container, false)
             promptCard.findViewById<TextView>(R.id.tvSpeciesName)?.text = "Klaar voor berekening"
             promptCard.findViewById<TextView>(R.id.tvGuild)?.text = "BSI 3-Daagse Prognose"
-            promptCard.findViewById<TextView>(R.id.tvScientificInfo)?.text = "📍 $infoText\n\nTik op '🚀 BEREKEN 3-DAAGSE PROGNOSE' om de BSI voorspelling voor deze telpost te berekenen."
+            promptCard.findViewById<TextView>(R.id.tvScientificInfo)?.text = "📍 $infoText\n\nTik op 'BEREKEN 3-DAAGSE PROGNOSE' om de BSI voorspelling voor deze telpost te berekenen."
             promptCard.findViewById<View>(R.id.clGraphContainer)?.visibility = View.GONE
             promptCard.findViewById<View>(R.id.tvHistoric)?.visibility = View.GONE
+            promptCard.findViewById<ImageView>(R.id.ivSpecies)?.setImageResource(R.drawable.ic_vt5_ai_horizon)
             container?.addView(promptCard)
         }
     }
@@ -134,7 +135,7 @@ class AiForecastScherm : AppCompatActivity() {
             }
 
             val saf = SaFStorageHelper(this@AiForecastScherm)
-            val jsonStr = withContext(Dispatchers.IO) { saf.readServerDataFile("telpost_locaties.json") ?: "{}" }
+            val jsonStr = withContext(Dispatchers.IO) { saf.readTelpostMetadataJson() ?: "{}" }
             val root = try { com.yvesds.vt5.VT5App.json.decodeFromString<com.yvesds.vt5.core.database.entities.TelpostLocatiesRoot>(jsonStr) } catch (_: Exception) { null }
             val userSites = root?.locaties?.filter { dbTelpostIds.contains(it.telpostid) } ?: emptyList()
 
@@ -177,7 +178,7 @@ class AiForecastScherm : AppCompatActivity() {
                 val dbTelpostIds = withContext(Dispatchers.IO) { database.tellingDao().getUniqueTelpostIds() }
 
                 val saf = SaFStorageHelper(this@AiForecastScherm)
-                val jsonStr = withContext(Dispatchers.IO) { saf.readServerDataFile("telpost_locaties.json") ?: "{}" }
+                val jsonStr = withContext(Dispatchers.IO) { saf.readTelpostMetadataJson() ?: "{}" }
                 val root = try { com.yvesds.vt5.VT5App.json.decodeFromString<com.yvesds.vt5.core.database.entities.TelpostLocatiesRoot>(jsonStr) } catch (_: Exception) { null }
                 val allUserSites = root?.locaties ?: emptyList()
                 val activeDbSites = allUserSites.filter { dbTelpostIds.contains(it.telpostid) }
@@ -395,7 +396,15 @@ class AiForecastScherm : AppCompatActivity() {
             clGraph.visibility = View.GONE; tvHistoric.visibility = View.GONE
         }
         
-        view.findViewById<MaterialCardView>(R.id.cardSpecies).strokeColor = getGuildColor(item.guildName)
+        if (item.isPioneer && !item.pioneerLabel.isNullOrBlank()) {
+            view.findViewById<TextView>(R.id.tvGuild).text = "${item.guildName} • ${item.pioneerLabel}"
+            val pioneerColor = if (item.pioneerLabel.contains("Late")) Color.parseColor("#80D8FF") else Color.parseColor("#A7FFEB")
+            view.findViewById<MaterialCardView>(R.id.cardSpecies)?.strokeColor = pioneerColor
+            view.findViewById<MaterialCardView>(R.id.cardSpecies)?.strokeWidth = 3
+        } else {
+            view.findViewById<TextView>(R.id.tvGuild).text = item.guildName
+            view.findViewById<MaterialCardView>(R.id.cardSpecies)?.strokeColor = getGuildColor(item.guildName)
+        }
         return view
     }
 

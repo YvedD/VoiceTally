@@ -263,6 +263,13 @@ class HoofdActiviteit : AppCompatActivity() {
             it.isEnabled = true
         }
 
+        // Alias Studio Header knop (Spraak-Trainer & Alias Beheer)
+        findViewById<MaterialButton>(R.id.btnAliasHeader)?.setOnClickListener {
+            it.isEnabled = false
+            startActivity(Intent(this, com.yvesds.vt5.features.alias.ui.AliasBeheerScherm::class.java))
+            it.isEnabled = true
+        }
+
         // BSI Header knop (BSI Hub)
         findViewById<MaterialButton>(R.id.btnBsiHeader)?.setOnClickListener {
             it.isEnabled = false
@@ -273,9 +280,14 @@ class HoofdActiviteit : AppCompatActivity() {
         updateBsiHeaderVisibility()
         showOnboardingInfoScreen(forceShow = false)
 
-        // Info Icoon onderaan (Snelcursus / Onboarding Floating Info Screen)
+        // Info Icoon onderaan (Snelcursus / Onboarding / Demo Info Screen)
         findViewById<View>(R.id.btnInfoOnboarding)?.setOnClickListener {
-            showOnboardingInfoScreen(forceShow = true)
+            val creds = com.yvesds.vt5.core.secure.CredentialsStore(this)
+            if (creds.isDemoAccount()) {
+                com.yvesds.vt5.core.ui.DemoOnboardingManager.showDemoInfoDialog(this, forceShow = true)
+            } else {
+                showOnboardingInfoScreen(forceShow = true)
+            }
         }
 
         // Database Beheer knop
@@ -1003,7 +1015,20 @@ class HoofdActiviteit : AppCompatActivity() {
                             lifecycleScope.launch {
                                 AppDataStore.setFirstLaunchInfoShown(this@HoofdActiviteit, true)
                             }
+                        },
+                        onClose = {
+                            // Sequential execution: show Demo info after general onboarding is closed
+                            com.yvesds.vt5.core.ui.DemoOnboardingManager.showDemoInfoDialog(
+                                context = this@HoofdActiviteit,
+                                forceShow = false
+                            )
                         }
+                    )
+                } else {
+                    // General onboarding already shown: check if Demo info should be shown
+                    com.yvesds.vt5.core.ui.DemoOnboardingManager.showDemoInfoDialog(
+                        context = this@HoofdActiviteit,
+                        forceShow = false
                     )
                 }
             } catch (e: Exception) {

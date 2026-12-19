@@ -26,6 +26,7 @@ class CredentialsStore(context: Context) {
         private const val KEY_USER = "trektellen_user"
         private const val KEY_PASS = "trektellen_pass"
         private const val KEY_CI_SESSION = "trektellen_ci_session"
+        private const val KEY_IS_DEMO_ACCOUNT = "is_demo_account"
         
         // Cached SharedPreferences instantie - garandeert consistentie
         @Volatile
@@ -157,18 +158,31 @@ class CredentialsStore(context: Context) {
         return prefs.getString(KEY_CI_SESSION, null)
     }
 
+    fun isDemoAccount(): Boolean {
+        return prefs.getBoolean(KEY_IS_DEMO_ACCOUNT, true)
+    }
+
+    fun setDemoAccount(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_IS_DEMO_ACCOUNT, enabled).commit()
+        Log.i(TAG, "Demo account modus ingesteld op: $enabled")
+    }
+
     fun getUsername(): String? {
-        return prefs.getString(KEY_USER, null)
+        val u = prefs.getString(KEY_USER, null)
+        if (!u.isNullOrBlank()) return u
+        return if (isDemoAccount()) DemoCredentials.TEST_USERNAME else null
     }
     
     fun getPassword(): String? {
-        return prefs.getString(KEY_PASS, null)
+        val p = prefs.getString(KEY_PASS, null)
+        if (!p.isNullOrBlank()) return p
+        return if (isDemoAccount()) DemoCredentials.TEST_PASSWORD else null
     }
 
-    fun hasCredentials(): Boolean = !getUsername().isNullOrEmpty() && !getPassword().isNullOrEmpty()
+    fun hasCredentials(): Boolean = isDemoAccount() || (!getUsername().isNullOrEmpty() && !getPassword().isNullOrEmpty())
 
     fun clear() {
-        prefs.edit().remove(KEY_USER).remove(KEY_PASS).commit()
+        prefs.edit().remove(KEY_USER).remove(KEY_PASS).remove(KEY_IS_DEMO_ACCOUNT).commit()
         Log.i(TAG, "Inloggegevens opgeschoond")
     }
 }

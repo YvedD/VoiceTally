@@ -52,15 +52,41 @@ object AliasStartupInitializer {
             var source = "assets"
             var master = AliasMasterIO.readMasterFromAssets(appContext, vt5Root)
 
-            // Forceer hergeneratie uit species.json als master ontbreekt of ouder is dan versie 2.2
+            // Forceer hergeneratie uit species.json als master ontbreekt of ouder is dan versie 2.2,
+            // maar behoud altijd bestaande user_field_training aliassen!
             if (master == null || master.version != "2.2") {
-                Log.i(TAG, "Hergeneratie van alias master uit species.json (versie update of ontbrekend)...")
+                val preservedUserAliases: Map<String, List<com.yvesds.vt5.features.alias.AliasData>> =
+                    master?.species
+                        ?.associate { sp ->
+                            sp.speciesId to sp.aliases.filter { it.source == "user_field_training" }
+                        }
+                        ?.filterValues { it.isNotEmpty() }
+                        .orEmpty()
+
+                Log.i(TAG, "Hergeneratie van alias master uit species.json (versie update of ontbrekend, bewaarde user-soorten=${preservedUserAliases.size})...")
                 runCatching {
                     AliasSeedGenerator.generateSeed(appContext, saf, vt5Root)
                 }.onFailure {
                     Log.w(TAG, "AliasSeedGenerator.generateSeed mislukt bij opstarten: ${it.message}", it)
                 }
                 master = AliasMasterIO.readMasterFromAssets(appContext, vt5Root)
+
+                if (master != null && preservedUserAliases.isNotEmpty()) {
+                    val mergedSpecies = master.species.map { sp ->
+                        val extras = preservedUserAliases[sp.speciesId].orEmpty()
+                        if (extras.isEmpty()) {
+                            sp
+                        } else {
+                            val existingNorms = sp.aliases.map { it.norm }.toSet()
+                            val uniqueExtras = extras.filter { it.norm.isNotBlank() && it.norm !in existingNorms }
+                            sp.copy(aliases = sp.aliases + uniqueExtras)
+                        }
+                    }
+                    master = master.copy(
+                        timestamp = Instant.now().toString(),
+                        species = mergedSpecies
+                    )
+                }
             }
 
             if (master == null) {

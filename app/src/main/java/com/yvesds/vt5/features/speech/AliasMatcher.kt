@@ -52,13 +52,8 @@ internal object AliasMatcher {
         loaderScope.launch {
             AliasManager.indexFlow.collectLatest { index ->
                 if (index != null) {
-                    val maps = withContext(Dispatchers.Default) { buildIndexMaps(index) }
-                    // Atomic swap
-                    aliasMap = maps.map
-                    phoneticCache = maps.phonCache
-                    firstCharBuckets = maps.buckets
-                    bloomFilter = maps.bloom
-                    loadedIndex = index
+                    if (loadedIndex === index && aliasMap != null) return@collectLatest
+                    applyIndex(index)
                     Log.i(TAG, "Matcher structures updated from AliasManager flow")
                 }
             }
@@ -69,6 +64,21 @@ internal object AliasMatcher {
     private val WHITESPACE = Regex("\\s+")
 
     /**
+     * Bouwt de zoektabellen op de achtergrond en wisselt ze in één atomaire stap om.
+     * Zo zijn aliasMap/phoneticCache/buckets/bloomFilter NOOIT tijdelijk null tijdens live gebruik.
+     */
+    suspend fun applyIndex(index: RepoAliasIndex) {
+        val maps = withContext(Dispatchers.Default) { buildIndexMaps(index) }
+        synchronized(this) {
+            aliasMap = maps.map
+            phoneticCache = maps.phonCache
+            firstCharBuckets = maps.buckets
+            bloomFilter = maps.bloom
+            loadedIndex = index
+        }
+    }
+
+    /**
      * Ensure internal in-memory alias index is loaded.
      * Now primarily ensures AliasManager has loaded the index.
      */
@@ -77,21 +87,25 @@ internal object AliasMatcher {
         // Fast path
         if (aliasMap != null && phoneticCache != null) return
         AliasManager.ensureIndexLoadedSuspend(context, saf)
+        AliasManager.indexFlow.value?.let { idx ->
+            if (aliasMap == null || loadedIndex !== idx) {
+                applyIndex(idx)
+            }
+        }
     }
 
     /**
-     * Force reload: delegatesto AliasManager.
+     * Force reload zonder ooit de lopende in-memory tabellen eerst op null te zetten.
+     * Herlaadt de index vanaf schijf/cache en vervangt de zoektabellen atomair zodra klaar.
      */
     @OptIn(ExperimentalSerializationApi::class)
     suspend fun reloadIndex(context: Context, saf: SaFStorageHelper) {
-        loadedIndex = null
-        aliasMap = null
-        phoneticCache = null
-        firstCharBuckets = null
-        bloomFilter = null
         cborMissingWarned.set(false)
-
-        AliasManager.ensureIndexLoadedSuspend(context, saf)
+        AliasManager.ensureIndexLoadedSuspend(context, saf, forceReload = true)
+        AliasManager.indexFlow.value?.let { idx ->
+            applyIndex(idx)
+            Log.i(TAG, "Matcher structures atomically reloaded (${idx.json.size} records)")
+        }
     }
 
     /**
