@@ -36,6 +36,7 @@ object RecentSpeciesStore {
     private const val SAVE_DEBOUNCE_MS = 2_000L
 
     private val stateLock = Any()
+    private val loadMutex = Mutex()
     private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val flushMutex = Mutex()
     @Volatile
@@ -43,6 +44,7 @@ object RecentSpeciesStore {
     @Volatile
     private var legacyDirty = false
     private var legacyRecentsCache: MutableList<Pair<String, Long>>? = null
+    private val pendingLegacyUses = mutableListOf<Triple<String, Long, Int>>()
 
     // In-memory cache van recente soorten
     @Volatile
@@ -51,40 +53,83 @@ object RecentSpeciesStore {
     @Volatile
     private var cachedRecentIdsSet = ConcurrentHashMap<String, Boolean>()
 
+    suspend fun warmUp(context: Context) = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        SpeciesUsageScoreStore.warmUp(appContext)
+        ensureLegacyLoaded(appContext)
+    }
+
+    private suspend fun ensureLegacyLoaded(appContext: Context) {
+        loadMutex.withLock {
+            val loaded = if (legacyRecentsCache == null) {
+                load(appContext).toMutableList()
+            } else {
+                null
+            }
+            synchronized(stateLock) {
+                val list = legacyRecentsCache ?: loaded!!.also {
+                    legacyRecentsCache = it
+                }
+                if (pendingLegacyUses.isNotEmpty()) {
+                    for ((soortId, ts, maxEntries) in pendingLegacyUses) {
+                        applyLegacyUseLocked(list, soortId, ts, maxEntries)
+                    }
+                    pendingLegacyUses.clear()
+                    legacyDirty = true
+                    scheduleDebouncedLegacySaveLocked(appContext)
+                }
+            }
+        }
+    }
+
     /**
      * Registreer het gebruik van een soort-id (non-blocking op Main).
-     * Houdt legacy "recents" bij én voedt het score/decay systeem gedebounced op Dispatchers.IO.
+     * Markeert dirty synchroon in-memory en schrijft gedebounced op Dispatchers.IO.
      */
     fun recordUse(context: Context, soortId: String, maxEntries: Int = DEFAULT_MAX_RECENTS) {
         val appContext = context.applicationContext
         val now = System.currentTimeMillis()
+        var needsWarmUp = false
 
         // Directe O(1) in-memory markering zonder disk-I/O
         cachedRecentIdsSet[soortId] = true
 
-        // Score-based favorites model (non-blocking, gedebounced op Dispatchers.IO)
+        // Score-based favorites model (synchrone dirty-markering + gedebounced IO)
         SpeciesUsageScoreStore.recordUse(appContext, soortId)
 
-        // Legacy recents list (kept for backwards compatibility, gedebounced op Dispatchers.IO)
-        storeScope.launch {
-            synchronized(stateLock) {
-                val list = legacyRecentsCache ?: load(appContext).toMutableList().also {
-                    legacyRecentsCache = it
-                }
-                list.removeAll { it.first == soortId }
-                list.add(0, soortId to now)
-                if (list.size > maxEntries) {
-                    list.subList(maxEntries, list.size).clear()
-                }
-                val snapshot = list.toList()
-                cachedRecents = snapshot
-                val newSet = ConcurrentHashMap<String, Boolean>(snapshot.size)
-                snapshot.forEach { (id, _) -> newSet[id] = true }
-                cachedRecentIdsSet = newSet
-                legacyDirty = true
+        synchronized(stateLock) {
+            legacyDirty = true
+            val list = legacyRecentsCache
+            if (list != null) {
+                applyLegacyUseLocked(list, soortId, now, maxEntries)
+                scheduleDebouncedLegacySaveLocked(appContext)
+            } else {
+                pendingLegacyUses.add(Triple(soortId, now, maxEntries))
+                needsWarmUp = true
             }
-            scheduleDebouncedLegacySave(appContext)
         }
+
+        if (needsWarmUp) {
+            storeScope.launch { ensureLegacyLoaded(appContext) }
+        }
+    }
+
+    private fun applyLegacyUseLocked(
+        list: MutableList<Pair<String, Long>>,
+        soortId: String,
+        ts: Long,
+        maxEntries: Int
+    ) {
+        list.removeAll { it.first == soortId }
+        list.add(0, soortId to ts)
+        if (list.size > maxEntries) {
+            list.subList(maxEntries, list.size).clear()
+        }
+        val snapshot = list.toList()
+        cachedRecents = snapshot
+        val newSet = ConcurrentHashMap<String, Boolean>(snapshot.size)
+        snapshot.forEach { (id, _) -> newSet[id] = true }
+        cachedRecentIdsSet = newSet
     }
 
     /**
@@ -95,31 +140,46 @@ object RecentSpeciesStore {
         val appContext = context.applicationContext
         SpeciesUsageScoreStore.flushPendingWrites(appContext)
 
-        synchronized(stateLock) {
+        val needsLoad = synchronized(stateLock) {
             debounceSaveJob?.cancel()
             debounceSaveJob = null
+            legacyRecentsCache == null && (legacyDirty || pendingLegacyUses.isNotEmpty())
         }
-        flushLegacy(appContext)
+        if (needsLoad) {
+            ensureLegacyLoaded(appContext)
+        }
+        flushLegacy(appContext, commit = true)
     }
 
-    private fun scheduleDebouncedLegacySave(appContext: Context) {
-        synchronized(stateLock) {
-            debounceSaveJob?.cancel()
-            debounceSaveJob = storeScope.launch {
-                delay(SAVE_DEBOUNCE_MS.milliseconds)
-                flushLegacy(appContext)
-            }
+    private fun scheduleDebouncedLegacySaveLocked(appContext: Context) {
+        debounceSaveJob?.cancel()
+        debounceSaveJob = storeScope.launch {
+            delay(SAVE_DEBOUNCE_MS.milliseconds)
+            flushLegacy(appContext, commit = false)
         }
     }
 
-    private suspend fun flushLegacy(appContext: Context) {
+    private suspend fun flushLegacy(appContext: Context, commit: Boolean) {
         flushMutex.withLock {
             val snapshot = synchronized(stateLock) {
+                val list = legacyRecentsCache
+                if (list != null && pendingLegacyUses.isNotEmpty()) {
+                    for ((soortId, ts, maxEntries) in pendingLegacyUses) {
+                        applyLegacyUseLocked(list, soortId, ts, maxEntries)
+                    }
+                    pendingLegacyUses.clear()
+                    legacyDirty = true
+                }
                 if (!legacyDirty) return
+                val current = legacyRecentsCache ?: return
                 legacyDirty = false
-                legacyRecentsCache?.toList() ?: return
+                current.toList()
             }
-            save(appContext, snapshot)
+            if (!save(appContext, snapshot, commit = commit)) {
+                synchronized(stateLock) {
+                    legacyDirty = true
+                }
+            }
         }
     }
 
@@ -180,18 +240,20 @@ object RecentSpeciesStore {
         }
     }
 
-    private fun save(context: Context, items: List<Pair<String, Long>>) {
-        try {
+    private fun save(context: Context, items: List<Pair<String, Long>>, commit: Boolean = false): Boolean {
+        return try {
             val arr = JSONArray()
             items.forEach { (id, ts) ->
                 arr.put(JSONObject().put("id", id).put("ts", ts))
             }
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit {
+                .edit(commit = commit) {
                     putString(KEY, arr.toString())
                 }
+            true
         } catch (e: Exception) {
             Log.e(TAG, "Error saving recents: ${e.message}", e)
+            false
         }
     }
 
@@ -205,6 +267,7 @@ object RecentSpeciesStore {
             debounceSaveJob = null
             legacyDirty = false
             legacyRecentsCache = null
+            pendingLegacyUses.clear()
             cachedRecents = null
             cachedRecentIdsSet = ConcurrentHashMap()
         }

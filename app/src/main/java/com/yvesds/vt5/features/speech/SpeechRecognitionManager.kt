@@ -12,11 +12,16 @@ import com.yvesds.vt5.core.opslag.SaFStorageHelper
 import com.yvesds.vt5.utils.LevenshteinUtils
 import kotlinx.coroutines.*
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.regex.Pattern
 import kotlin.math.min
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * SpeechRecognitionManager
@@ -35,6 +40,7 @@ class SpeechRecognitionManager(private val activity: Activity) {
     companion object {
         private const val TAG = "SpeechRecognitionMgr"
         private const val MAX_RESULTS = 5
+        private const val PARTIAL_UI_PACE_MS = 120L
 
         private val SPECIES_COUNT_PATTERN = Pattern.compile("([a-zA-Z\\s]+)\\s+(\\d+)")
         private val DUTCH_NUMBER_WORDS: Map<String, Int> = hashMapOf(
@@ -109,6 +115,15 @@ class SpeechRecognitionManager(private val activity: Activity) {
     private val lastSessionId = AtomicInteger(0)
     @Volatile
     private var currentParseJob: Job? = null
+    @Volatile
+    private var quickPartialParseJob: Job? = null
+    private val partialUiFlow = MutableSharedFlow<Pair<Int, String>>(
+        replay = 0,
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    @Volatile
+    private var partialUiCollectorJob: Job? = null
 
     fun setSilenceStopMillis(ms: Long) {
         if (ms <= 0) return
@@ -133,6 +148,7 @@ class SpeechRecognitionManager(private val activity: Activity) {
         if (SpeechRecognizer.isRecognitionAvailable(activity)) {
             speechRecognizer = SpeechRecognizer.createSpeechRecognizer(activity)
             speechRecognizer?.setRecognitionListener(createRecognitionListener())
+            startPartialUiPipeline()
 
             // Start loading aliases in background; do not block initialize()
             parsingScope.launch {
@@ -167,6 +183,8 @@ class SpeechRecognitionManager(private val activity: Activity) {
             val sessionId = lastSessionId.incrementAndGet()
             currentParseJob?.cancel()
             currentParseJob = null
+            quickPartialParseJob?.cancel()
+            quickPartialParseJob = null
 
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -210,6 +228,8 @@ class SpeechRecognitionManager(private val activity: Activity) {
                 isListening = false
                 currentParseJob?.cancel()
                 currentParseJob = null
+                quickPartialParseJob?.cancel()
+                quickPartialParseJob = null
                 onListeningStateListener?.invoke(ListeningState.IDLE)
             }
         }
@@ -224,6 +244,8 @@ class SpeechRecognitionManager(private val activity: Activity) {
             try { speechRecognizer?.stopListening() } catch (_: Exception) {}
             currentParseJob?.cancel()
             currentParseJob = null
+            quickPartialParseJob?.cancel()
+            quickPartialParseJob = null
         } catch (ex: Exception) {
             Log.w(TAG, "forceStopNow failed: ${ex.message}", ex)
         } finally {
@@ -298,6 +320,11 @@ class SpeechRecognitionManager(private val activity: Activity) {
         try {
             stopListening()
             currentParseJob?.cancel()
+            currentParseJob = null
+            quickPartialParseJob?.cancel()
+            quickPartialParseJob = null
+            partialUiCollectorJob?.cancel()
+            partialUiCollectorJob = null
             speciesIndexBuildJob?.cancel()
             parsingScope.cancel()
             indexBuildScope.cancel()
@@ -310,6 +337,23 @@ class SpeechRecognitionManager(private val activity: Activity) {
             synchronized(asrPartials) { asrPartials.clear() }
         } catch (e: Exception) {
             Log.e(TAG, "Error destroying speech recognizer: ${e.message}", e)
+        }
+    }
+
+    private fun startPartialUiPipeline() {
+        partialUiCollectorJob?.cancel()
+        partialUiCollectorJob = indexBuildScope.launch {
+            partialUiFlow
+                .conflate()
+                .distinctUntilChanged()
+                .collect { (sessionId, partialText) ->
+                    if (isListening && sessionId == lastSessionId.get()) {
+                        withContext(Dispatchers.Main.immediate) {
+                            onRawResultListener?.invoke(partialText)
+                        }
+                        delay(PARTIAL_UI_PACE_MS.milliseconds)
+                    }
+                }
         }
     }
 
@@ -348,6 +392,8 @@ class SpeechRecognitionManager(private val activity: Activity) {
                 }
                 Log.e(TAG, "Error during speech recognition: $errorMessage ($error)")
                 isListening = false
+                quickPartialParseJob?.cancel()
+                quickPartialParseJob = null
                 synchronized(asrPartials) { asrPartials.clear() }
                 onListeningStateListener?.invoke(ListeningState.IDLE)
                 onErrorListener?.invoke(error, errorMessage)
@@ -396,7 +442,9 @@ class SpeechRecognitionManager(private val activity: Activity) {
 
                     val mySession = lastSessionId.get()
 
-                    // cancel prior parse job for this session
+                    // cancel prior parse jobs for this session
+                    quickPartialParseJob?.cancel()
+                    quickPartialParseJob = null
                     currentParseJob?.cancel()
 
                     currentParseJob = parsingScope.launch {
@@ -487,22 +535,27 @@ class SpeechRecognitionManager(private val activity: Activity) {
                             }
                         }
                     }
-                    onRawResultListener?.invoke(partials[0])
+                    val trimmedFirst = partials[0].trim()
+                    if (trimmedFirst.isNotBlank()) {
+                        partialUiFlow.tryEmit(lastSessionId.get() to trimmedFirst)
+                    }
 
-                    val quick = partials[0]
-                    parsingScope.launch {
-                        try {
-                            val maybe = quickPartialParse(quick)
-                            if (maybe != null) {
-                                val current = lastSessionId.get()
-                                if (current == lastSessionId.get()) {
+                    quickPartialParseJob?.cancel()
+                    quickPartialParseJob = null
+
+                    if (onSpeciesCountListener != null && trimmedFirst.isNotBlank()) {
+                        val sessionId = lastSessionId.get()
+                        quickPartialParseJob = parsingScope.launch {
+                            try {
+                                val maybe = quickPartialParse(trimmedFirst)
+                                if (maybe != null && sessionId == lastSessionId.get()) {
                                     withContext(Dispatchers.Main) {
                                         onSpeciesCountListener?.invoke(maybe.speciesId, maybe.speciesName, maybe.count)
                                     }
                                 }
+                            } catch (_: CancellationException) {
+                            } catch (_: Exception) {
                             }
-                        } catch (_: CancellationException) {
-                        } catch (ex: Exception) {
                         }
                     }
                 }

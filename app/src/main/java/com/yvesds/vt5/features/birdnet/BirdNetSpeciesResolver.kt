@@ -12,51 +12,53 @@ object BirdNetSpeciesResolver {
 
     private const val TAG = "BirdNetSpeciesResolver"
 
-    // Snelle in-memory cache van Latijnse naam -> Nederlandse naam
-    private val latinToDutchMap = HashMap<String, String>()
-    // Snelle in-memory cache van Soortnaam -> Nederlandse naam
-    private val nameToDutchMap = HashMap<String, String>()
+    data class ResolvedSpeciesInfo(
+        val soortId: String,
+        val dutchName: String
+    )
+
+    private data class SpeciesLookupIndex(
+        val latinToInfo: Map<String, ResolvedSpeciesInfo>,
+        val dutchToInfo: Map<String, ResolvedSpeciesInfo>
+    )
 
     @Volatile
-    private var isInitialized = false
+    private var lookupIndex: SpeciesLookupIndex? = null
 
     /**
-     * Initialiseert de naam-mappingtabel op basis van `ServerDataCache` (species.json).
+     * Initialiseert de O(1) lookup-index op basis van `ServerDataCache` (species.json).
      */
     fun ensureInitialized(context: Context) {
-        if (isInitialized && latinToDutchMap.isNotEmpty()) return
+        if (lookupIndex != null) return
 
         synchronized(this) {
-            if (isInitialized && latinToDutchMap.isNotEmpty()) return
+            if (lookupIndex != null) return
 
             try {
                 val snapshot = ServerDataCache.getCachedOrNull() ?: return
                 val speciesList = snapshot.speciesById.values
+                val latinMap = HashMap<String, ResolvedSpeciesInfo>(speciesList.size * 2)
+                val dutchMap = HashMap<String, ResolvedSpeciesInfo>(speciesList.size * 2)
 
                 for (sp in speciesList) {
                     val dutchName = sp.soortnaam.trim()
                     if (dutchName.isBlank()) continue
+                    val info = ResolvedSpeciesInfo(sp.soortid, dutchName)
 
-                    // Latijnse naam opslaan
                     val latin = sp.latin.trim().lowercase()
                     if (latin.isNotBlank()) {
-                        latinToDutchMap[latin] = dutchName
-                        
-                        // Ook zonder ondersoort (3e woord) opslaan als fallback
-                        val latinParts = latin.split(" ")
-                        if (latinParts.size > 2) {
-                            val genusSpecies = "${latinParts[0]} ${latinParts[1]}"
-                            latinToDutchMap.putIfAbsent(genusSpecies, dutchName)
+                        latinMap[latin] = info
+                        extractBinomial(latin)?.let { binomial ->
+                            latinMap.putIfAbsent(binomial, info)
                         }
                     }
 
-                    // Nederlandse naam zelf opzoeken
-                    nameToDutchMap[dutchName.lowercase()] = dutchName
+                    dutchMap.putIfAbsent(dutchName.lowercase(), info)
                 }
 
-                if (latinToDutchMap.isNotEmpty()) {
-                    isInitialized = true
-                    Log.i(TAG, "BirdNetSpeciesResolver geïnitialiseerd met ${latinToDutchMap.size} Latijn-NL mappings")
+                if (latinMap.isNotEmpty() || dutchMap.isNotEmpty()) {
+                    lookupIndex = SpeciesLookupIndex(latinMap, dutchMap)
+                    Log.i(TAG, "BirdNetSpeciesResolver geïnitialiseerd met ${latinMap.size} Latijn-NL mappings")
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Kon ServerDataCache niet laden voor species mapping: ${e.message}")
@@ -66,105 +68,56 @@ object BirdNetSpeciesResolver {
 
     /**
      * Vertaalt een Latijnse wetenschappelijke naam of Engelse naam naar de Nederlandse soortnaam.
-     *
-     * Voorbeeld:
-     * - "Merops apiaster" -> "Bijeneter"
-     * - "Fringilla coelebs" -> "Vink"
-     * - "Apus apus" -> "Gierzwaluw"
-     * - "European Bee-eater" -> "Bijeneter"
      */
     fun resolveDutchName(context: Context, scientificName: String, commonName: String = ""): String {
         return resolveSpecies(context, scientificName, commonName).dutchName
     }
 
-    data class ResolvedSpeciesInfo(
-        val soortId: String,
-        val dutchName: String
-    )
-
     /**
-     * Resolvet zowel het unieke VT5 `soortid` als de Nederlandse `dutchName` van een vogel.
+     * Resolvet O(1) zowel het unieke VT5 `soortid` als de Nederlandse `dutchName` van een vogel.
      */
     fun resolveSpecies(context: Context, scientificName: String, commonName: String = ""): ResolvedSpeciesInfo {
         ensureInitialized(context)
+        val idx = lookupIndex
 
         val cleanScientific = scientificName.trim().lowercase()
         val cleanCommon = commonName.trim().lowercase()
 
-        // 1. Zoek in ServerDataCache op Latijnse/wetenschappelijke naam
-        try {
-            val snapshot = ServerDataCache.getCachedOrNull()
-            if (snapshot != null) {
-                if (cleanScientific.isNotBlank()) {
-                    val matchByLatin = snapshot.speciesById.values.find {
-                        it.latin.trim().lowercase() == cleanScientific
-                    }
-                    if (matchByLatin != null) {
-                        return ResolvedSpeciesInfo(matchByLatin.soortid, matchByLatin.soortnaam)
-                    }
-
-                    // Probeer zonder ondersoort (3e woord)
-                    val parts = cleanScientific.split(" ")
-                    if (parts.size >= 2) {
-                        val binomial = "${parts[0]} ${parts[1]}"
-                        val matchBinomial = snapshot.speciesById.values.find {
-                            it.latin.trim().lowercase() == binomial
-                        }
-                        if (matchBinomial != null) {
-                            return ResolvedSpeciesInfo(matchBinomial.soortid, matchBinomial.soortnaam)
-                        }
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Fout bij opzoeken in ServerDataCache: ${e.message}")
-        }
-
-        // 2. Directe Latijnse match in onze geheugenmap
-        if (cleanScientific.isNotBlank()) {
-            latinToDutchMap[cleanScientific]?.let { dutch ->
-                val id = findSoortIdByDutchName(dutch) ?: dutch
-                return ResolvedSpeciesInfo(id, dutch)
-            }
-
-            val parts = cleanScientific.split(" ")
-            if (parts.size >= 2) {
-                val binomial = "${parts[0]} ${parts[1]}"
-                latinToDutchMap[binomial]?.let { dutch ->
-                    val id = findSoortIdByDutchName(dutch) ?: dutch
-                    return ResolvedSpeciesInfo(id, dutch)
-                }
+        // 1. O(1) lookup op Latijnse naam (exact of binominaal zonder ondersoort)
+        if (cleanScientific.isNotBlank() && idx != null) {
+            idx.latinToInfo[cleanScientific]?.let { return it }
+            extractBinomial(cleanScientific)?.let { binomial ->
+                idx.latinToInfo[binomial]?.let { return it }
             }
         }
 
-        // 3. Als commonName in onze geheugenmap voorkomt
-        if (cleanCommon.isNotBlank()) {
-            nameToDutchMap[cleanCommon]?.let { dutch ->
-                val id = findSoortIdByDutchName(dutch) ?: dutch
-                return ResolvedSpeciesInfo(id, dutch)
-            }
-            latinToDutchMap[cleanCommon]?.let { dutch ->
-                val id = findSoortIdByDutchName(dutch) ?: dutch
-                return ResolvedSpeciesInfo(id, dutch)
-            }
+        // 2. O(1) lookup op commonName (Nederlands of Latijn)
+        if (cleanCommon.isNotBlank() && idx != null) {
+            idx.dutchToInfo[cleanCommon]?.let { return it }
+            idx.latinToInfo[cleanCommon]?.let { return it }
         }
 
-        // 4. Ingebouwde Engelse/Veelvoorkomende vogelnamen vertaaltabel
+        // 3. Ingebouwde Engelse/veelvoorkomende vogelnamen vertaaltabel
         val fallbackMatch = COMMON_ENGLISH_TO_DUTCH[cleanCommon]
             ?: COMMON_ENGLISH_TO_DUTCH[cleanScientific]
         if (fallbackMatch != null) {
-            val id = findSoortIdByDutchName(fallbackMatch) ?: fallbackMatch
-            return ResolvedSpeciesInfo(id, fallbackMatch)
+            return idx?.dutchToInfo?.get(fallbackMatch.lowercase())
+                ?: ResolvedSpeciesInfo(fallbackMatch, fallbackMatch)
         }
 
         val fallbackName = commonName.ifBlank { scientificName.ifBlank { "Onbekende vogel" } }
-        return ResolvedSpeciesInfo(findSoortIdByDutchName(fallbackName) ?: fallbackName, fallbackName)
+        return idx?.dutchToInfo?.get(fallbackName.lowercase())
+            ?: ResolvedSpeciesInfo(fallbackName, fallbackName)
     }
 
-    private fun findSoortIdByDutchName(dutchName: String): String? {
-        val snapshot = ServerDataCache.getCachedOrNull() ?: return null
-        val clean = dutchName.trim().lowercase()
-        return snapshot.speciesById.values.find { it.soortnaam.trim().lowercase() == clean }?.soortid
+    private fun extractBinomial(normalizedLatin: String): String? {
+        val firstSpace = normalizedLatin.indexOf(' ')
+        if (firstSpace <= 0) return null
+        val secondSpace = normalizedLatin.indexOf(' ', firstSpace + 1)
+        if (secondSpace == -1) {
+            return if (firstSpace < normalizedLatin.length - 1) normalizedLatin else null
+        }
+        return normalizedLatin.substring(0, secondSpace)
     }
 
     /**

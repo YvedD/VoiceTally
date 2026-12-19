@@ -21,8 +21,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.journeyapps.barcodescanner.BarcodeEncoder
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -50,25 +52,29 @@ import com.yvesds.vt5.features.masterClient.McRuntimePermissions
 import com.yvesds.vt5.features.masterClient.PairingManager
 import com.yvesds.vt5.features.masterClient.protocol.TileSyncItem
 import com.yvesds.vt5.features.recent.RecentSpeciesStore
-import com.yvesds.vt5.features.recent.SpeciesUsageScoreStore
 import com.yvesds.vt5.net.ServerTellingDataItem
 import com.yvesds.vt5.net.ServerTellingEnvelope
 import com.yvesds.vt5.features.metadata.ui.MetadataScherm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import kotlin.coroutines.resume
 import kotlin.jvm.Volatile
+import kotlin.time.Duration.Companion.milliseconds
 import com.yvesds.vt5.R
 import com.yvesds.vt5.core.ui.DialogStyler
 import com.yvesds.vt5.features.birdnet.BirdNetConfig
 import com.yvesds.vt5.features.birdnet.BirdNetDiscovery
 import com.yvesds.vt5.features.birdnet.BirdNetPendingDetection
+import com.yvesds.vt5.features.birdnet.BirdNetSpeciesResolver
 import com.yvesds.vt5.features.birdnet.BirdNetSseClient
 import com.yvesds.vt5.features.speech.Candidate
 import com.yvesds.vt5.hoofd.InstellingenScherm
@@ -100,6 +106,8 @@ class TellingScherm : AppCompatActivity() {
         private const val BIRDNET_PENDING_HOLD_MS = 7_000L
 
         private const val MAX_LOG_ROWS = 600
+        private const val MAX_PARTIAL_LOG_ROWS = 80
+        private const val PARTIAL_UI_DEBOUNCE_MS = 200L
         
         // Intent extra key for hourly alarm trigger
         const val EXTRA_SHOW_HUIDIGE_STAND = "SHOW_HUIDIGE_STAND"
@@ -121,6 +129,8 @@ class TellingScherm : AppCompatActivity() {
     private var birdNetPendingTickerHoldUntilMs: Long = 0L
     private var pendingBirdNetTickerText: String? = null
     private var isBirdNetEnabled: Boolean = true
+    @Volatile
+    private var cachedBirdNetConfig: BirdNetConfig? = null
 
     // ViewModel (optional mirror for rotation persistence) - ensure TellingViewModel.kt is present
     private lateinit var viewModel: TellingViewModel
@@ -156,7 +166,8 @@ class TellingScherm : AppCompatActivity() {
 
     // Partial UI debounce + only keep last partial
     private var lastPartialUiUpdateMs: Long = 0L
-    private val PARTIAL_UI_DEBOUNCE_MS = 200L
+    private var lastNoMatchUtteranceId: String? = null
+    private var lastNoMatchHypothesis: String? = null
     private val parseJobsByUtteranceId = linkedMapOf<String, Job>()
     private val committedSpeechMatchesByUtteranceId = linkedMapOf<String, MutableSet<String>>()
     private val MAX_TRACKED_UTTERANCE_MATCHES = 128
@@ -178,6 +189,20 @@ class TellingScherm : AppCompatActivity() {
 
     // Diff guard so PhoneticIndex / selected species map only rebuilds when species IDs change
     private var lastSyncedSpeciesIds: Set<String> = emptySet()
+
+    // Cached direction labels & debounced envelope snapshot writer (Prio 1.1 / 1.5)
+    @Volatile
+    private var cachedDirectionLabels: TelpostDirectionLabelProvider.Labels? = null
+    private var envelopeDebounceJob: Job? = null
+    private val envelopeDebounceMs = 45_000L
+    private val envelopePersistMutex = Mutex()
+
+    // Prio 2: diff guard for MatchContext rebuild & debounced dynamic tile sorting
+    @Volatile
+    private var lastMatchContextTileIds: Set<String> = emptySet()
+    private var tileSortDebounceJob: Job? = null
+    private val tileSortDebounceMs = 2_500L
+    private var hasPendingTileSort = false
 
     // Master-client state
     private var mcPairingManager: PairingManager? = null
@@ -333,7 +358,7 @@ class TellingScherm : AppCompatActivity() {
         // Setup UI using UiManager
         setupUiWithManager()
         initializeBirdNetToggle()
-        refreshDailyTotalsUi()
+        startHotPathCachesAndObservers()
         observeUploadedObservationState()
         restoreMasterClientRuntimeFromStore()
         setupMasterClientSupport()
@@ -354,29 +379,79 @@ class TellingScherm : AppCompatActivity() {
                     val rb = RecordsBeheer(applicationContext, VT5App.json, envelopePersistence)
                     viewModel.setRecordsBeheer(rb)
 
-                    // Observe VM lists and keep adapters in sync
-                    viewModel.tiles.observe(this@TellingScherm) { tiles ->
-                        uiManager.updateTiles(tiles)
-                        lifecycleScope.launch(Dispatchers.Default) {
-                            try {
-                                val tilesIds = tiles.map { it.soortId }.toSet()
-                                val mc = initializer.buildMatchContext(tilesIds)
-                                speechHandler.updateCachedMatchContext(mc)
-                            } catch (e: Exception) {
-                                emergencyLogger.error("CachedMatchContext rebuild failed: ${e.message}")
+                    // Observe VM StateFlows and keep adapters in sync
+                    lifecycleScope.launch {
+                        repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            launch {
+                                var matchContextJob: Job? = null
+                                viewModel.tiles.collect { tiles ->
+                                    if (tiles.isEmpty() && uiManager.getCurrentTiles().isNotEmpty()) {
+                                        return@collect
+                                    }
+                                    uiManager.updateTiles(tiles)
+                                    val tilesIds = tiles.mapTo(HashSet(tiles.size)) { it.soortId }
+                                    if (tilesIds != lastMatchContextTileIds) {
+                                        matchContextJob?.cancel()
+                                        matchContextJob = this@repeatOnLifecycle.launch(Dispatchers.Default) {
+                                            try {
+                                                val mc = initializer.buildMatchContext(tilesIds)
+                                                speechHandler.updateCachedMatchContext(mc)
+                                                lastMatchContextTileIds = tilesIds
+                                            } catch (e: Exception) {
+                                                emergencyLogger.error("CachedMatchContext rebuild failed: ${e.message}")
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                        }
-                    }
-                    
-                    viewModel.partials.observe(this@TellingScherm) { list -> uiManager.updatePartials(list) }
-                    viewModel.finals.observe(this@TellingScherm) { list -> uiManager.updateFinals(list) }
-                    
-                    viewModel.pendingRecords.observe(this@TellingScherm) { records ->
-                        ensureTilesExistForRecords(records)
-                        tegelBeheer.recalculateCountsFromRecords(records)
-                        synchronized(pendingRecords) {
-                            pendingRecords.clear()
-                            pendingRecords.addAll(records)
+                            launch {
+                                var isFirstPartial = true
+                                viewModel.partials.collect { list ->
+                                    if (isFirstPartial && list.isEmpty() && uiManager.getCurrentPartials().isNotEmpty()) {
+                                        isFirstPartial = false
+                                        return@collect
+                                    }
+                                    isFirstPartial = false
+                                    uiManager.updatePartials(list)
+                                }
+                            }
+                            launch {
+                                var isFirstFinal = true
+                                viewModel.finals.collect { list ->
+                                    if (isFirstFinal && list.isEmpty() && uiManager.getCurrentFinals().isNotEmpty()) {
+                                        isFirstFinal = false
+                                        return@collect
+                                    }
+                                    isFirstFinal = false
+                                    uiManager.updateFinals(list)
+                                }
+                            }
+                            launch {
+                                var isFirstRecords = true
+                                viewModel.pendingRecords.collect { records ->
+                                    if (isFirstRecords && records.isEmpty()) {
+                                        val hasExisting = synchronized(pendingRecords) { pendingRecords.isNotEmpty() }
+                                        if (hasExisting) {
+                                            isFirstRecords = false
+                                            return@collect
+                                        }
+                                    }
+                                    isFirstRecords = false
+                                    ensureTilesExistForRecords(records)
+                                    tegelBeheer.recalculateCountsFromRecords(records, currentPendingTileCounts())
+                                    synchronized(pendingRecords) {
+                                        pendingRecords.clear()
+                                        pendingRecords.addAll(records)
+                                    }
+                                }
+                            }
+                            launch {
+                                viewModel.activeEnvelope.collect { envelope ->
+                                    if (envelope != null) {
+                                        scheduleDebouncedEnvelopePersist()
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -404,13 +479,6 @@ class TellingScherm : AppCompatActivity() {
                             viewModel.observeRecords(currentTellingId)
                         }
                         viewModel.loadBaseEnvelope(currentTellingId)
-                    }
-
-                    // Observe active envelope for async persistence
-                    viewModel.activeEnvelope.observe(this@TellingScherm) { envelope ->
-                        if (envelope != null) {
-                            persistEnvelopeAsync()
-                        }
                     }
                 } catch (e: Exception) {
                     emergencyLogger.error("FATAL: TellingScherm initialisatie mislukt: ${e.message}")
@@ -452,7 +520,7 @@ class TellingScherm : AppCompatActivity() {
      * Initialize all helper classes for refactored code.
      */
     private fun initializeHelpers() {
-        logManager = TellingLogManager(MAX_LOG_ROWS)
+        logManager = TellingLogManager(MAX_LOG_ROWS, MAX_PARTIAL_LOG_ROWS)
         dialogHelper = TellingDialogHelper(this, this, safHelper)
         // backupManager already initialized before super.onCreate()
         dataProcessor = TellingDataProcessor()
@@ -487,7 +555,13 @@ class TellingScherm : AppCompatActivity() {
         return TileTapAggregationManager(
             scope = lifecycleScope,
             groupWindowMs = groupWindowMs,
-            onPendingCountChanged = { _, _ -> refreshTileRows() },
+            onPendingCountChanged = { _, _ ->
+                if (!isDestroyed) {
+                    runOnUiThread {
+                        if (!isDestroyed) refreshTileRows()
+                    }
+                }
+            },
             onPendingRowUpsert = { row -> upsertFinalObservationRow(row) },
             onAggregateFinalized = { aggregate, finalizedAtEpochSeconds ->
                 commitTileTapAggregate(aggregate, finalizedAtEpochSeconds)
@@ -556,12 +630,19 @@ class TellingScherm : AppCompatActivity() {
             showSuggestionBottomSheet(candidates, count, rawHypothesis = hypothesis, utteranceId = utteranceId)
         }
         matchResultHandler.onNoMatch = { utteranceId, hypothesis ->
-            val now = System.currentTimeMillis()
-            if (now - lastPartialUiUpdateMs >= PARTIAL_UI_DEBOUNCE_MS) {
-                upsertSpeechPartialLog(utteranceId, hypothesis, isError = true)
-                lastPartialUiUpdateMs = now
-            } else {
-                upsertSpeechPartialLog(utteranceId, hypothesis, isError = true)
+            if (hypothesis.isNotBlank()) {
+                val now = System.currentTimeMillis()
+                val isDuplicateBurst = (now - lastPartialUiUpdateMs < PARTIAL_UI_DEBOUNCE_MS) &&
+                    (
+                        (utteranceId != null && utteranceId == lastNoMatchUtteranceId) ||
+                            hypothesis.equals(lastNoMatchHypothesis, ignoreCase = true)
+                        )
+                if (!isDuplicateBurst) {
+                    lastPartialUiUpdateMs = now
+                    lastNoMatchUtteranceId = utteranceId
+                    lastNoMatchHypothesis = hypothesis
+                    upsertSpeechPartialLog(utteranceId, hypothesis, isError = true)
+                }
             }
         }
 
@@ -595,7 +676,7 @@ class TellingScherm : AppCompatActivity() {
         // Annotation handler callbacks
         annotationHandler.onAnnotationApplied = { summary -> addLog(summary, "annotatie") }
         annotationHandler.onGetFinalsList = {
-            if (::viewModel.isInitialized) viewModel.finals.value.orEmpty() else finalsAdapter.currentList
+            if (::viewModel.isInitialized) viewModel.finals.value else finalsAdapter.currentList
         }
         annotationHandler.onGetPendingRecords = { synchronized(pendingRecords) { pendingRecords.toList() } }
         annotationHandler.onUpdatePendingRecord = { idx, updated ->
@@ -607,7 +688,7 @@ class TellingScherm : AppCompatActivity() {
                     // Recalculate tile counts from all pending records
                     val recordsSnapshot = pendingRecords.toList()
                     ensureTilesExistForRecords(recordsSnapshot)
-                    tegelBeheer.recalculateCountsFromRecords(recordsSnapshot)
+                    tegelBeheer.recalculateCountsFromRecords(recordsSnapshot, currentPendingTileCounts())
                 }
             }
 
@@ -616,18 +697,16 @@ class TellingScherm : AppCompatActivity() {
             syncDailyTotalsRecord(updated)
             syncDailyObservationRecord(updated)
 
-            // Save full envelope after annotation update to preserve changes.
-            // Runs async on IO dispatcher; failures are logged but don't interrupt the UI flow.
-            lifecycleScope.launch(Dispatchers.IO) {
-                try {
-                    // Room shadow update
-                    hybridRepository.saveWaarnemingToRoom(updated, force = true)
-                    markSessionEditedInRoomAsync()
-
-                    // val records = synchronized(pendingRecords) { pendingRecords.toList() }
-                    // envelopePersistence.saveEnvelopeWithRecords(records) // UITGESCHAKELD
-                } catch (ex: Exception) {
-                    Log.w(TAG, "Room/Envelope persistence failed after record update: ${ex.message}", ex)
+            // Save Room shadow update on appScope + NonCancellable so closing never aborts it.
+            val appContext = applicationContext
+            VT5App.appScope.launch(Dispatchers.IO) {
+                withContext(NonCancellable) {
+                    try {
+                        hybridRepository.saveWaarnemingToRoom(updated, force = true)
+                        markSessionEditedInRoomSuspend(appContext)
+                    } catch (ex: Exception) {
+                        Log.w(TAG, "Room/Envelope persistence failed after record update: ${ex.message}", ex)
+                    }
                 }
             }
         }
@@ -654,7 +733,7 @@ class TellingScherm : AppCompatActivity() {
                 Log.i(TAG, "Skipping preselection tile reset because an existing telling is being restored")
             } else {
                 tegelBeheer.setTiles(tiles)
-                refreshDailyObservationOrdering()
+                refreshDailyObservationOrdering(immediate = true)
 
                 // Check if we need to show HuidigeStandScherm (triggered by hourly alarm)
                 if (pendingShowHuidigeStand) {
@@ -739,6 +818,7 @@ class TellingScherm : AppCompatActivity() {
             
             // Stap 1: Auto-configuratie via NSD/mDNS als er nog niets is ingesteld
             var config = BirdNetConfig.load()
+            cachedBirdNetConfig = config
             if (!config.isConfigured) {
                 runOnUiThread { setBirdNetTickerStatus(getString(R.string.telling_birdnet_discover_progress)) }
                 Log.d(TAG, "Geen configuratie gevonden, start achtergrond discovery...")
@@ -748,6 +828,7 @@ class TellingScherm : AppCompatActivity() {
                     val best = candidates.find { it.source == "NSD" } ?: candidates.first()
                     config = best.toConfig()
                     BirdNetConfig.save(config)
+                    cachedBirdNetConfig = config
                     Log.i(TAG, "Achtergrond discovery succesvol: ${config.host} (Bron: ${best.source})")
                     runOnUiThread { 
                         Toast.makeText(this@TellingScherm, "BirdNET-GO automatisch gevonden: ${config.host}", Toast.LENGTH_SHORT).show()
@@ -759,7 +840,7 @@ class TellingScherm : AppCompatActivity() {
                 }
             }
 
-            // Stap 2: Start de robuuste SSE stream via Flow
+            // Stap 2: Start de gesplitste SSE-pijplijn over één HTTP-verbinding
             while (isActive && isBirdNetEnabled) {
                 runOnUiThread {
                     setBirdNetTickerStatus(
@@ -778,47 +859,53 @@ class TellingScherm : AppCompatActivity() {
                 var receivedConnectedEvent = false
 
                 try {
-                    BirdNetSseClient.streamEvents(config).collect { event ->
-                        when (event) {
-                            is BirdNetSseClient.SseEvent.Connected -> {
-                                receivedConnectedEvent = true
-                                Log.i(TAG, "Verbonden met BirdNET-GO SSE!")
-                                runOnUiThread {
-                                    setBirdNetTickerStatus(getString(R.string.telling_birdnet_pending_waiting))
-                                    uiManager.setBirdNetDetectionsVisible(true)
+                    BirdNetSseClient.collectSplitStream(
+                        config = config,
+                        onStatus = { status ->
+                            when (status) {
+                                is BirdNetSseClient.SseStatusEvent.Connected -> {
+                                    receivedConnectedEvent = true
+                                    Log.i(TAG, "Verbonden met BirdNET-GO SSE!")
+                                    withContext(Dispatchers.Main) {
+                                        setBirdNetTickerStatus(getString(R.string.telling_birdnet_pending_waiting))
+                                        uiManager.setBirdNetDetectionsVisible(true)
+                                    }
+                                }
+                                is BirdNetSseClient.SseStatusEvent.Heartbeat -> {
+                                    Log.v(TAG, "BirdNET Heartbeat ontvangen (pijpleiding is open)")
+                                }
+                                is BirdNetSseClient.SseStatusEvent.ConnectionError -> {
+                                    Log.w(TAG, "BirdNET SSE Verbindingsfout: ${status.message}")
+                                    throw Exception(status.message)
                                 }
                             }
-
-                            is BirdNetSseClient.SseEvent.Pending -> {
-                                val text = formatBirdNetPendingTickerText(event.detections)
-                                runOnUiThread { scheduleBirdNetPendingTickerUpdate(text) }
+                        },
+                        onPending = { detections ->
+                            val text = formatBirdNetPendingTickerText(detections)
+                            withContext(Dispatchers.Main) {
+                                scheduleBirdNetPendingTickerUpdate(text)
                             }
-
-                            is BirdNetSseClient.SseEvent.Detection -> {
-                                val currentConfig = BirdNetConfig.load()
-                                val pct = event.detection.displayConfidencePct
-                                if (pct >= currentConfig.minConfidencePct) {
-                                    Log.d(TAG, "Live detectie ontvangen: ${event.detection.commonName} ($pct% >= ${currentConfig.minConfidencePct}%)")
-                                    runOnUiThread { 
-                                        birdNetDetectionAdapter.addDetection(event.detection)
-                                        uiManager.setBirdNetDetectionsVisible(true)
+                        },
+                        onDetection = { detection ->
+                            val currentConfig = cachedBirdNetConfig ?: BirdNetConfig.load().also {
+                                cachedBirdNetConfig = it
+                            }
+                            val pct = detection.displayConfidencePct
+                            if (pct >= currentConfig.minConfidencePct) {
+                                Log.d(TAG, "Live detectie ontvangen: ${detection.commonName} ($pct% >= ${currentConfig.minConfidencePct}%)")
+                                withContext(Dispatchers.Main) {
+                                    birdNetDetectionAdapter.addDetection(detection) {
                                         uiManager.scrollBirdNetToBottom()
                                     }
-                                } else {
-                                    Log.d(TAG, "Detectie ${event.detection.commonName} genegeerd ($pct% < ${currentConfig.minConfidencePct}%)")
+                                    uiManager.setBirdNetDetectionsVisible(true)
                                 }
-                            }
-
-                            is BirdNetSseClient.SseEvent.ConnectionError -> {
-                                Log.w(TAG, "BirdNET SSE Verbindingsfout: ${event.message}")
-                                throw Exception(event.message)
-                            }
-
-                            is BirdNetSseClient.SseEvent.Heartbeat -> {
-                                Log.v(TAG, "BirdNET Heartbeat ontvangen (pijpleiding is open)")
+                            } else {
+                                Log.d(TAG, "Detectie ${detection.commonName} genegeerd ($pct% < ${currentConfig.minConfidencePct}%)")
                             }
                         }
-                    }
+                    )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (ex: Exception) {
                     if (!isActive || !isBirdNetEnabled) {
                         Log.d(TAG, "Ticker job gecanceld.")
@@ -837,7 +924,7 @@ class TellingScherm : AppCompatActivity() {
                 }
                 
                 // Reconnect delay
-                delay(if (receivedConnectedEvent) 2_000L else 5_000L)
+                delay((if (receivedConnectedEvent) 2_000L else 5_000L).milliseconds)
             }
         }
     }
@@ -911,6 +998,7 @@ class TellingScherm : AppCompatActivity() {
                     1 -> showManualBirdNetConfigDialog()
                     2 -> {
                         BirdNetConfig.clear()
+                        cachedBirdNetConfig = BirdNetConfig()
                         clearBirdNetSession()
                         Toast.makeText(this, "BirdNET-GO configuratie gewist", Toast.LENGTH_SHORT).show()
                     }
@@ -955,6 +1043,7 @@ class TellingScherm : AppCompatActivity() {
                 if (host.isNotBlank()) {
                     val newConfig = BirdNetConfig(host = host, port = port)
                     BirdNetConfig.save(newConfig)
+                    cachedBirdNetConfig = newConfig
                     Log.i(TAG, "Handmatige configuratie opgeslagen: $host:$port")
                     if (isBirdNetEnabled) {
                         startBirdNetPendingTickerIfNeeded()
@@ -997,7 +1086,9 @@ class TellingScherm : AppCompatActivity() {
                     .setTitle("Gevonden Apparaten")
                     .setItems(labels) { _, which ->
                         val selected = candidates[which]
-                        BirdNetConfig.save(selected.toConfig())
+                        val newConfig = selected.toConfig()
+                        BirdNetConfig.save(newConfig)
+                        cachedBirdNetConfig = newConfig
                         Log.i(TAG, "Nieuwe configuratie geselecteerd via discovery: ${selected.host}")
                         startBirdNetPendingTickerIfNeeded()
                     }
@@ -1027,11 +1118,7 @@ class TellingScherm : AppCompatActivity() {
             )
             .take(10)
             .joinToString(separator = "   •   ") { detection ->
-                val dutchName = com.yvesds.vt5.features.birdnet.BirdNetSpeciesResolver.resolveDutchName(
-                    context = this@TellingScherm,
-                    scientificName = detection.scientificName,
-                    commonName = detection.commonName
-                )
+                val dutchName = detection.resolvedDutchName.ifBlank { detection.displayName }
                 getString(
                     R.string.telling_birdnet_pending_item,
                     dutchName,
@@ -1093,27 +1180,67 @@ class TellingScherm : AppCompatActivity() {
         )
     }
 
+    private fun startHotPathCachesAndObservers() {
+        // Eenmalige IO warm-up voor dagtotalen, rangorde-counts, krenten-IDs en richtingslabels
+        lifecycleScope.launch(Dispatchers.IO) {
+            val telpostId = TellingSessionManager.preselectState.value.telpostId
+            DailyDirectionTotalsStore.warmUp(this@TellingScherm, telpostId)
+            DailySpeciesObservationRankStore.warmUp(this@TellingScherm)
+            RecentSpeciesStore.warmUp(this@TellingScherm)
+            speciesManager.warmUpKrentenCache()
+            BirdNetSpeciesResolver.ensureInitialized(this@TellingScherm)
+            cachedDirectionLabels = runCatching {
+                TelpostDirectionLabelProvider.getForCurrentSession(this@TellingScherm)
+            }.getOrNull()
+
+            withContext(Dispatchers.Main) {
+                renderDailyTotals(DailyDirectionTotalsStore.todayTotalsFlow.value)
+                refreshDailyObservationOrdering(immediate = true)
+            }
+        }
+
+        // Reactieve O(1) UI-updates voor dagtotalen zonder extra IO-coroutines per waarneming
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                DailyDirectionTotalsStore.todayTotalsFlow.collect { totals ->
+                    renderDailyTotals(totals)
+                }
+            }
+        }
+    }
+
+    private fun renderDailyTotals(totals: DailyDirectionTotalsStore.Totals) {
+        if (!::binding.isInitialized) return
+        val labels = cachedDirectionLabels
+            ?: TelpostDirectionLabelProvider.Labels(null, null, "Aantal :", "Aantal terug :")
+        binding.tvDailyMainTotal.text = getString(
+            R.string.telling_daily_total_item,
+            labels.mainShort ?: getString(R.string.telling_daily_total_main_fallback),
+            totals.mainTotal
+        )
+        binding.tvDailyReturnTotal.text = getString(
+            R.string.telling_daily_total_item,
+            labels.returnShort ?: getString(R.string.telling_daily_total_return_fallback),
+            totals.returnTotal
+        )
+    }
+
     private fun refreshDailyTotalsUi() {
         if (!::binding.isInitialized) return
-        lifecycleScope.launch {
-            val labels = withContext(Dispatchers.IO) {
-                runCatching { TelpostDirectionLabelProvider.getForCurrentSession(this@TellingScherm) }
-                    .getOrElse { TelpostDirectionLabelProvider.Labels(null, null, "Aantal :", "Aantal terug :") }
+        DailyDirectionTotalsStore.refreshTotalsFlow()
+        renderDailyTotals(DailyDirectionTotalsStore.getTodayTotalsForCurrentSession(this))
+        if (cachedDirectionLabels == null) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                val loaded = runCatching {
+                    TelpostDirectionLabelProvider.getForCurrentSession(this@TellingScherm)
+                }.getOrNull()
+                if (loaded != null) {
+                    cachedDirectionLabels = loaded
+                    withContext(Dispatchers.Main) {
+                        renderDailyTotals(DailyDirectionTotalsStore.todayTotalsFlow.value)
+                    }
+                }
             }
-            val totals = withContext(Dispatchers.IO) {
-                DailyDirectionTotalsStore.getTodayTotalsForCurrentSession(this@TellingScherm)
-            }
-
-            binding.tvDailyMainTotal.text = getString(
-                R.string.telling_daily_total_item,
-                labels.mainShort ?: getString(R.string.telling_daily_total_main_fallback),
-                totals.mainTotal
-            )
-            binding.tvDailyReturnTotal.text = getString(
-                R.string.telling_daily_total_item,
-                labels.returnShort ?: getString(R.string.telling_daily_total_return_fallback),
-                totals.returnTotal
-            )
         }
     }
 
@@ -1143,7 +1270,6 @@ class TellingScherm : AppCompatActivity() {
             telpostId = TellingSessionManager.preselectState.value.telpostId,
             record = item
         )
-        refreshDailyTotalsUi()
     }
 
     private fun syncDailyObservationRecord(item: ServerTellingDataItem, refreshOrder: Boolean = true) {
@@ -1153,9 +1279,22 @@ class TellingScherm : AppCompatActivity() {
         }
     }
 
-    private fun refreshDailyObservationOrdering() {
+    private fun refreshDailyObservationOrdering(immediate: Boolean = false) {
         if (!::tegelBeheer.isInitialized) return
-        tegelBeheer.setDailyObservationCounts(DailySpeciesObservationRankStore.getTodayCounts(this))
+        if (immediate) {
+            tileSortDebounceJob?.cancel()
+            tileSortDebounceJob = null
+            hasPendingTileSort = false
+            tegelBeheer.setDailyObservationCounts(DailySpeciesObservationRankStore.getTodayCounts(this))
+            return
+        }
+        hasPendingTileSort = true
+        tileSortDebounceJob?.cancel()
+        tileSortDebounceJob = lifecycleScope.launch {
+            delay(tileSortDebounceMs.milliseconds)
+            hasPendingTileSort = false
+            tegelBeheer.setDailyObservationCounts(DailySpeciesObservationRankStore.getTodayCounts(this@TellingScherm))
+        }
     }
 
     private fun applyTileSortingPreference() {
@@ -1438,8 +1577,10 @@ class TellingScherm : AppCompatActivity() {
 
         val tilesSize = InstellingenScherm.getLettergroottTegelsSp(this)
         refreshTileTapAggregationWindowFromSettings()
+        if (::speciesManager.isInitialized) {
+            speciesManager.refreshMaxRecentsFromSettings()
+        }
         tilesAdapter.updateTextSize(tilesSize)
-        tilesAdapter.notifyDataSetChanged()
 
         uiManager.updatePartials(uiManager.getCurrentPartials())
         uiManager.updateFinals(uiManager.getCurrentFinals())
@@ -1448,14 +1589,16 @@ class TellingScherm : AppCompatActivity() {
         refreshFinalObservationUploadMarkers()
         refreshDailyTotalsUi()
         applyTileSortingPreference()
-        refreshDailyObservationOrdering()
+        refreshDailyObservationOrdering(immediate = true)
 
         // Herstel BirdNET detectiekaart & sessie-data bij terugkeer naar dit scherm
+        cachedBirdNetConfig = BirdNetConfig.load()
         if (::birdNetDetectionAdapter.isInitialized) {
-            birdNetDetectionAdapter.restoreFromSession()
-            if (birdNetDetectionAdapter.itemCount > 0) {
-                uiManager.setBirdNetDetectionsVisible(true)
-                uiManager.scrollBirdNetToBottom()
+            birdNetDetectionAdapter.restoreFromSession {
+                if (birdNetDetectionAdapter.itemCount > 0) {
+                    uiManager.setBirdNetDetectionsVisible(true)
+                    uiManager.scrollBirdNetToBottom()
+                }
             }
         }
         if (isBirdNetEnabled) {
@@ -1713,27 +1856,43 @@ class TellingScherm : AppCompatActivity() {
         if (::alarmHandler.isInitialized) {
             alarmHandler.stopMonitoring()
         }
-        lifecycleScope.launch {
-            tileTapAggregationManager.flushAllAndAwait()
-            RecentSpeciesStore.flushPendingWrites(this@TellingScherm)
+        envelopeDebounceJob?.cancel()
+        envelopeDebounceJob = null
+        tileSortDebounceJob?.cancel()
+        tileSortDebounceJob = null
+        hasPendingTileSort = false
+        val appContext = applicationContext
+        val hasTileTapManager = ::tileTapAggregationManager.isInitialized
+        val hasSpeechHandler = ::speechHandler.isInitialized
+        VT5App.appScope.launch(Dispatchers.IO) {
+            withContext(NonCancellable) {
+                if (hasTileTapManager) {
+                    tileTapAggregationManager.flushAllAndAwait()
+                }
+                if (hasSpeechHandler) {
+                    speechHandler.flushMatchLogs()
+                }
+                RecentSpeciesStore.flushPendingWrites(appContext)
+                DailyDirectionTotalsStore.flushPendingWrites(appContext)
+                DailySpeciesObservationRankStore.flushPendingWrites(appContext)
+                flushEnvelopeSnapshotNow()
 
-            // Always persist the latest envelope snapshot as a safety net
-            withContext(Dispatchers.IO) {
                 try {
-                    val records = synchronized(pendingRecords) { pendingRecords.toList() }
-                    if (records.isNotEmpty()) {
-                        envelopePersistence.saveEnvelopeWithRecords(records)
-                    }
-                    val db = VoiceTallyDatabase.getDatabase(this@TellingScherm)
+                    val db = VoiceTallyDatabase.getDatabase(appContext)
                     db.openHelper.writableDatabase.execSQL("PRAGMA wal_checkpoint(PASSIVE)")
                 } catch (ex: Exception) {
-                    Log.w(TAG, "Envelope persistence failed onPause: ${ex.message}", ex)
+                    Log.w(TAG, "WAL checkpoint failed onPause: ${ex.message}", ex)
                 }
             }
         }
     }
 
     override fun onDestroy() {
+        envelopeDebounceJob?.cancel()
+        envelopeDebounceJob = null
+        tileSortDebounceJob?.cancel()
+        tileSortDebounceJob = null
+        hasPendingTileSort = false
         stopBirdNetPendingTicker()
         dismissMasterPairingDialog()
         synchronized(committedSpeechMatchesByUtteranceId) {
@@ -1787,7 +1946,11 @@ class TellingScherm : AppCompatActivity() {
                     speciesManager.collectFinalAsRecord(soortId, 0, returnDelta)
                 }
 
-                RecentSpeciesStore.recordUse(this@TellingScherm, soortId, maxEntries = InstellingenScherm.getMaxFavorieten(this@TellingScherm).let { if (it == InstellingenScherm.MAX_FAVORIETEN_ALL) SpeciesUsageScoreStore.MAX_ALL_CAP else it })
+                RecentSpeciesStore.recordUse(
+                    this@TellingScherm,
+                    soortId,
+                    maxEntries = speciesManager.getCachedMaxRecents()
+                )
             }
         }
     }
@@ -1796,8 +1959,16 @@ class TellingScherm : AppCompatActivity() {
         val row = tilesAdapter.currentList.getOrNull(position) ?: return
         if (delta <= 0) return
 
+        if (hasPendingTileSort) {
+            refreshDailyObservationOrdering(immediate = false)
+        }
+        tileTapAggregationManager.registerTap(
+            row.soortId,
+            row.naam,
+            delta,
+            notifyPendingCountChanged = false
+        )
         speciesManager.updateSoortCountInternal(row.soortId, delta)
-        tileTapAggregationManager.registerTap(row.soortId, row.naam, delta)
     }
 
 
@@ -1938,7 +2109,6 @@ class TellingScherm : AppCompatActivity() {
                 // UPDATE VIEWMODEL ONLY — observers will update adapters once.
                 if (bron == "final") {
                     viewModel.setFinals(newList)
-                    viewModel.setPartials(logManager.getPartials())
                 } else {
                     // raw, partial, systeem all go to partials
                     viewModel.setPartials(newList)
@@ -1947,7 +2117,6 @@ class TellingScherm : AppCompatActivity() {
                 // Fallback: no ViewModel — update adapter via uiManager
                 if (bron == "final") {
                     uiManager.updateFinals(newList)
-                    uiManager.updatePartials(logManager.getPartials())
                 } else {
                     // raw, partial, systeem all go to partials
                     uiManager.updatePartials(newList)
@@ -1988,7 +2157,7 @@ class TellingScherm : AppCompatActivity() {
 
     private fun clearSpeechPartialLog(utteranceId: String?) {
         if (utteranceId.isNullOrBlank()) return
-        val updatedPartials = logManager.clearSpeechPartialLog(utteranceId)
+        val updatedPartials = logManager.clearSpeechPartialLogIfPresent(utteranceId) ?: return
         lifecycleScope.launch(Dispatchers.Main) {
             if (::viewModel.isInitialized) {
                 viewModel.setPartials(updatedPartials)
@@ -2371,7 +2540,7 @@ class TellingScherm : AppCompatActivity() {
                     updateSelectedSpeciesMap()
                 }
                 ensureTilesExistForRecords(savedRecords)
-                tegelBeheer.recalculateCountsFromRecords(savedRecords)
+                tegelBeheer.recalculateCountsFromRecords(savedRecords, currentPendingTileCounts())
                 refreshTileRows(tegelBeheer.getTiles())
 
                 // Restore pending records and reflect to ViewModel (with merge to prevent data loss)
@@ -2408,7 +2577,7 @@ class TellingScherm : AppCompatActivity() {
                 }
                 savedRecords.forEach { syncDailyTotalsRecord(it) }
                 savedRecords.forEach { syncDailyObservationRecord(it, refreshOrder = false) }
-                refreshDailyObservationOrdering()
+                refreshDailyObservationOrdering(immediate = true)
 
                 // Restore finals log from records (partials remain empty)
                 val restoredFinals = savedRecords.map { rec ->
@@ -3458,7 +3627,7 @@ class TellingScherm : AppCompatActivity() {
         }
         val recordsSnapshot = synchronized(pendingRecords) { pendingRecords.toList() }
         ensureTilesExistForRecords(recordsSnapshot)
-        tegelBeheer.recalculateCountsFromRecords(recordsSnapshot)
+        tegelBeheer.recalculateCountsFromRecords(recordsSnapshot, currentPendingTileCounts())
         // persistEnvelopeAsync() // UITGESCHAKELD
         syncDailyTotalsRecord(updated)
         syncDailyObservationRecord(updated)
@@ -3753,14 +3922,23 @@ class TellingScherm : AppCompatActivity() {
                 pendingMainCount = pendingMain
             )
         }
-        tilesAdapter.submitList(rows)
         if (::viewModel.isInitialized) {
             viewModel.setTiles(rows)
+        } else {
+            tilesAdapter.submitList(rows)
         }
         broadcastTileSyncIfMaster(tiles)
     }
 
-    private fun addOrReplacePendingRecord(item: ServerTellingDataItem) {
+    private fun currentPendingTileCounts(): Map<String, Int> {
+        return if (::tileTapAggregationManager.isInitialized) {
+            tileTapAggregationManager.getAllPendingMainCounts()
+        } else {
+            emptyMap()
+        }
+    }
+
+    private fun updatePendingRecordStateAndDailyStores(item: ServerTellingDataItem) {
         synchronized(pendingRecords) {
             val index = pendingRecords.indexOfFirst { it.idLocal == item.idLocal }
             if (index >= 0) {
@@ -3772,30 +3950,42 @@ class TellingScherm : AppCompatActivity() {
                 viewModel.setPendingRecords(pendingRecords.toList())
             }
         }
-        // persistEnvelopeAsync() // UITGESCHAKELD: Room is nu de bron tijdens het tellen
         syncDailyTotalsRecord(item)
         syncDailyObservationRecord(item, refreshOrder = false)
-        
-        // Room shadow write - CRUCIAL voor Hybride Systeem
-        lifecycleScope.launch(Dispatchers.IO) {
-            hybridRepository.saveWaarnemingToRoom(item, force = true)
-            markSessionEditedInRoomAsync()
-            withContext(Dispatchers.Main) {
-                Toast.makeText(this@TellingScherm, getString(R.string.telling_alias_saved_observation), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun addOrReplacePendingRecord(item: ServerTellingDataItem) {
+        updatePendingRecordStateAndDailyStores(item)
+
+        // Room shadow write op appScope + NonCancellable zodat sluiten/rotatie nooit een write afbreekt
+        val appContext = applicationContext
+        VT5App.appScope.launch(Dispatchers.IO) {
+            withContext(NonCancellable) {
+                hybridRepository.saveWaarnemingToRoom(item, force = true)
+                markSessionEditedInRoomSuspend(appContext)
             }
         }
     }
 
-    private fun markSessionEditedInRoomAsync() {
+    private suspend fun addOrReplacePendingRecordAndSave(item: ServerTellingDataItem) {
+        updatePendingRecordStateAndDailyStores(item)
+
+        val appContext = applicationContext
+        withContext(Dispatchers.IO + NonCancellable) {
+            hybridRepository.saveWaarnemingToRoom(item, force = true)
+            markSessionEditedInRoomSuspend(appContext)
+        }
+    }
+
+    private suspend fun markSessionEditedInRoomSuspend(appContext: Context) {
         if (!historicalReopenSession) return
+        val tellingId = prefs.getString("pref_telling_id", null).orEmpty()
+        if (tellingId.isBlank()) return
 
-        lifecycleScope.launch(Dispatchers.IO) {
-            val tellingId = prefs.getString("pref_telling_id", null).orEmpty()
-            if (tellingId.isBlank()) return@launch
-
+        withContext(Dispatchers.IO + NonCancellable) {
             runCatching {
-                val dao = VoiceTallyDatabase.getDatabase(this@TellingScherm).tellingDao()
-                val header = dao.getHeader(tellingId) ?: return@runCatching
+                val dao = VoiceTallyDatabase.getDatabase(appContext).tellingDao()
+                val header = dao.getHeader(tellingId) ?: return@withContext
                 val records = dao.getWaarnemingenList(tellingId)
                 hybridRepository.saveHeaderToRoom(
                     envelope = header.toServerEnvelope(records),
@@ -3808,14 +3998,28 @@ class TellingScherm : AppCompatActivity() {
         }
     }
 
-    private fun persistEnvelopeAsync() {
-        lifecycleScope.launch(Dispatchers.IO) {
+    private fun scheduleDebouncedEnvelopePersist() {
+        envelopeDebounceJob?.cancel()
+        envelopeDebounceJob = lifecycleScope.launch(Dispatchers.IO) {
+            delay(envelopeDebounceMs.milliseconds)
+            flushEnvelopeSnapshotNow()
+        }
+    }
+
+    private suspend fun flushEnvelopeSnapshotNow() = withContext(Dispatchers.IO + NonCancellable) {
+        envelopePersistMutex.withLock {
             try {
-                val envelope = viewModel.activeEnvelope.value
-                if (envelope != null) {
-                    envelopePersistence.saveEnvelopeWithRecords(envelope.data)
-                } else {
-                    val records = synchronized(pendingRecords) { pendingRecords.toList() }
+                val records = synchronized(pendingRecords) { pendingRecords.toList() }
+                    .ifEmpty {
+                        if (::viewModel.isInitialized) {
+                            viewModel.pendingRecords.value.ifEmpty {
+                                viewModel.activeEnvelope.value?.data.orEmpty()
+                            }
+                        } else {
+                            emptyList()
+                        }
+                    }
+                if (records.isNotEmpty()) {
                     envelopePersistence.saveEnvelopeWithRecords(records)
                 }
             } catch (ex: Exception) {
@@ -3839,7 +4043,15 @@ class TellingScherm : AppCompatActivity() {
         aggregate: TileTapAggregationManager.PendingAggregate,
         finalizedAtEpochSeconds: Long
     ) {
-        removeFinalObservationRowByKey(aggregate.pendingKey)
+        if (!isDestroyed) {
+            runCatching {
+                withContext(Dispatchers.Main.immediate) {
+                    if (!isDestroyed) {
+                        removeFinalObservationRowByKey(aggregate.pendingKey)
+                    }
+                }
+            }
+        }
 
         val record = speciesManager.buildObservationRecord(
             soortId = aggregate.speciesId,
@@ -3849,7 +4061,7 @@ class TellingScherm : AppCompatActivity() {
         )
 
         if (record != null) {
-            addOrReplacePendingRecord(record)
+            addOrReplacePendingRecordAndSave(record)
             
             if (AutoAnnotationConfigManager.isAutoAnnotate(record.soortid)) {
                 val displayName = resolveSpeciesName(record.soortid)
@@ -3864,24 +4076,54 @@ class TellingScherm : AppCompatActivity() {
             } else {
                 ObservationDeliveryState.NONE
             }
-            updateClientFinalObservationRow(record, deliveryState)
-        } else {
-            addLog("Gegroepeerde tegelwaarneming kon niet als record opgeslagen worden", "systeem")
+            if (!isDestroyed) {
+                runCatching {
+                    withContext(Dispatchers.Main.immediate) {
+                        if (!isDestroyed) {
+                            updateClientFinalObservationRow(record, deliveryState)
+                        }
+                    }
+                }
+            }
+        } else if (!isDestroyed) {
+            runCatching {
+                withContext(Dispatchers.Main.immediate) {
+                    if (!isDestroyed) {
+                        addLog("Gegroepeerde tegelwaarneming kon niet als record opgeslagen worden", "systeem")
+                    }
+                }
+            }
         }
 
         if (record == null) {
-            upsertFinalObservationRow(
-                SpeechLogRow(
-                    ts = finalizedAtEpochSeconds,
-                    tekst = "${aggregate.displayName} -> +${aggregate.totalMainCount}",
-                    bron = "final",
-                    isPending = false,
-                    rowKey = aggregate.pendingKey
-                )
-            )
-            refreshTileRows()
+            if (!isDestroyed) {
+                runCatching {
+                    withContext(Dispatchers.Main.immediate) {
+                        if (!isDestroyed) {
+                            upsertFinalObservationRow(
+                                SpeechLogRow(
+                                    ts = finalizedAtEpochSeconds,
+                                    tekst = "${aggregate.displayName} -> +${aggregate.totalMainCount}",
+                                    bron = "final",
+                                    isPending = false,
+                                    rowKey = aggregate.pendingKey
+                                )
+                            )
+                            refreshTileRows()
+                        }
+                    }
+                }
+            }
             return
         }
-        refreshDailyObservationOrdering()
+        if (!isFinishing && !isDestroyed) {
+            runCatching {
+                withContext(Dispatchers.Main.immediate) {
+                    if (!isFinishing && !isDestroyed) {
+                        refreshDailyObservationOrdering()
+                    }
+                }
+            }
+        }
     }
 }

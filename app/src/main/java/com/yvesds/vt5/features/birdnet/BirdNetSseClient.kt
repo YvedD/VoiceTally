@@ -2,11 +2,22 @@ package com.yvesds.vt5.features.birdnet
 
 import android.util.Log
 import com.yvesds.vt5.VT5App
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -19,11 +30,11 @@ import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
 /**
- * Modern BirdNET-GO SSE Client using Kotlin Flow.
+ * Modern BirdNET-GO SSE Client using Kotlin Flow & Channels.
  *
- * - Provides a robust [Flow] of [SseEvent].
- * - Automatically handles cleanup when the flow collection stops.
- * - Dispatches events on [Dispatchers.IO].
+ * - Registreert `invokeOnCompletion { call.cancel() }` vóór `call.execute()` om socket-lekken te voorkomen.
+ * - Parseert JSON en resolvet Nederlandse soortnamen op [Dispatchers.Default].
+ * - Gebruikt `Channel.CONFLATED` + `.conflate().distinctUntilChanged()` voor Pending en `Channel.BUFFERED` voor Detection.
  */
 object BirdNetSseClient {
 
@@ -37,6 +48,12 @@ object BirdNetSseClient {
         data class ConnectionError(val message: String) : SseEvent()
     }
 
+    sealed class SseStatusEvent {
+        data object Connected : SseStatusEvent()
+        data object Heartbeat : SseStatusEvent()
+        data class ConnectionError(val message: String) : SseStatusEvent()
+    }
+
     private val sseHttp: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -46,77 +63,227 @@ object BirdNetSseClient {
     }
 
     /**
-     * Creates a Flow of SSE events from the BirdNET-GO server.
+     * Collects a single SSE connection split across three channels:
+     * - Status events on [Channel.BUFFERED]
+     * - Confirmed detections on [Channel.BUFFERED], parsed & name-resolved on [Dispatchers.Default]
+     * - Pending ticker frames on [Channel.CONFLATED], conflated + distinctUntilChanged on [Dispatchers.Default]
+     */
+    suspend fun collectSplitStream(
+        config: BirdNetConfig,
+        onStatus: suspend (SseStatusEvent) -> Unit,
+        onPending: suspend (List<BirdNetPendingDetection>) -> Unit,
+        onDetection: suspend (BirdNetDetection) -> Unit
+    ) = coroutineScope {
+        val statusChannel = Channel<SseStatusEvent>(Channel.BUFFERED)
+        val rawDetectionChannel = Channel<String>(Channel.BUFFERED)
+        val rawPendingChannel = Channel<String>(Channel.CONFLATED)
+
+        val detectionJob = launch(Dispatchers.Default) {
+            rawDetectionChannel.receiveAsFlow()
+                .mapNotNull { json ->
+                    parseDetection(json)?.let { det ->
+                        det.copy(
+                            resolvedDutchName = BirdNetSpeciesResolver.resolveDutchName(
+                                context = VT5App.instance,
+                                scientificName = det.scientificName,
+                                commonName = det.commonName
+                            )
+                        )
+                    }
+                }
+                .collect { onDetection(it) }
+        }
+
+        val pendingJob = launch(Dispatchers.Default) {
+            rawPendingChannel.receiveAsFlow()
+                .conflate()
+                .map { json ->
+                    parsePendingDetections(json).map { pending ->
+                        pending.copy(
+                            resolvedDutchName = BirdNetSpeciesResolver.resolveDutchName(
+                                context = VT5App.instance,
+                                scientificName = pending.scientificName,
+                                commonName = pending.commonName
+                            )
+                        )
+                    }
+                }
+                .distinctUntilChanged()
+                .collect { onPending(it) }
+        }
+
+        val statusJob = launch {
+            statusChannel.receiveAsFlow().collect { status ->
+                onStatus(status)
+            }
+        }
+
+        val ioJob = launch(Dispatchers.IO) {
+            Log.i(TAG, "Start BirdNET-GO split SSE stream: ${config.streamUrl}")
+            val request = buildSseRequest(config)
+            val call = sseHttp.newCall(request)
+            val completionHandle = coroutineContext.job.invokeOnCompletion { call.cancel() }
+
+            try {
+                call.execute().use { response ->
+                    if (!response.isSuccessful) {
+                        Log.e(TAG, "SSE verbinding mislukt (HTTP ${response.code})")
+                        try {
+                            com.yvesds.vt5.core.opslag.ErrorLogger.logError(
+                                VT5App.instance,
+                                TAG,
+                                "SSE verbinding mislukt (HTTP ${response.code})"
+                            )
+                        } catch (_: Exception) {}
+                        statusChannel.trySend(SseStatusEvent.ConnectionError("HTTP ${response.code}"))
+                        return@use
+                    }
+
+                    val body = response.body
+                    if (body == null) {
+                        Log.e(TAG, "SSE verbinding mislukt (Lege respons)")
+                        try {
+                            com.yvesds.vt5.core.opslag.ErrorLogger.logError(
+                                VT5App.instance,
+                                TAG,
+                                "SSE verbinding mislukt (Lege respons)"
+                            )
+                        } catch (_: Exception) {}
+                        statusChannel.trySend(SseStatusEvent.ConnectionError("Lege respons"))
+                        return@use
+                    }
+
+                    Log.i(TAG, "SSE stream verbonden, luisteren naar events...")
+                    val source = body.source()
+                    var currentEventType = ""
+                    val dataBuffer = StringBuilder()
+
+                    while (isActive && !source.exhausted()) {
+                        val line = source.readUtf8Line() ?: break
+                        when {
+                            line.startsWith("event:") -> {
+                                currentEventType = line.removePrefix("event:").trim()
+                            }
+                            line.startsWith("data:") -> {
+                                dataBuffer.append(line.removePrefix("data:").trim())
+                            }
+                            line.isEmpty() -> {
+                                if (dataBuffer.isNotEmpty()) {
+                                    val data = dataBuffer.toString()
+                                    when (currentEventType) {
+                                        "connected" -> statusChannel.trySend(SseStatusEvent.Connected)
+                                        "heartbeat" -> statusChannel.trySend(SseStatusEvent.Heartbeat)
+                                        "detection" -> rawDetectionChannel.trySend(data)
+                                        "pending" -> rawPendingChannel.trySend(data)
+                                    }
+                                    dataBuffer.clear()
+                                }
+                                currentEventType = ""
+                            }
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isActive && !call.isCanceled()) {
+                    Log.w(TAG, "SSE stream fout: ${e.message}")
+                    statusChannel.trySend(SseStatusEvent.ConnectionError(e.message ?: "Stream fout"))
+                }
+            } finally {
+                completionHandle.dispose()
+                statusChannel.close()
+                rawDetectionChannel.close()
+                rawPendingChannel.close()
+            }
+        }
+
+        ioJob.join()
+        detectionJob.join()
+        pendingJob.join()
+        statusJob.join()
+    }
+
+    /**
+     * Creates a Flow of SSE events from the BirdNET-GO server (kept for compatibility).
      */
     fun streamEvents(config: BirdNetConfig): Flow<SseEvent> = callbackFlow {
         Log.i(TAG, "Start BirdNET-GO SSE stream: ${config.streamUrl}")
-        
-        val request = Request.Builder()
-            .url(config.streamUrl)
-            .addHeader("Accept", "text/event-stream")
-            .addHeader("Cache-Control", "no-cache")
-            .addHeader("Connection", "keep-alive")
-            .build()
-
+        val request = buildSseRequest(config)
         val call = sseHttp.newCall(request)
+        val completionHandle = coroutineContext.job.invokeOnCompletion { call.cancel() }
 
         try {
-            val response = call.execute()
-            
-            if (!response.isSuccessful) {
-                Log.e(TAG, "SSE verbinding mislukt (HTTP ${response.code})")
-                try {
-                    com.yvesds.vt5.core.opslag.ErrorLogger.logError(VT5App.instance, TAG, "SSE verbinding mislukt (HTTP ${response.code})")
-                } catch (_: Exception) {}
-                trySend(SseEvent.ConnectionError("HTTP ${response.code}"))
-                close()
-                return@callbackFlow
-            }
+            call.execute().use { response ->
+                if (!response.isSuccessful) {
+                    Log.e(TAG, "SSE verbinding mislukt (HTTP ${response.code})")
+                    try {
+                        com.yvesds.vt5.core.opslag.ErrorLogger.logError(
+                            VT5App.instance,
+                            TAG,
+                            "SSE verbinding mislukt (HTTP ${response.code})"
+                        )
+                    } catch (_: Exception) {}
+                    trySend(SseEvent.ConnectionError("HTTP ${response.code}"))
+                    close()
+                    return@callbackFlow
+                }
 
-            val body = response.body
-            if (body == null) {
-                Log.e(TAG, "SSE verbinding mislukt (Lege respons)")
-                try {
-                    com.yvesds.vt5.core.opslag.ErrorLogger.logError(VT5App.instance, TAG, "SSE verbinding mislukt (Lege respons)")
-                } catch (_: Exception) {}
-                trySend(SseEvent.ConnectionError("Lege respons"))
-                close()
-                return@callbackFlow
-            }
+                val body = response.body
+                if (body == null) {
+                    Log.e(TAG, "SSE verbinding mislukt (Lege respons)")
+                    try {
+                        com.yvesds.vt5.core.opslag.ErrorLogger.logError(
+                            VT5App.instance,
+                            TAG,
+                            "SSE verbinding mislukt (Lege respons)"
+                        )
+                    } catch (_: Exception) {}
+                    trySend(SseEvent.ConnectionError("Lege respons"))
+                    close()
+                    return@callbackFlow
+                }
 
-            Log.i(TAG, "SSE stream verbonden, luisteren naar events...")
-            val source = body.source()
-            var currentEventType = ""
-            val dataBuffer = StringBuilder()
+                Log.i(TAG, "SSE stream verbonden, luisteren naar events...")
+                val source = body.source()
+                var currentEventType = ""
+                val dataBuffer = StringBuilder()
 
-            while (!source.exhausted()) {
-                val line = source.readUtf8Line() ?: break
+                while (isActive && !source.exhausted()) {
+                    val line = source.readUtf8Line() ?: break
 
-                when {
-                    line.startsWith("event:") -> {
-                        currentEventType = line.removePrefix("event:").trim()
-                    }
-                    line.startsWith("data:") -> {
-                        dataBuffer.append(line.removePrefix("data:").trim())
-                    }
-                    line.isEmpty() -> {
-                        if (dataBuffer.isNotEmpty()) {
-                            val event = dispatchEvent(currentEventType, dataBuffer.toString())
-                            if (event != null) {
-                                if (event is SseEvent.Heartbeat) {
-                                    Log.v(TAG, "SSE Heartbeat ontvangen")
-                                }
-                                trySend(event)
-                            }
-                            dataBuffer.clear()
+                    when {
+                        line.startsWith("event:") -> {
+                            currentEventType = line.removePrefix("event:").trim()
                         }
-                        currentEventType = ""
+                        line.startsWith("data:") -> {
+                            dataBuffer.append(line.removePrefix("data:").trim())
+                        }
+                        line.isEmpty() -> {
+                            if (dataBuffer.isNotEmpty()) {
+                                val event = dispatchEvent(currentEventType, dataBuffer.toString())
+                                if (event != null) {
+                                    if (event is SseEvent.Heartbeat) {
+                                        Log.v(TAG, "SSE Heartbeat ontvangen")
+                                    }
+                                    trySend(event)
+                                }
+                                dataBuffer.clear()
+                            }
+                            currentEventType = ""
+                        }
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.w(TAG, "SSE stream fout: ${e.message}")
-            trySend(SseEvent.ConnectionError(e.message ?: "Stream fout"))
+            if (isActive && !call.isCanceled()) {
+                Log.w(TAG, "SSE stream fout: ${e.message}")
+                trySend(SseEvent.ConnectionError(e.message ?: "Stream fout"))
+            }
+        } finally {
+            completionHandle.dispose()
         }
 
         awaitClose {
@@ -124,6 +291,15 @@ object BirdNetSseClient {
             call.cancel()
         }
     }.flowOn(Dispatchers.IO)
+
+    private fun buildSseRequest(config: BirdNetConfig): Request {
+        return Request.Builder()
+            .url(config.streamUrl)
+            .addHeader("Accept", "text/event-stream")
+            .addHeader("Cache-Control", "no-cache")
+            .addHeader("Connection", "keep-alive")
+            .build()
+    }
 
     private fun dispatchEvent(eventType: String, data: String): SseEvent? {
         return when (eventType) {

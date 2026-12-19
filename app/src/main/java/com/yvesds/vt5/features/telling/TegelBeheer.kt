@@ -45,6 +45,7 @@ data class SoortTile(
 ) {
     // Backwards compatible total count property
     val count: Int get() = countMain + countReturn
+    val naamLower: String = naam.lowercase()
 }
 
 /**
@@ -62,15 +63,20 @@ class TegelBeheer(private val ui: TegelUi) {
             tiles.clear()
             tiles.addAll(list)
             sortTilesLocked()
-            ui.submitTiles(tiles.map { it.copy() })
+            ui.submitTiles(tiles.toList())
         }
     }
 
     fun setDailyObservationCounts(counts: Map<String, Int>) {
         synchronized(lock) {
+            if (dailyObservationCounts == counts) return
+            val previousOrder = tiles.map { it.soortId }
             dailyObservationCounts = counts.toMap()
             sortTilesLocked()
-            ui.submitTiles(tiles.map { it.copy() })
+            val newOrder = tiles.map { it.soortId }
+            if (previousOrder != newOrder) {
+                ui.submitTiles(tiles.toList())
+            }
         }
     }
 
@@ -78,13 +84,13 @@ class TegelBeheer(private val ui: TegelUi) {
         synchronized(lock) {
             dynamicObservationSortingEnabled = enabled
             sortTilesLocked()
-            ui.submitTiles(tiles.map { it.copy() })
+            ui.submitTiles(tiles.toList())
         }
     }
 
     fun getTiles(): List<SoortTile> {
         synchronized(lock) {
-            return tiles.map { it.copy() }
+            return tiles.toList()
         }
     }
 
@@ -98,7 +104,7 @@ class TegelBeheer(private val ui: TegelUi) {
             
             tiles.add(new)
             sortTilesLocked()
-            ui.submitTiles(tiles.map { it.copy() })
+            ui.submitTiles(tiles.toList())
             return true
         }
     }
@@ -112,7 +118,7 @@ class TegelBeheer(private val ui: TegelUi) {
             
             tiles.add(new)
             sortTilesLocked()
-            ui.submitTiles(tiles.map { it.copy() })
+            ui.submitTiles(tiles.toList())
             return true
         }
     }
@@ -126,7 +132,7 @@ class TegelBeheer(private val ui: TegelUi) {
                     val updated = current.copy(countMain = current.countMain + initialCount)
                     tiles[idx] = updated
                     ui.onTileCountUpdated(soortId, updated.count)
-                    ui.submitTiles(tiles.map { it.copy() })
+                    ui.submitTiles(tiles.toList())
                 }
                 return
             }
@@ -135,7 +141,7 @@ class TegelBeheer(private val ui: TegelUi) {
             
             tiles.add(new)
             sortTilesLocked()
-            ui.submitTiles(tiles.map { it.copy() })
+            ui.submitTiles(tiles.toList())
         }
     }
 
@@ -148,7 +154,7 @@ class TegelBeheer(private val ui: TegelUi) {
                     val updated = current.copy(countReturn = current.countReturn + initialCount)
                     tiles[idx] = updated
                     ui.onTileCountUpdated(soortId, updated.count)
-                    ui.submitTiles(tiles.map { it.copy() })
+                    ui.submitTiles(tiles.toList())
                 }
                 return
             }
@@ -157,7 +163,7 @@ class TegelBeheer(private val ui: TegelUi) {
             
             tiles.add(new)
             sortTilesLocked()
-            ui.submitTiles(tiles.map { it.copy() })
+            ui.submitTiles(tiles.toList())
         }
     }
 
@@ -175,7 +181,7 @@ class TegelBeheer(private val ui: TegelUi) {
 
             tiles[idx] = updated
             ui.onTileCountUpdated(soortId, updated.count)
-            ui.submitTiles(tiles.map { it.copy() })
+            ui.submitTiles(tiles.toList())
             return true
         }
     }
@@ -195,7 +201,7 @@ class TegelBeheer(private val ui: TegelUi) {
 
             tiles[idx] = updated
             ui.onTileCountUpdated(soortId, updated.count)
-            ui.submitTiles(tiles.map { it.copy() })
+            ui.submitTiles(tiles.toList())
             return true
         }
     }
@@ -209,7 +215,7 @@ class TegelBeheer(private val ui: TegelUi) {
                 
                 tiles.add(new)
                 sortTilesLocked()
-                ui.submitTiles(tiles.map { it.copy() })
+                ui.submitTiles(tiles.toList())
                 return initial
             } else {
                 val cur = tiles[idx]
@@ -217,7 +223,7 @@ class TegelBeheer(private val ui: TegelUi) {
                 
                 tiles[idx] = updated
                 ui.onTileCountUpdated(soortId, updated.count)
-                ui.submitTiles(tiles.map { it.copy() })
+                ui.submitTiles(tiles.toList())
                 return updated.count
             }
         }
@@ -248,7 +254,10 @@ class TegelBeheer(private val ui: TegelUi) {
      * - record.aantal → countMain
      * - record.aantalterug → countReturn
      */
-    fun recalculateCountsFromRecords(records: List<com.yvesds.vt5.net.ServerTellingDataItem>) {
+    fun recalculateCountsFromRecords(
+        records: List<com.yvesds.vt5.net.ServerTellingDataItem>,
+        pendingMainCounts: Map<String, Int> = emptyMap()
+    ) {
         synchronized(lock) {
             val countMap = mutableMapOf<String, Pair<Int, Int>>()
             
@@ -265,14 +274,15 @@ class TegelBeheer(private val ui: TegelUi) {
             for (i in tiles.indices) {
                 val tile = tiles[i]
                 val counts = countMap[tile.soortId] ?: Pair(0, 0)
-                if (tile.countMain != counts.first || tile.countReturn != counts.second) {
-                    tiles[i] = tile.copy(countMain = counts.first, countReturn = counts.second)
+                val mainTotal = counts.first + (pendingMainCounts[tile.soortId] ?: 0)
+                if (tile.countMain != mainTotal || tile.countReturn != counts.second) {
+                    tiles[i] = tile.copy(countMain = mainTotal, countReturn = counts.second)
                     changed = true
                 }
             }
             
             if (changed) {
-                ui.submitTiles(tiles.map { it.copy() })
+                ui.submitTiles(tiles.toList())
             }
         }
     }
@@ -281,11 +291,11 @@ class TegelBeheer(private val ui: TegelUi) {
         if (dynamicObservationSortingEnabled) {
             tiles.sortWith(
                 compareByDescending<SoortTile> { dailyObservationCounts[it.soortId] ?: 0 }
-                    .thenBy { it.naam.lowercase() }
+                    .thenBy { it.naamLower }
                     .thenBy { it.soortId }
             )
         } else {
-            tiles.sortWith(compareBy<SoortTile> { it.naam.lowercase() }.thenBy { it.soortId })
+            tiles.sortWith(compareBy<SoortTile> { it.naamLower }.thenBy { it.soortId })
         }
     }
 }

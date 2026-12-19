@@ -72,7 +72,7 @@ class TellingSpeechHandler(
 
             // Ensure alias parser is ready
             if (!::aliasParser.isInitialized) {
-                aliasParser = AliasSpeechParser(activity, safHelper)
+                aliasParser = AliasSpeechParser(activity.applicationContext, safHelper)
             }
             aliasParser.setPendingResultListener { utteranceId, result ->
                 onPendingMatchResult?.invoke(utteranceId, result)
@@ -192,12 +192,31 @@ class TellingSpeechHandler(
     fun isInitialized(): Boolean = speechInitialized
 
     /**
+     * Flushes pending batched match log writes to SAF.
+     */
+    suspend fun flushMatchLogs() {
+        if (::aliasParser.isInitialized) {
+            aliasParser.flushLogs()
+        }
+    }
+
+    /**
      * Cleanup resources.
      */
     fun cleanup() {
         try {
             if (::volumeKeyHandler.isInitialized) {
                 volumeKeyHandler.unregister()
+            }
+        } catch (_: Exception) {}
+        try {
+            if (::speechRecognitionManager.isInitialized) {
+                speechRecognitionManager.destroy()
+            }
+        } catch (_: Exception) {}
+        try {
+            if (::aliasParser.isInitialized) {
+                aliasParser.close()
             }
         } catch (_: Exception) {}
     }

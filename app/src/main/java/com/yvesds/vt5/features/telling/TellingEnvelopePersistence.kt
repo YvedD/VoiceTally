@@ -8,6 +8,8 @@ import com.yvesds.vt5.core.opslag.SaFStorageHelper
 import com.yvesds.vt5.net.ServerTellingDataItem
 import com.yvesds.vt5.net.ServerTellingEnvelope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -52,11 +54,16 @@ class TellingEnvelopePersistence(
         }
     }
     
+    private val writeMutex = Mutex()
+    private val cacheLock = Any()
+    private var cachedRawEnvelopeJson: String? = null
+    private var cachedBaseEnvelope: ServerTellingEnvelope? = null
+    private var cachedCountsDir: DocumentFile? = null
+    private var cachedActiveDoc: DocumentFile? = null
+
     /**
      * Bouw een volledige envelope met de huidige metadata en alle records.
-     * 
-     * @param records Lijst van alle waarnemingen tot nu toe
-     * @return De volledige envelope klaar voor opslag, of null als metadata ontbreekt
+     * Hergebruikt de gecachede base-envelope zolang de opgeslagen metadata-JSON ongewijzigd is.
      */
     suspend fun buildCurrentEnvelope(records: List<ServerTellingDataItem>): ServerTellingEnvelope? {
         return withContext(Dispatchers.IO) {
@@ -69,25 +76,34 @@ class TellingEnvelopePersistence(
                     return@withContext null
                 }
                 
-                val envelopeList = try {
-                    VT5App.json.decodeFromString(
-                        ListSerializer(ServerTellingEnvelope.serializer()),
-                        savedEnvelopeJson
-                    )
-                } catch (e: Exception) {
-                    Log.w(TAG, "Kon envelope JSON niet decoderen: ${e.message}", e)
-                    return@withContext null
-                }
-                
-                if (envelopeList.isEmpty()) {
-                    Log.w(TAG, "Envelope lijst is leeg")
-                    return@withContext null
+                val baseEnv = synchronized(cacheLock) {
+                    if (savedEnvelopeJson == cachedRawEnvelopeJson) cachedBaseEnvelope else null
+                } ?: run {
+                    val envelopeList = try {
+                        VT5App.json.decodeFromString(
+                            ListSerializer(ServerTellingEnvelope.serializer()),
+                            savedEnvelopeJson
+                        )
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Kon envelope JSON niet decoderen: ${e.message}", e)
+                        return@withContext null
+                    }
+                    
+                    if (envelopeList.isEmpty()) {
+                        Log.w(TAG, "Envelope lijst is leeg")
+                        return@withContext null
+                    }
+                    val parsed = envelopeList[0]
+                    synchronized(cacheLock) {
+                        cachedRawEnvelopeJson = savedEnvelopeJson
+                        cachedBaseEnvelope = parsed
+                    }
+                    parsed
                 }
                 
                 // Bouw de volledige envelope met alle records
-                val baseEnv = envelopeList[0]
                 val nrec = records.size
-                val nsoort = records.map { it.soortid }.toSet().size
+                val nsoort = records.asSequence().map { it.soortid }.toSet().size
                 
                 baseEnv.copy(
                     nrec = nrec.toString(),
@@ -103,87 +119,118 @@ class TellingEnvelopePersistence(
     
     /**
      * Sla de volledige envelope op als JSON bestand.
-     * Dit overschrijft het bestaande bestand.
-     * 
-     * @param records Lijst van alle waarnemingen tot nu toe
-     * @return Pad naar opgeslagen bestand, of null bij fout
+     * Geserialiseerd via [writeMutex] zodat periodieke debounce en onPause nooit overlappen.
      */
     suspend fun saveEnvelopeWithRecords(records: List<ServerTellingDataItem>): String? {
         return withContext(Dispatchers.IO) {
-            try {
-                val envelope = buildCurrentEnvelope(records)
-                if (envelope == null) {
-                    Log.w(TAG, "Kon geen envelope bouwen - skip opslaan")
-                    return@withContext null
-                }
-                
-                val envelopeList = listOf(envelope)
-                val prettyJson = PRETTY_JSON.encodeToString(
-                    ListSerializer(ServerTellingEnvelope.serializer()),
-                    envelopeList
-                )
-                
-                // Bewaar altijd ook een interne fallback zodat crash recovery niet afhangt van SAF alleen.
-                val savedPathSaf = saveToSaf(prettyJson)
-                val savedPathInternal = saveToInternal(prettyJson)
-                val savedPath = savedPathSaf ?: savedPathInternal
+            writeMutex.withLock {
+                try {
+                    val envelope = buildCurrentEnvelope(records)
+                    if (envelope == null) {
+                        Log.w(TAG, "Kon geen envelope bouwen - skip opslaan")
+                        return@withLock null
+                    }
+                    
+                    val envelopeList = listOf(envelope)
+                    val prettyJson = PRETTY_JSON.encodeToString(
+                        ListSerializer(ServerTellingEnvelope.serializer()),
+                        envelopeList
+                    )
+                    
+                    // Bewaar altijd ook een interne fallback zodat crash recovery niet afhangt van SAF alleen.
+                    val savedPathSaf = saveToSaf(prettyJson)
+                    val savedPathInternal = saveToInternal(prettyJson)
+                    val savedPath = savedPathSaf ?: savedPathInternal
 
-                if (savedPath != null) {
-                    Log.i(TAG, "Envelope opgeslagen: $savedPath (${records.size} records)")
-                } else {
-                    Log.w(TAG, "Kon envelope niet opslaan")
+                    if (savedPath != null) {
+                        Log.i(TAG, "Envelope opgeslagen: $savedPath (${records.size} records)")
+                    } else {
+                        Log.w(TAG, "Kon envelope niet opslaan")
+                    }
+                    
+                    savedPath
+                } catch (e: Exception) {
+                    Log.e(TAG, "Fout bij opslaan envelope: ${e.message}", e)
+                    null
                 }
-                
-                savedPath
-            } catch (e: Exception) {
-                Log.e(TAG, "Fout bij opslaan envelope: ${e.message}", e)
-                null
             }
         }
     }
     
     /**
-     * Sla JSON op via SAF naar Documents/VT5/counts/active_telling.json
+     * Sla JSON op via SAF naar Documents/VT5/counts/active_telling.json.
+     * Cachet counts-map en active_telling.json referentie; bij een fout wordt 1× opnieuw geresolved.
      */
     private fun saveToSaf(jsonContent: String): String? {
-        try {
+        val bytes = jsonContent.toByteArray(Charsets.UTF_8)
+        repeat(2) { attempt ->
+            try {
+                val doc = resolveActiveSafDoc() ?: return null
+                val outStream = runCatching { context.contentResolver.openOutputStream(doc.uri, "wt") }.getOrNull()
+                    ?: context.contentResolver.openOutputStream(doc.uri)
+                    ?: error("openOutputStream returned null for ${doc.uri}")
+                outStream.use { out ->
+                    out.write(bytes)
+                    out.flush()
+                }
+                return "Documents/VT5/$COUNTS_DIR/$ACTIVE_FILENAME"
+            } catch (e: Exception) {
+                invalidateSafCaches()
+                if (attempt == 1) {
+                    Log.w(TAG, "SAF opslaan mislukt na retry: ${e.message}", e)
+                }
+            }
+        }
+        return null
+    }
+
+    private fun resolveActiveSafDoc(): DocumentFile? {
+        synchronized(cacheLock) {
+            val cachedDoc = cachedActiveDoc
+            if (cachedDoc != null && cachedDoc.isFile && runCatching { cachedDoc.exists() }.getOrDefault(false)) {
+                return cachedDoc
+            }
+        }
+
+        var countsDir = synchronized(cacheLock) { cachedCountsDir }
+            ?.takeIf { it.isDirectory && runCatching { it.exists() }.getOrDefault(false) }
+
+        if (countsDir == null) {
             var vt5Dir: DocumentFile? = safHelper.getVt5DirIfExists()
             if (vt5Dir == null) {
                 try { safHelper.ensureFolders() } catch (_: Exception) {}
                 vt5Dir = safHelper.getVt5DirIfExists()
             }
-            
             if (vt5Dir == null) {
                 Log.w(TAG, "VT5 map niet beschikbaar via SAF")
                 return null
             }
-            
-            // Vind of maak counts directory
-            var countsDir = vt5Dir.findFile(COUNTS_DIR)
-            if (countsDir == null || !countsDir.isDirectory) {
-                countsDir = vt5Dir.createDirectory(COUNTS_DIR)
-            }
+
+            countsDir = vt5Dir.findFile(COUNTS_DIR)?.takeIf { it.isDirectory }
+                ?: vt5Dir.createDirectory(COUNTS_DIR)
             if (countsDir == null) {
                 Log.w(TAG, "Kon counts map niet maken in SAF")
                 return null
             }
-            
-            val doc = countsDir.findFile(ACTIVE_FILENAME)?.takeIf { it.isFile }
-                ?: countsDir.createFile("application/json", ACTIVE_FILENAME)
-            if (doc == null) {
-                Log.w(TAG, "Kon active_telling.json niet maken via SAF")
-                return null
-            }
-            
-            // Schrijf inhoud
-            context.contentResolver.openOutputStream(doc.uri)?.use { out ->
-                out.write(jsonContent.toByteArray(Charsets.UTF_8))
-            }
-            
-            return "Documents/VT5/$COUNTS_DIR/$ACTIVE_FILENAME"
-        } catch (e: Exception) {
-            Log.w(TAG, "SAF opslaan mislukt: ${e.message}", e)
+            synchronized(cacheLock) { cachedCountsDir = countsDir }
+        }
+
+        val doc = countsDir.findFile(ACTIVE_FILENAME)?.takeIf { it.isFile }
+            ?: countsDir.createFile("application/json", ACTIVE_FILENAME)
+        if (doc == null) {
+            Log.w(TAG, "Kon active_telling.json niet maken via SAF")
+            invalidateSafCaches()
             return null
+        }
+
+        synchronized(cacheLock) { cachedActiveDoc = doc }
+        return doc
+    }
+
+    private fun invalidateSafCaches() {
+        synchronized(cacheLock) {
+            cachedActiveDoc = null
+            cachedCountsDir = null
         }
     }
     

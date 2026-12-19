@@ -1,30 +1,66 @@
 package com.yvesds.vt5.features.telling
 
-import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.yvesds.vt5.databinding.ItemBirdnetDetectionBinding
 import com.yvesds.vt5.features.birdnet.BirdNetDetection
 import com.yvesds.vt5.features.birdnet.BirdNetSessionStore
-import com.yvesds.vt5.features.birdnet.BirdNetSpeciesResolver
 
 /**
- * RecyclerView-adapter voor BirdNET-GO live-detecties.
+ * RecyclerView ListAdapter voor BirdNET-GO live-detecties.
  * Werkt op zowel smartphone (portrait) als SW600DP tablet schermen.
  *
- * - Nieuwste items worden onderaan toegevoegd (stackFromEnd).
- * - Maximaal [MAX_ITEMS] detecties in geheugen; oudste (bovenaan) worden automatisch verwijderd.
- * - Deduplicatie via [BirdNetDetection.deduplicationKey].
- * - Met [onDetectionAddedToCount] callback wanneer een soort via de checkbox
- *   of door aantikken van de regel wordt toegevoegd aan de telling (finals).
- * - Gesynchroniseerd met [BirdNetSessionStore] zodat detecties bewaard blijven bij schermwissel.
+ * - Gebruikt DiffUtil + stabiele IDs + AddedStatePayload (geen notifyDataSetChanged()).
+ * - Nederlandse soortnaam wordt vooraf op Dispatchers.Default opgelost in BirdNetSseClient.
+ * - Gecachede kleur-ints (geen Color.parseColor() in onBindViewHolder).
+ * - Click-listeners staan in onCreateViewHolder met holder.bindingAdapterPosition.
  */
-class BirdNetDetectionAdapter : RecyclerView.Adapter<BirdNetDetectionAdapter.VH>() {
+class BirdNetDetectionAdapter :
+    ListAdapter<BirdNetDetectionAdapter.DetectionUiItem, BirdNetDetectionAdapter.VH>(Diff) {
 
     companion object {
         /** Maximaal aantal detecties dat in de lijst gehouden wordt. */
         const val MAX_ITEMS = 30
+
+        private const val COLOR_CONFIDENCE_HIGH = 0xFF00E676.toInt()
+        private const val COLOR_CONFIDENCE_MID = 0xFFFFEB3B.toInt()
+        private const val COLOR_CONFIDENCE_LOW = 0xFFFF7043.toInt()
+    }
+
+    data class DetectionUiItem(
+        val detection: BirdNetDetection,
+        val dutchName: String,
+        val isAddedToCount: Boolean
+    )
+
+    private data class AddedStatePayload(val isAddedToCount: Boolean)
+
+    private object Diff : DiffUtil.ItemCallback<DetectionUiItem>() {
+        override fun areItemsTheSame(oldItem: DetectionUiItem, newItem: DetectionUiItem): Boolean {
+            return oldItem.detection.deduplicationKey == newItem.detection.deduplicationKey
+        }
+
+        override fun areContentsTheSame(oldItem: DetectionUiItem, newItem: DetectionUiItem): Boolean {
+            return oldItem == newItem
+        }
+
+        override fun getChangePayload(oldItem: DetectionUiItem, newItem: DetectionUiItem): Any? {
+            return if (oldItem.detection == newItem.detection &&
+                oldItem.dutchName == newItem.dutchName &&
+                oldItem.isAddedToCount != newItem.isAddedToCount
+            ) {
+                AddedStatePayload(newItem.isAddedToCount)
+            } else {
+                null
+            }
+        }
+    }
+
+    init {
+        setHasStableIds(true)
     }
 
     // ─── Callbacks ────────────────────────────────────────────────────────────
@@ -34,71 +70,90 @@ class BirdNetDetectionAdapter : RecyclerView.Adapter<BirdNetDetectionAdapter.VH>
 
     // ─── State ────────────────────────────────────────────────────────────────
 
-    private val items = mutableListOf<BirdNetDetection>()
+    private val items = mutableListOf<DetectionUiItem>()
     private val knownKeys = mutableSetOf<String>()
     private val addedKeys = mutableSetOf<String>()
 
     // ─── ViewHolder ───────────────────────────────────────────────────────────
 
-    inner class VH(val binding: ItemBirdnetDetectionBinding) :
-        RecyclerView.ViewHolder(binding.root)
+    class VH(val binding: ItemBirdnetDetectionBinding) : RecyclerView.ViewHolder(binding.root)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val binding = ItemBirdnetDetectionBinding.inflate(
             LayoutInflater.from(parent.context), parent, false
         )
-        return VH(binding)
+        val holder = VH(binding)
+        binding.cbAddToCount.setOnCheckedChangeListener(null)
+
+        val onToggleClick = {
+            val pos = holder.bindingAdapterPosition
+            if (pos != RecyclerView.NO_POSITION) {
+                handleItemToggled(pos)
+            }
+        }
+
+        binding.cbAddToCount.setOnClickListener { onToggleClick() }
+        binding.root.setOnClickListener { onToggleClick() }
+        return holder
     }
 
-    override fun getItemCount(): Int = items.size
-
     override fun onBindViewHolder(holder: VH, position: Int) {
-        val det = items[position]
-        val context = holder.itemView.context
-        val dutchName = BirdNetSpeciesResolver.resolveDutchName(
-            context = context,
-            scientificName = det.scientificName,
-            commonName = det.commonName
-        )
-        val isAlreadyAdded = addedKeys.contains(det.deduplicationKey) || BirdNetSessionStore.isAddedToCount(det.deduplicationKey)
+        val item = getItem(position)
+        val det = item.detection
 
         with(holder.binding) {
-            // Tijdstip — toon enkel HH:mm:ss
             tvBirdTime.text = det.time.take(8)
-
-            // Nederlandse soortnaam als primaire weergave
-            tvBirdCommonName.text = dutchName
+            tvBirdCommonName.text = item.dutchName
             tvBirdScientificName.text = det.scientificName.ifBlank { det.commonName }
 
-            // Confidence als percentage + kleur
             val pct = det.displayConfidencePct
             tvBirdConfidence.text = "$pct%"
             tvBirdConfidence.setTextColor(
                 when {
-                    pct >= 80 -> Color.parseColor("#00E676")  // felgroen
-                    pct >= 60 -> Color.parseColor("#FFEB3B")  // geel
-                    else      -> Color.parseColor("#FF7043")  // oranje
+                    pct >= 80 -> COLOR_CONFIDENCE_HIGH
+                    pct >= 60 -> COLOR_CONFIDENCE_MID
+                    else -> COLOR_CONFIDENCE_LOW
                 }
             )
 
-            // Checkbox binding om direct op te nemen in de telling
-            cbAddToCount.setOnCheckedChangeListener(null)
-            cbAddToCount.isChecked = isAlreadyAdded
-            cbAddToCount.isEnabled = !isAlreadyAdded
-
-            val toggleAction = {
-                if (!addedKeys.contains(det.deduplicationKey) && !BirdNetSessionStore.isAddedToCount(det.deduplicationKey)) {
-                    addedKeys.add(det.deduplicationKey)
-                    BirdNetSessionStore.markAddedToCount(det.deduplicationKey)
-                    cbAddToCount.isChecked = true
-                    cbAddToCount.isEnabled = false
-                    onDetectionAddedToCount?.invoke(det)
-                }
-            }
-
-            cbAddToCount.setOnClickListener { toggleAction() }
-            root.setOnClickListener { toggleAction() }
+            applyAddedState(holder, item.isAddedToCount)
         }
+    }
+
+    override fun onBindViewHolder(holder: VH, position: Int, payloads: MutableList<Any>) {
+        if (payloads.isNotEmpty()) {
+            val payload = payloads.last()
+            if (payload is AddedStatePayload) {
+                applyAddedState(holder, payload.isAddedToCount)
+                return
+            }
+        }
+        super.onBindViewHolder(holder, position, payloads)
+    }
+
+    private fun applyAddedState(holder: VH, isAdded: Boolean) {
+        holder.binding.cbAddToCount.isChecked = isAdded
+        holder.binding.cbAddToCount.isEnabled = !isAdded
+    }
+
+    private fun handleItemToggled(position: Int) {
+        val item = currentList.getOrNull(position) ?: return
+        val key = item.detection.deduplicationKey
+        if (addedKeys.contains(key) || BirdNetSessionStore.isAddedToCount(key)) return
+
+        addedKeys.add(key)
+        BirdNetSessionStore.markAddedToCount(key)
+
+        val idx = items.indexOfFirst { it.detection.deduplicationKey == key }
+        if (idx >= 0) {
+            items[idx] = items[idx].copy(isAddedToCount = true)
+            submitList(items.toList())
+        }
+        onDetectionAddedToCount?.invoke(item.detection)
+    }
+
+    override fun getItemId(position: Int): Long {
+        return getItem(position).detection.deduplicationKey.hashCode().toLong()
     }
 
     // ─── Publieke mutatie-API ─────────────────────────────────────────────────
@@ -107,42 +162,60 @@ class BirdNetDetectionAdapter : RecyclerView.Adapter<BirdNetDetectionAdapter.VH>
      * Herstelt alle detecties vanuit de persistente [BirdNetSessionStore]
      * (bijvoorbeeld wanneer de gebruiker terugkeert naar TellingScherm).
      */
-    fun restoreFromSession() {
+    fun restoreFromSession(onCommitted: (() -> Unit)? = null) {
         items.clear()
         knownKeys.clear()
         addedKeys.clear()
 
         val savedDetections = BirdNetSessionStore.getDetections()
         val savedAdded = BirdNetSessionStore.getAddedKeys()
-
-        savedDetections.forEach { det ->
-            items.add(det)
-            knownKeys.add(det.deduplicationKey)
-        }
         addedKeys.addAll(savedAdded)
 
-        notifyDataSetChanged()
+        for (det in savedDetections) {
+            val key = det.deduplicationKey
+            if (!knownKeys.add(key)) continue
+            items.add(
+                DetectionUiItem(
+                    detection = det,
+                    dutchName = displayNameFor(det),
+                    isAddedToCount = addedKeys.contains(key)
+                )
+            )
+        }
+
+        submitList(items.toList(), onCommitted)
     }
 
     /**
      * Voeg een nieuwe detectie onderaan de lijst toe (nieuwste onderaan).
      */
-    fun addDetection(detection: BirdNetDetection) {
+    fun addDetection(detection: BirdNetDetection, onCommitted: (() -> Unit)? = null) {
         val key = detection.deduplicationKey
-        if (!knownKeys.add(key)) return  // duplicaat: negeer
+        if (!knownKeys.add(key)) return
 
         BirdNetSessionStore.addDetection(detection)
 
-        items.add(detection)
-        notifyItemInserted(items.size - 1)
+        val isAdded = addedKeys.contains(key) || BirdNetSessionStore.isAddedToCount(key)
+        if (isAdded) {
+            addedKeys.add(key)
+        }
 
-        // Verwijder oudste items (bovenaan) boven de limiet
+        items.add(
+            DetectionUiItem(
+                detection = detection,
+                dutchName = displayNameFor(detection),
+                isAddedToCount = isAdded
+            )
+        )
+
         while (items.size > MAX_ITEMS) {
             val removed = items.removeAt(0)
-            knownKeys.remove(removed.deduplicationKey)
-            addedKeys.remove(removed.deduplicationKey)
-            notifyItemRemoved(0)
+            val removedKey = removed.detection.deduplicationKey
+            knownKeys.remove(removedKey)
+            addedKeys.remove(removedKey)
         }
+
+        submitList(items.toList(), onCommitted)
     }
 
     /**
@@ -150,10 +223,15 @@ class BirdNetDetectionAdapter : RecyclerView.Adapter<BirdNetDetectionAdapter.VH>
      */
     fun clear() {
         BirdNetSessionStore.clear()
-        val size = items.size
         items.clear()
         knownKeys.clear()
         addedKeys.clear()
-        notifyItemRangeRemoved(0, size)
+        submitList(emptyList())
+    }
+
+    private fun displayNameFor(detection: BirdNetDetection): String {
+        return detection.resolvedDutchName.ifBlank {
+            detection.commonName.ifBlank { detection.scientificName }
+        }
     }
 }

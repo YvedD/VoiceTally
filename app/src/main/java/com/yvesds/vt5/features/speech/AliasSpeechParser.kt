@@ -31,7 +31,7 @@ import java.util.Locale
  * - All canonical names, tile names, and aliases recognized
  */
 class AliasSpeechParser(
-    private val context: Context,
+    context: Context,
     private val saf: SaFStorageHelper
 ) {
     companion object {
@@ -40,16 +40,18 @@ class AliasSpeechParser(
         private const val HEAVY_HYP_COUNT = 3
     }
 
+    private val appContext = context.applicationContext
+
     // Helpers
-    private val logger = SpeechMatchLogger(context, saf)
-    private val pendingBuffer = PendingMatchBuffer(context, saf, logger)
-    private val fastPathMatcher = FastPathMatcher(context, saf)
-    private val heavyPathMatcher = HeavyPathMatcher(context, saf)
+    private val logger = SpeechMatchLogger(appContext, saf)
+    private val pendingBuffer = PendingMatchBuffer(appContext, saf, logger)
+    private val fastPathMatcher = FastPathMatcher(appContext, saf)
+    private val heavyPathMatcher = HeavyPathMatcher(appContext, saf)
 
     init {
         // Ensure MatchLogWriter background writer started (idempotent)
         try {
-            MatchLogWriter.start(context)
+            MatchLogWriter.start(appContext)
         } catch (ex: Exception) {
             Log.w(TAG, "Failed starting MatchLogWriter: ${ex.message}", ex)
         }
@@ -60,6 +62,15 @@ class AliasSpeechParser(
      */
     fun setPendingResultListener(listener: (utteranceId: String, result: MatchResult) -> Unit) {
         pendingBuffer.setResultListener(listener)
+    }
+
+    suspend fun flushLogs() {
+        logger.flushPendingWrites()
+    }
+
+    fun close() {
+        pendingBuffer.close()
+        logger.close()
     }
 
     /**
@@ -86,7 +97,7 @@ class AliasSpeechParser(
 
         try {
             // Direct priority match (no fast-path needed for single hypothesis)
-            val result = AliasPriorityMatcher.match(rawLowerNoPunct, matchContext, context, saf)
+            val result = AliasPriorityMatcher.match(rawLowerNoPunct, matchContext, appContext, saf)
             val t1 = System.currentTimeMillis()
 
             Log.i(TAG, "parseSpokenWithContext: input='${rawAsr}' result=${result::class.simpleName} timeMs=${t1 - t0}")

@@ -9,8 +9,9 @@ import androidx.recyclerview.widget.RecyclerView
 import com.yvesds.vt5.R
 import com.yvesds.vt5.databinding.ItemSpeechLogBinding
 import com.yvesds.vt5.hoofd.InstellingenScherm
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -34,12 +35,17 @@ class SpeechLogAdapter :
         setHasStableIds(true)
     }
     
-    // Gecachede lettergrootte voor betere performance
+    private data class LogUpdatePayload(val row: TellingScherm.SpeechLogRow)
+
+    // Gecachede lettergrootte en stijlkleuren voor betere performance
+    private var stylePrefsLoaded: Boolean = false
     private var cachedPartialsTextSizeSp: Float = InstellingenScherm.DEFAULT_LETTERGROOTTE_SP.toFloat()
     private var cachedFinalsTextSizeSp: Float = InstellingenScherm.DEFAULT_LETTERGROOTTE_SP.toFloat()
     private var cachedPartialsTextColor: Int = android.graphics.Color.WHITE
     private var cachedUnmatchedPartialsTextColor: Int = InstellingenScherm.DEFAULT_UNMATCHED_PARTIALS_TEXT_COLOR
     private var cachedFinalsTextColor: Int = android.graphics.Color.WHITE
+    private val pendingColor: Int = android.graphics.Color.rgb(255, 183, 77)
+    private val errorColor: Int = android.graphics.Color.RED
 
     object Diff : DiffUtil.ItemCallback<TellingScherm.SpeechLogRow>() {
         override fun areItemsTheSame(
@@ -56,11 +62,23 @@ class SpeechLogAdapter :
             oldItem: TellingScherm.SpeechLogRow,
             newItem: TellingScherm.SpeechLogRow
         ): Boolean = oldItem == newItem
+
+        override fun getChangePayload(
+            oldItem: TellingScherm.SpeechLogRow,
+            newItem: TellingScherm.SpeechLogRow
+        ): Any? {
+            return if (oldItem.ts == newItem.ts && oldItem.bron == newItem.bron) {
+                LogUpdatePayload(newItem)
+            } else {
+                null
+            }
+        }
     }
 
     class VH(val vb: ItemSpeechLogBinding) : RecyclerView.ViewHolder(vb.root)
 
-    private val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+    private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.getDefault())
+    private val zoneId: ZoneId = ZoneId.systemDefault()
 
     /**
      * If TellingScherm already composes the display text, set to false to avoid
@@ -106,29 +124,46 @@ class SpeechLogAdapter :
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-        val vb = ItemSpeechLogBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        // Initialiseer cache bij eerste ViewHolder creatie
-        cachedPartialsTextSizeSp = InstellingenScherm.getPartialsTextSizeSp(parent.context).toFloat()
-        cachedFinalsTextSizeSp = InstellingenScherm.getFinalsTextSizeSp(parent.context).toFloat()
-        cachedPartialsTextColor = InstellingenScherm.getPartialsTextColor(parent.context)
-        cachedUnmatchedPartialsTextColor = InstellingenScherm.getUnmatchedPartialsTextColor(parent.context)
-        cachedFinalsTextColor = InstellingenScherm.getFinalsTextColor(parent.context)
+        val context = parent.context
+        if (!stylePrefsLoaded) {
+            cachedPartialsTextSizeSp = InstellingenScherm.getPartialsTextSizeSp(context).toFloat()
+            cachedFinalsTextSizeSp = InstellingenScherm.getFinalsTextSizeSp(context).toFloat()
+            cachedPartialsTextColor = InstellingenScherm.getPartialsTextColor(context)
+            cachedUnmatchedPartialsTextColor = InstellingenScherm.getUnmatchedPartialsTextColor(context)
+            cachedFinalsTextColor = InstellingenScherm.getFinalsTextColor(context)
+            stylePrefsLoaded = true
+        }
+        val vb = ItemSpeechLogBinding.inflate(LayoutInflater.from(context), parent, false)
         return VH(vb)
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val row = getItem(position)
-        // time formatting (cheap)
-        holder.vb.tvTime.text = fmt.format(Date(row.ts * 1000L))
+        holder.vb.tvTime.text = timeFormatter.format(Instant.ofEpochSecond(row.ts).atZone(zoneId))
+        applyTextAndDeliveryState(holder, row, applyTextSize = true)
+    }
 
-        // Use the already-prepared text from TellingScherm; keep adapter logic minimal.
+    override fun onBindViewHolder(holder: VH, position: Int, payloads: MutableList<Any>) {
+        if (payloads.isNotEmpty()) {
+            val payload = payloads.last()
+            if (payload is LogUpdatePayload) {
+                applyTextAndDeliveryState(holder, payload.row, applyTextSize = false)
+                return
+            }
+        }
+        super.onBindViewHolder(holder, position, payloads)
+    }
+
+    private fun applyTextAndDeliveryState(
+        holder: VH,
+        row: TellingScherm.SpeechLogRow,
+        applyTextSize: Boolean
+    ) {
         holder.vb.tvMsg.text = row.tekst
 
         val defaultPartials = cachedPartialsTextColor
         val unmatchedPartials = cachedUnmatchedPartialsTextColor
         val defaultFinals = cachedFinalsTextColor
-        val pendingColor = android.graphics.Color.rgb(255, 183, 77)
-        val errorColor = android.graphics.Color.RED
         val uploadedIconColor = holder.vb.tvDeliveryState.currentTextColor
 
         holder.vb.tvDeliveryState.text = ""
@@ -137,7 +172,9 @@ class SpeechLogAdapter :
 
         when (row.bron) {
             "final" -> {
-                holder.vb.tvMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, cachedFinalsTextSizeSp)
+                if (applyTextSize) {
+                    holder.vb.tvMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, cachedFinalsTextSizeSp)
+                }
                 val finalColor = when (row.deliveryState) {
                     TellingScherm.ObservationDeliveryState.PENDING -> pendingColor
                     TellingScherm.ObservationDeliveryState.REJECTED -> errorColor
@@ -153,18 +190,24 @@ class SpeechLogAdapter :
                 }
             }
             "partial" -> {
-                holder.vb.tvMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, cachedPartialsTextSizeSp)
+                if (applyTextSize) {
+                    holder.vb.tvMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, cachedPartialsTextSizeSp)
+                }
                 val partialColor = if (row.isError) unmatchedPartials else defaultPartials
                 holder.vb.tvMsg.setTextColor(partialColor)
                 holder.vb.tvTime.setTextColor(partialColor)
             }
             "alias", "raw", "systeem", "manueel" -> {
-                holder.vb.tvMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, cachedPartialsTextSizeSp)
+                if (applyTextSize) {
+                    holder.vb.tvMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, cachedPartialsTextSizeSp)
+                }
                 holder.vb.tvMsg.setTextColor(defaultPartials)
                 holder.vb.tvTime.setTextColor(defaultPartials)
             }
             else -> {
-                holder.vb.tvMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, cachedPartialsTextSizeSp)
+                if (applyTextSize) {
+                    holder.vb.tvMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, cachedPartialsTextSizeSp)
+                }
                 holder.vb.tvMsg.setTextColor(defaultPartials)
                 holder.vb.tvTime.setTextColor(defaultPartials)
             }

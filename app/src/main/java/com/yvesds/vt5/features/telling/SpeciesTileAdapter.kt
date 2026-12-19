@@ -36,8 +36,14 @@ class SpeciesTileAdapter(
         setHasStableIds(true)
     }
     
-    // Gecachede lettergrootte voor betere performance
+    // Gecachede lettergrootte en themakleuren voor betere performance
+    private var textSizeLoaded: Boolean = false
     private var cachedTextSizeSp: Float = InstellingenScherm.DEFAULT_LETTERGROOTTE_SP.toFloat()
+    private var colorsLoaded: Boolean = false
+    private var pendingColor: Int = 0
+    private val defaultNameColor: Int = Color.WHITE
+    private var defaultMainColor: Int = 0
+    private var defaultReturnColor: Int = 0
 
     object Diff : DiffUtil.ItemCallback<TellingScherm.SoortRow>() {
         override fun areItemsTheSame(
@@ -78,28 +84,39 @@ class SpeciesTileAdapter(
      * Update de gecachede lettergrootte. Roep dit aan bij onResume van de Activity.
      */
     fun updateTextSize(textSizeSp: Int) {
-        cachedTextSizeSp = textSizeSp.toFloat()
+        val newSize = textSizeSp.toFloat()
+        val changed = textSizeLoaded && cachedTextSizeSp != newSize
+        cachedTextSizeSp = newSize
+        textSizeLoaded = true
+        if (changed && itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount)
+        }
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-        val vb = ItemSpeciesTileBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        // Initialiseer cache bij eerste ViewHolder creatie
-        cachedTextSizeSp = InstellingenScherm.getLettergroottTegelsSp(parent.context).toFloat()
-        return VH(vb)
-    }
+        val context = parent.context
+        if (!textSizeLoaded) {
+            cachedTextSizeSp = InstellingenScherm.getLettergroottTegelsSp(context).toFloat()
+            textSizeLoaded = true
+        }
+        if (!colorsLoaded) {
+            pendingColor = context.getColor(R.color.vt5_orange)
+            defaultMainColor = context.getColor(R.color.vt5_green)
+            defaultReturnColor = context.getColor(R.color.vt5_light_blue)
+            colorsLoaded = true
+        }
 
-    override fun onBindViewHolder(holder: VH, position: Int) {
-        val row = getItem(position)
-        bindRow(holder, row)
-        holder.vb.tileRoot.setOnClickListener { }
+        val vb = ItemSpeciesTileBinding.inflate(LayoutInflater.from(context), parent, false)
+        val holder = VH(vb)
+        vb.tileRoot.setOnClickListener { }
 
-        val gestureDetector = GestureDetector(holder.itemView.context, object : GestureDetector.SimpleOnGestureListener() {
+        val gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean = true
 
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                 val pos = holder.bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION) {
-                    holder.vb.tileRoot.performClick()
+                    vb.tileRoot.performClick()
                     onTileSingleTap(pos)
                 }
                 return true
@@ -108,7 +125,7 @@ class SpeciesTileAdapter(
             override fun onDoubleTap(e: MotionEvent): Boolean {
                 val pos = holder.bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION) {
-                    holder.vb.tileRoot.performClick()
+                    vb.tileRoot.performClick()
                     onTileDoubleTap(pos)
                 }
                 return true
@@ -117,19 +134,24 @@ class SpeciesTileAdapter(
             override fun onLongPress(e: MotionEvent) {
                 val pos = holder.bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION) {
-                    holder.vb.tileRoot.performClick()
+                    vb.tileRoot.performClick()
                     onTileLongPress(pos)
                 }
             }
         })
 
-        holder.vb.tileRoot.setOnTouchListener { view, event ->
+        vb.tileRoot.setOnTouchListener { view, event ->
             gestureDetector.onTouchEvent(event)
             if (event.actionMasked == MotionEvent.ACTION_UP) {
                 view.performClick()
             }
             true
         }
+        return holder
+    }
+
+    override fun onBindViewHolder(holder: VH, position: Int) {
+        bindRow(holder, getItem(position))
     }
 
     private fun bindRow(holder: VH, row: TellingScherm.SoortRow) {
@@ -146,28 +168,20 @@ class SpeciesTileAdapter(
     }
 
     private fun applyPendingState(holder: VH, hasPending: Boolean) {
-        val context = holder.itemView.context
-        val pendingColor = context.getColor(R.color.vt5_orange)
-        val defaultName = Color.WHITE
-        val defaultMain = context.getColor(R.color.vt5_green)
-        val defaultReturn = context.getColor(R.color.vt5_light_blue)
-        val strokeColor = if (hasPending) pendingColor else defaultReturn
+        val strokeColor = if (hasPending) pendingColor else defaultReturnColor
 
-        holder.vb.tvName.setTextColor(if (hasPending) pendingColor else defaultName)
-        holder.vb.tvCountMain.setTextColor(if (hasPending) pendingColor else defaultMain)
-        holder.vb.tvCountReturn.setTextColor(defaultReturn)
+        holder.vb.tvName.setTextColor(if (hasPending) pendingColor else defaultNameColor)
+        holder.vb.tvCountMain.setTextColor(if (hasPending) pendingColor else defaultMainColor)
+        holder.vb.tvCountReturn.setTextColor(defaultReturnColor)
         holder.vb.tileRoot.strokeColor = strokeColor
     }
 
     override fun onBindViewHolder(holder: VH, position: Int, payloads: MutableList<Any>) {
         if (payloads.isNotEmpty()) {
-            // Als er een payload is, update dan alleen de aantallen
-            val payload = payloads[0]
+            val payload = payloads.last()
             if (payload is CountPayload) {
                 holder.vb.tvCountMain.text = payload.countMain.toString()
                 holder.vb.tvCountReturn.text = payload.countReturn.toString()
-                holder.vb.tvCountMain.setTextSize(TypedValue.COMPLEX_UNIT_SP, cachedTextSizeSp)
-                holder.vb.tvCountReturn.setTextSize(TypedValue.COMPLEX_UNIT_SP, cachedTextSizeSp)
                 applyPendingState(holder, payload.pendingMainCount > 0)
                 return
             }

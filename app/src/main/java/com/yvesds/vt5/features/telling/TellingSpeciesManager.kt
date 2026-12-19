@@ -50,6 +50,37 @@ class TellingSpeciesManager(
     // Available species (flat list for dialogs)
     private var availableSpeciesFlat: List<String> = emptyList()
 
+    // Cached active krenten species IDs (warmed up once on Dispatchers.IO)
+    @Volatile
+    private var cachedActiveKrentenIds: Set<String>? = null
+
+    // Cached max recents preference (refreshed on onResume, zero SharedPreferences I/O per tap)
+    @Volatile
+    private var cachedMaxRecents: Int = resolveMaxRecents(activity)
+
+    private fun resolveMaxRecents(context: Context): Int {
+        return InstellingenScherm.getMaxFavorieten(context).let {
+            if (it == InstellingenScherm.MAX_FAVORIETEN_ALL) {
+                com.yvesds.vt5.features.recent.SpeciesUsageScoreStore.MAX_ALL_CAP
+            } else {
+                it
+            }
+        }
+    }
+
+    fun refreshMaxRecentsFromSettings() {
+        cachedMaxRecents = resolveMaxRecents(activity)
+    }
+
+    fun getCachedMaxRecents(): Int = cachedMaxRecents
+
+    suspend fun warmUpKrentenCache() = withContext(Dispatchers.IO) {
+        if (cachedActiveKrentenIds != null) return@withContext
+        cachedActiveKrentenIds = runCatching {
+            com.yvesds.vt5.ai.ModelStore(activity).getActiveKrentenSpeciesIds()
+        }.getOrDefault(emptySet())
+    }
+
     // Activity result launcher
     private lateinit var addSoortenLauncher: ActivityResultLauncher<Intent>
 
@@ -199,9 +230,7 @@ class TellingSpeciesManager(
             if (added) {
                 onTilesUpdated?.invoke()
             }
-            val maxRecents = InstellingenScherm.getMaxFavorieten(activity)
-                .let { if (it == InstellingenScherm.MAX_FAVORIETEN_ALL) com.yvesds.vt5.features.recent.SpeciesUsageScoreStore.MAX_ALL_CAP else it }
-            RecentSpeciesStore.recordUse(activity, speciesId, maxEntries = maxRecents)
+            RecentSpeciesStore.recordUse(activity, speciesId, maxEntries = cachedMaxRecents)
             onLogMessage?.invoke(
                 "Soort ${if (added) "toegevoegd" else "bijgewerkt"}: $canonical ($extractedCount${if (isReturn) " terug" else ""})",
                 "systeem"
@@ -224,9 +253,7 @@ class TellingSpeciesManager(
             }
             onSpeciesTilesAdded?.invoke(listOf(AddedTileInfo(soortId, canonical, initialCount)))
             onTilesUpdated?.invoke()
-            val maxRecents2 = InstellingenScherm.getMaxFavorieten(activity)
-                .let { if (it == InstellingenScherm.MAX_FAVORIETEN_ALL) com.yvesds.vt5.features.recent.SpeciesUsageScoreStore.MAX_ALL_CAP else it }
-            RecentSpeciesStore.recordUse(activity, soortId, maxEntries = maxRecents2)
+            RecentSpeciesStore.recordUse(activity, soortId, maxEntries = cachedMaxRecents)
             onLogMessage?.invoke("Soort toegevoegd: $canonical ($initialCount${if (isReturn) " terug" else ""})", "systeem")
         } catch (ex: Exception) {
             Log.w(TAG, "addSpeciesToTiles failed: ${ex.message}", ex)
@@ -239,9 +266,7 @@ class TellingSpeciesManager(
      */
     fun updateSoortCountInternal(soortId: String, count: Int) {
         tegelBeheer.verhoogSoortAantal(soortId, count)
-        val maxRecents3 = InstellingenScherm.getMaxFavorieten(activity)
-            .let { if (it == InstellingenScherm.MAX_FAVORIETEN_ALL) com.yvesds.vt5.features.recent.SpeciesUsageScoreStore.MAX_ALL_CAP else it }
-        RecentSpeciesStore.recordUse(activity, soortId, maxEntries = maxRecents3)
+        RecentSpeciesStore.recordUse(activity, soortId, maxEntries = cachedMaxRecents)
     }
 
     /**
@@ -249,9 +274,7 @@ class TellingSpeciesManager(
      */
     fun updateSoortCountReturnInternal(soortId: String, count: Int) {
         tegelBeheer.verhoogSoortAantalReturn(soortId, count)
-        val maxRecents3 = InstellingenScherm.getMaxFavorieten(activity)
-            .let { if (it == InstellingenScherm.MAX_FAVORIETEN_ALL) com.yvesds.vt5.features.recent.SpeciesUsageScoreStore.MAX_ALL_CAP else it }
-        RecentSpeciesStore.recordUse(activity, soortId, maxEntries = maxRecents3)
+        RecentSpeciesStore.recordUse(activity, soortId, maxEntries = cachedMaxRecents)
     }
 
     /**
@@ -295,9 +318,10 @@ class TellingSpeciesManager(
                     )
                 }
 
-                val isKrent = try {
-                    com.yvesds.vt5.ai.ModelStore(activity).getActiveKrentenSpeciesIds().contains(soortId)
-                } catch (_: Exception) { false }
+                val krentenIds = cachedActiveKrentenIds ?: runCatching {
+                    com.yvesds.vt5.ai.ModelStore(activity).getActiveKrentenSpeciesIds()
+                }.getOrDefault(emptySet()).also { cachedActiveKrentenIds = it }
+                val isKrent = krentenIds.contains(soortId)
 
                 val idLocal = DataUploader.getAndIncrementRecordId(activity, tellingId)
                 return@withContext ServerTellingDataItem(
@@ -353,10 +377,6 @@ class TellingSpeciesManager(
                     backupManager.writeRecordBackupSaf(item.tellingid, item)
                 } catch (ex: Exception) {
                     Log.w(TAG, "Record backup failed: ${ex.message}", ex)
-                }
-
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(activity, "Waarneming opgeslagen (buffer)", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "collectFinalAsRecord failed: ${e.message}", e)

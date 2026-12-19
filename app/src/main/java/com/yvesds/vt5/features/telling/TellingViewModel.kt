@@ -1,7 +1,5 @@
 package com.yvesds.vt5.features.telling
 
-import androidx.lifecycle.LiveData
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yvesds.vt5.VT5App
@@ -16,34 +14,39 @@ import com.yvesds.vt5.net.ServerTellingDataItem
 import com.yvesds.vt5.net.ServerTellingEnvelope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 
 /**
- * ViewModel that coordinates with RecordsBeheer for collecting finals and exposes LiveData for UI.
+ * ViewModel that coordinates with RecordsBeheer for collecting finals and exposes StateFlow for UI.
  */
 class TellingViewModel : ViewModel() {
 
-    private val _tiles = MutableLiveData<List<SoortRow>>(emptyList())
-    val tiles: LiveData<List<SoortRow>> = _tiles
+    private val _tiles = MutableStateFlow<List<SoortRow>>(emptyList())
+    val tiles: StateFlow<List<SoortRow>> = _tiles.asStateFlow()
 
-    private val _partials = MutableLiveData<List<TellingScherm.SpeechLogRow>>(emptyList())
-    val partials: LiveData<List<TellingScherm.SpeechLogRow>> = _partials
+    private val _partials = MutableStateFlow<List<TellingScherm.SpeechLogRow>>(emptyList())
+    val partials: StateFlow<List<TellingScherm.SpeechLogRow>> = _partials.asStateFlow()
 
-    private val _finals = MutableLiveData<List<TellingScherm.SpeechLogRow>>(emptyList())
-    val finals: LiveData<List<TellingScherm.SpeechLogRow>> = _finals
+    private val _finals = MutableStateFlow<List<TellingScherm.SpeechLogRow>>(emptyList())
+    val finals: StateFlow<List<TellingScherm.SpeechLogRow>> = _finals.asStateFlow()
 
-    private val _pendingRecords = MutableLiveData<List<ServerTellingDataItem>>(emptyList())
-    val pendingRecords: LiveData<List<ServerTellingDataItem>> = _pendingRecords
+    private val _pendingRecords = MutableStateFlow<List<ServerTellingDataItem>>(emptyList())
+    val pendingRecords: StateFlow<List<ServerTellingDataItem>> = _pendingRecords.asStateFlow()
 
-    private val _activeEnvelope = MutableLiveData<ServerTellingEnvelope?>(null)
-    val activeEnvelope: LiveData<ServerTellingEnvelope?> = _activeEnvelope
+    private val _activeEnvelope = MutableStateFlow<ServerTellingEnvelope?>(null)
+    val activeEnvelope: StateFlow<ServerTellingEnvelope?> = _activeEnvelope.asStateFlow()
 
-    // Expose repository error messages as single LiveData string (UI can display Toast)
-    private val _repoError = MutableLiveData<String?>(null)
-    val repoError: LiveData<String?> = _repoError
+    // Expose repository error messages as single StateFlow string (UI can display Toast)
+    private val _repoError = MutableStateFlow<String?>(null)
+    val repoError: StateFlow<String?> = _repoError.asStateFlow()
 
     // RecordsBeheer injected at runtime
     private lateinit var recordsBeheer: RecordsBeheer
@@ -76,10 +79,14 @@ class TellingViewModel : ViewModel() {
             try {
                 fileLogger.info("TellingViewModel: Start observatie uit Room DB (Telling: $tellingId)")
                 
-                hybridRepository.getWaarnemingenFlow(tellingId).collect { roomRecords ->
-                    val items = roomRecords.map { it.toServerItem() }
-                    _pendingRecords.postValue(items)
-                }
+                hybridRepository.getWaarnemingenFlow(tellingId)
+                    .map { roomRecords -> roomRecords.map { it.toServerItem() } }
+                    .distinctUntilChanged()
+                    .flowOn(Dispatchers.Default)
+                    .collect { items ->
+                        _pendingRecords.value = items
+                        updateActiveEnvelope(items)
+                    }
             } catch (e: Exception) {
                 fileLogger.error("TellingViewModel: Fout bij observeren records: ${e.message}")
                 try {
@@ -98,13 +105,13 @@ class TellingViewModel : ViewModel() {
     fun updateTiles(list: List<SoortRow>) { _tiles.value = list }
 
     fun setPartials(list: List<TellingScherm.SpeechLogRow>) { _partials.value = list }
-    fun appendPartial(row: TellingScherm.SpeechLogRow) { _partials.value = (_partials.value ?: emptyList()) + row }
+    fun appendPartial(row: TellingScherm.SpeechLogRow) { _partials.value = _partials.value + row }
 
     fun setFinals(list: List<TellingScherm.SpeechLogRow>) { _finals.value = list }
-    fun appendFinal(row: TellingScherm.SpeechLogRow) { _finals.value = (_finals.value ?: emptyList()) + row }
+    fun appendFinal(row: TellingScherm.SpeechLogRow) { _finals.value = _finals.value + row }
 
     /**
-     * Collect a final via the repository. The ViewModel orchestrates the call and updates LiveData.
+     * Collect a final via the repository. The ViewModel orchestrates the call and updates StateFlow.
      * UI should call this (keeps Activity thin).
      */
     fun collectFinal(soortId: String, amount: Int, explicitTijdstipSeconds: Long? = null) {
@@ -119,7 +126,7 @@ class TellingViewModel : ViewModel() {
             }
             when (result) {
                 is OperationResult.Success -> {
-                    // pendingRecordsFlow will update LiveData via collector; clear any previous error
+                    // pendingRecordsFlow will update StateFlow via collector; clear any previous error
                     _repoError.value = null
                 }
                 is OperationResult.Failure -> {
@@ -142,7 +149,7 @@ class TellingViewModel : ViewModel() {
      * Set the base metadata envelope. This should be called once when starting or restoring a telling.
      */
     fun setBaseEnvelope(envelope: ServerTellingEnvelope) {
-        _activeEnvelope.value = envelope.copy(data = _pendingRecords.value ?: emptyList())
+        _activeEnvelope.value = envelope.copy(data = _pendingRecords.value)
     }
 
     /**
@@ -156,7 +163,7 @@ class TellingViewModel : ViewModel() {
                 if (header != null) {
                     val roomRecords = dao.getWaarnemingenList(tellingId)
                     val envelope = header.toServerEnvelope(roomRecords)
-                    _activeEnvelope.postValue(envelope)
+                    _activeEnvelope.value = envelope
                     fileLogger.info("TellingViewModel: Base envelope geladen uit Room voor $tellingId")
                 } else {
                     // Fallback to SharedPreferences
@@ -165,7 +172,7 @@ class TellingViewModel : ViewModel() {
                     if (json != null) {
                         val list = VT5App.json.decodeFromString(ListSerializer(ServerTellingEnvelope.serializer()), json)
                         if (list.isNotEmpty()) {
-                            _activeEnvelope.postValue(list[0])
+                            _activeEnvelope.value = list[0]
                             fileLogger.info("TellingViewModel: Base envelope geladen uit JSON voor $tellingId")
                         }
                     }
@@ -181,13 +188,20 @@ class TellingViewModel : ViewModel() {
      */
     private fun updateActiveEnvelope(records: List<ServerTellingDataItem>) {
         val current = _activeEnvelope.value ?: return
-        val nrec = records.size
-        val nsoort = records.map { it.soortid }.filter { it.isNotBlank() }.toSet().size
-        
+        val nrec = records.size.toString()
+        val nsoort = records.asSequence()
+            .map { it.soortid }
+            .filter { it.isNotBlank() }
+            .toSet()
+            .size
+            .toString()
+
+        if (current.data == records && current.nrec == nrec && current.nsoort == nsoort) return
+
         _activeEnvelope.value = current.copy(
             data = records,
-            nrec = nrec.toString(),
-            nsoort = nsoort.toString()
+            nrec = nrec,
+            nsoort = nsoort
         )
     }
 }

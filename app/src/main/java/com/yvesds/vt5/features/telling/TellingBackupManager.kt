@@ -30,12 +30,20 @@ class TellingBackupManager(
         private const val EXPORTS_DIR = "exports"
     }
 
-    /**
-     * Write a single record backup via SAF into Documents/VT5/exports.
-     * Returns the created DocumentFile or null if failed.
-     */
-    fun writeRecordBackupSaf(tellingId: String, item: ServerTellingDataItem): DocumentFile? {
-        try {
+    private val exportsDirLock = Any()
+    @Volatile
+    private var cachedExportsDir: DocumentFile? = null
+
+    private fun getOrResolveExportsDir(): DocumentFile? {
+        cachedExportsDir
+            ?.takeIf { it.isDirectory && runCatching { it.exists() }.getOrDefault(false) }
+            ?.let { return it }
+
+        synchronized(exportsDirLock) {
+            cachedExportsDir
+                ?.takeIf { it.isDirectory && runCatching { it.exists() }.getOrDefault(false) }
+                ?.let { return it }
+
             var vt5Dir: DocumentFile? = safHelper.getVt5DirIfExists()
             if (vt5Dir == null) {
                 try { safHelper.ensureFolders() } catch (_: Exception) {}
@@ -46,20 +54,36 @@ class TellingBackupManager(
                 return null
             }
 
-            var exportsDir = vt5Dir.findFile(EXPORTS_DIR)
-            if (exportsDir == null || !exportsDir.isDirectory) {
-                exportsDir = vt5Dir.createDirectory(EXPORTS_DIR)
-            }
+            val exportsDir = vt5Dir.findFile(EXPORTS_DIR)?.takeIf { it.isDirectory }
+                ?: vt5Dir.createDirectory(EXPORTS_DIR)
             if (exportsDir == null) {
                 Log.w(TAG, "Could not create/find exports dir in SAF")
                 return null
             }
+
+            cachedExportsDir = exportsDir
+            return exportsDir
+        }
+    }
+
+    private fun invalidateExportsDirCache() {
+        cachedExportsDir = null
+    }
+
+    /**
+     * Write a single record backup via SAF into Documents/VT5/exports.
+     * Returns the created DocumentFile or null if failed.
+     */
+    fun writeRecordBackupSaf(tellingId: String, item: ServerTellingDataItem): DocumentFile? {
+        try {
+            val exportsDir = getOrResolveExportsDir() ?: return null
 
             val nowStr = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
             val filename = "${nowStr}_rec_${item.idLocal}.txt"
             
             val doc = exportsDir.createFile("text/plain", filename)
             if (doc == null) {
+                invalidateExportsDirCache()
                 Log.w(TAG, "Could not create record backup file via SAF: $filename")
                 return null
             }
@@ -71,6 +95,7 @@ class TellingBackupManager(
 
             return doc
         } catch (e: Exception) {
+            invalidateExportsDirCache()
             Log.w(TAG, "writeRecordBackupSaf failed: ${e.message}", e)
             return null
         }
@@ -107,30 +132,14 @@ class TellingBackupManager(
      */
     fun writePrettyEnvelopeToSaf(onlineId: String, prettyJson: String): String? {
         try {
-            var vt5Dir: DocumentFile? = safHelper.getVt5DirIfExists()
-            if (vt5Dir == null) {
-                try { safHelper.ensureFolders() } catch (_: Exception) {}
-                vt5Dir = safHelper.getVt5DirIfExists()
-            }
-            if (vt5Dir == null) {
-                Log.w(TAG, "VT5 root folder not available via SAF")
-                return null
-            }
-
-            var exportsDir = vt5Dir.findFile(EXPORTS_DIR)
-            if (exportsDir == null || !exportsDir.isDirectory) {
-                exportsDir = vt5Dir.createDirectory(EXPORTS_DIR)
-            }
-            if (exportsDir == null) {
-                Log.w(TAG, "Could not create/find exports dir in SAF")
-                return null
-            }
+            val exportsDir = getOrResolveExportsDir() ?: return null
 
             val nowStr = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val filename = "${nowStr}_count_$onlineId.json"
             
             val doc = exportsDir.createFile("application/json", filename)
             if (doc == null) {
+                invalidateExportsDirCache()
                 Log.w(TAG, "Could not create envelope file via SAF: $filename")
                 return null
             }
@@ -141,6 +150,7 @@ class TellingBackupManager(
 
             return "saf:${doc.uri}"
         } catch (e: Exception) {
+            invalidateExportsDirCache()
             Log.w(TAG, "writePrettyEnvelopeToSaf failed: ${e.message}", e)
             return null
         }
@@ -180,30 +190,14 @@ class TellingBackupManager(
         responseText: String
     ): String? {
         try {
-            var vt5Dir: DocumentFile? = safHelper.getVt5DirIfExists()
-            if (vt5Dir == null) {
-                try { safHelper.ensureFolders() } catch (_: Exception) {}
-                vt5Dir = safHelper.getVt5DirIfExists()
-            }
-            if (vt5Dir == null) {
-                Log.w(TAG, "VT5 root folder not available via SAF")
-                return null
-            }
-
-            var exportsDir = vt5Dir.findFile(EXPORTS_DIR)
-            if (exportsDir == null || !exportsDir.isDirectory) {
-                exportsDir = vt5Dir.createDirectory(EXPORTS_DIR)
-            }
-            if (exportsDir == null) {
-                Log.w(TAG, "Could not create/find exports dir in SAF")
-                return null
-            }
+            val exportsDir = getOrResolveExportsDir() ?: return null
 
             val nowStr = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val filename = "${nowStr}_audit_${tellingId}.txt"
             
             val doc = exportsDir.createFile("text/plain", filename)
             if (doc == null) {
+                invalidateExportsDirCache()
                 Log.w(TAG, "Could not create audit file via SAF: $filename")
                 return null
             }
@@ -215,6 +209,7 @@ class TellingBackupManager(
 
             return "saf:${doc.uri}"
         } catch (e: Exception) {
+            invalidateExportsDirCache()
             Log.w(TAG, "writeEnvelopeResponseToSaf failed: ${e.message}", e)
             return null
         }

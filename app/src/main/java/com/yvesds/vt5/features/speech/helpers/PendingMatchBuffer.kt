@@ -11,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.LinkedHashMap
@@ -23,10 +24,11 @@ import java.util.UUID
  * Each pending item gets its own coroutine so late/heavy parses may complete out-of-order.
  */
 class PendingMatchBuffer(
-    private val context: Context,
+    context: Context,
     private val saf: SaFStorageHelper,
     private val logger: SpeechMatchLogger
 ) {
+    private val appContext = context.applicationContext
     companion object {
         private const val TAG = "PendingMatchBuffer"
         private const val BUFFER_CAPACITY = 8
@@ -56,6 +58,11 @@ class PendingMatchBuffer(
      */
     fun setResultListener(listener: (utteranceId: String, result: MatchResult) -> Unit) {
         resultListener = listener
+    }
+
+    fun close() {
+        resultListener = null
+        bgScope.cancel()
     }
 
     /**
@@ -111,7 +118,7 @@ class PendingMatchBuffer(
         try {
             val normalizedText = TextUtils.normalizeLowerNoDiacritics(item.text)
             val maybeResult = withTimeoutOrNull(PER_ITEM_TIMEOUT_MS) {
-                AliasPriorityMatcher.match(normalizedText, item.matchContext, context, saf)
+                AliasPriorityMatcher.match(normalizedText, item.matchContext, appContext, saf)
             }
 
             if (maybeResult == null) {

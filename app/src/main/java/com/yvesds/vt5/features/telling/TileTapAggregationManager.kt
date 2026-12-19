@@ -48,30 +48,40 @@ class TileTapAggregationManager(
         }
     }
 
+    private val stateLock = Any()
     private val pendingBySpecies = linkedMapOf<String, PendingAggregate>()
     private var nextPendingSequence = 1L
 
-    fun registerTap(speciesId: String, displayName: String, delta: Int) {
+    fun registerTap(
+        speciesId: String,
+        displayName: String,
+        delta: Int,
+        notifyPendingCountChanged: Boolean = true
+    ) {
         if (delta <= 0) return
 
         val now = System.currentTimeMillis()
-        val existing = pendingBySpecies[speciesId]
-        val aggregate = if (existing != null && now - existing.lastInputAtMs <= groupWindowMs) {
-            existing.totalMainCount += delta
-            existing.lastInputAtMs = now
-            existing
-        } else {
-            PendingAggregate(
-                pendingKey = buildPendingKey(speciesId),
-                speciesId = speciesId,
-                displayName = displayName,
-                totalMainCount = delta,
-                createdAtMs = now,
-                lastInputAtMs = now
-            ).also { pendingBySpecies[speciesId] = it }
+        val aggregate = synchronized(stateLock) {
+            val existing = pendingBySpecies[speciesId]
+            if (existing != null && now - existing.lastInputAtMs <= groupWindowMs) {
+                existing.totalMainCount += delta
+                existing.lastInputAtMs = now
+                existing
+            } else {
+                PendingAggregate(
+                    pendingKey = buildPendingKeyLocked(speciesId),
+                    speciesId = speciesId,
+                    displayName = displayName,
+                    totalMainCount = delta,
+                    createdAtMs = now,
+                    lastInputAtMs = now
+                ).also { pendingBySpecies[speciesId] = it }
+            }
         }
 
-        onPendingCountChanged(speciesId, aggregate.totalMainCount)
+        if (notifyPendingCountChanged) {
+            onPendingCountChanged(speciesId, aggregate.totalMainCount)
+        }
         onPendingRowUpsert(aggregate.toPendingRow(calculateRemainingSeconds(aggregate)))
         scheduleCountdown(aggregate)
         scheduleFlush(aggregate)
@@ -82,13 +92,24 @@ class TileTapAggregationManager(
     }
 
     suspend fun flushAllAndAwait() {
-        pendingBySpecies.keys.toList().forEach { speciesId ->
+        val keys = synchronized(stateLock) { pendingBySpecies.keys.toList() }
+        keys.forEach { speciesId ->
             finalizeSpecies(speciesId)
         }
     }
 
     fun getPendingMainCount(speciesId: String): Int {
-        return pendingBySpecies[speciesId]?.totalMainCount ?: 0
+        return synchronized(stateLock) { pendingBySpecies[speciesId]?.totalMainCount ?: 0 }
+    }
+
+    fun getAllPendingMainCounts(): Map<String, Int> {
+        return synchronized(stateLock) {
+            if (pendingBySpecies.isEmpty()) {
+                emptyMap()
+            } else {
+                pendingBySpecies.mapValues { it.value.totalMainCount }
+            }
+        }
     }
 
 
@@ -104,7 +125,7 @@ class TileTapAggregationManager(
         aggregate.countdownJob?.cancel()
         aggregate.countdownJob = scope.launch {
             while (true) {
-                val current = pendingBySpecies[aggregate.speciesId]
+                val current = synchronized(stateLock) { pendingBySpecies[aggregate.speciesId] }
                 if (current == null || current.pendingKey != aggregate.pendingKey) return@launch
 
                 val remainingSeconds = calculateRemainingSeconds(current)
@@ -122,10 +143,13 @@ class TileTapAggregationManager(
     }
 
     private suspend fun finalizeSpecies(speciesId: String, expectedPendingKey: String? = null) {
-        val aggregate = pendingBySpecies.remove(speciesId) ?: return
-        if (expectedPendingKey != null && aggregate.pendingKey != expectedPendingKey) {
-            pendingBySpecies[speciesId] = aggregate
-            return
+        val aggregate = synchronized(stateLock) {
+            val removed = pendingBySpecies.remove(speciesId) ?: return
+            if (expectedPendingKey != null && removed.pendingKey != expectedPendingKey) {
+                pendingBySpecies[speciesId] = removed
+                return
+            }
+            removed
         }
 
         val currentJob = currentCoroutineContext()[Job]
@@ -148,7 +172,7 @@ class TileTapAggregationManager(
         return ceil(remainingMs.coerceAtLeast(1L) / 1000.0).toInt().coerceAtLeast(1)
     }
 
-    private fun buildPendingKey(speciesId: String): String {
+    private fun buildPendingKeyLocked(speciesId: String): String {
         return "tiletap_${speciesId}_${nextPendingSequence++}"
     }
 }

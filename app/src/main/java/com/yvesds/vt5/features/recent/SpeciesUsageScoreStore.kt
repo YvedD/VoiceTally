@@ -57,11 +57,13 @@ object SpeciesUsageScoreStore {
     private const val SAVE_DEBOUNCE_MS = 2_000L
 
     private val stateLock = Any()
+    private val loadMutex = Mutex()
     private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val flushMutex = Mutex()
     @Volatile
     private var debounceSaveJob: Job? = null
     private val dirtyContexts = ConcurrentHashMap<String, Context>()
+    private val pendingUsesByContext = HashMap<String, MutableList<Pair<String, Long>>>()
 
     private val memCacheByContext = ConcurrentHashMap<String, State>()
 
@@ -84,9 +86,42 @@ object SpeciesUsageScoreStore {
         val entries: MutableMap<String, Entry>
     )
 
+    suspend fun warmUp(context: Context) = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        val ck = cacheKey(appContext)
+        loadMutex.withLock {
+            val loadedState = if (memCacheByContext[ck] == null) {
+                loadFromDisk(appContext)
+            } else {
+                null
+            }
+            val shouldScheduleSave = synchronized(stateLock) {
+                val st = memCacheByContext[ck] ?: loadedState!!.also {
+                    memCacheByContext[ck] = it
+                }
+                val pending = pendingUsesByContext.remove(ck)
+                if (!pending.isNullOrEmpty()) {
+                    for ((soortId, ts) in pending) {
+                        applyUseLocked(st, soortId, ts)
+                    }
+                    dirtyContexts[ck] = appContext
+                    true
+                } else {
+                    false
+                }
+            }
+            if (shouldScheduleSave) {
+                synchronized(stateLock) {
+                    scheduleDebouncedSaveLocked(appContext)
+                }
+            }
+        }
+    }
+
     @Suppress("unused")
     fun startNewSession(context: Context) {
         val appContext = context.applicationContext
+        val ck = cacheKey(appContext)
         val now = System.currentTimeMillis()
         synchronized(stateLock) {
             val st = load(appContext)
@@ -95,57 +130,66 @@ object SpeciesUsageScoreStore {
             st.sessions.add(0, Session(id = sid, startedMs = now, speciesIds = LinkedHashSet()))
             trimSessions(st)
             pruneState(st, now)
+            dirtyContexts[ck] = appContext
+            scheduleDebouncedSaveLocked(appContext)
         }
-        markDirtyAndScheduleSave(appContext)
     }
 
     @Suppress("unused")
     fun recordUse(context: Context, soortId: String) {
         val appContext = context.applicationContext
+        val ck = cacheKey(appContext)
         val now = System.currentTimeMillis()
+        var needsWarmUp = false
 
-        storeScope.launch {
-            synchronized(stateLock) {
-                val st = load(appContext)
-                pruneState(st, now)
-
-                val session = st.sessions.firstOrNull() ?: run {
-                    // Ensure there is a session (defensive). If none, start one.
-                    val sid = st.nextSessionId++
-                    val s = Session(id = sid, startedMs = now, speciesIds = LinkedHashSet())
-                    st.sessions.add(0, s)
-                    trimSessions(st)
-                    s
-                }
-
-                // Update session membership
-                session.speciesIds.add(soortId)
-
-                // Decay existing score first
-                val entry = st.entries[soortId]
-                val decayedScore = entry?.let { decayScore(it.score, it.lastUsedMs, now) } ?: 0.0
-
-                // Boost: 1.0 per use
-                val boost = 1.0
-                val newScore = decayedScore + boost
-
-                if (entry == null) {
-                    st.entries[soortId] = Entry(
-                        soortId = soortId,
-                        score = newScore,
-                        lastUsedMs = now,
-                        lastSessionId = session.id
-                    )
-                } else {
-                    entry.score = newScore
-                    entry.lastUsedMs = now
-                    entry.lastSessionId = session.id
-                }
-
-                pruneState(st, now)
+        synchronized(stateLock) {
+            dirtyContexts[ck] = appContext
+            val st = memCacheByContext[ck]
+            if (st != null) {
+                applyUseLocked(st, soortId, now)
+                scheduleDebouncedSaveLocked(appContext)
+            } else {
+                pendingUsesByContext.getOrPut(ck) { mutableListOf() }.add(soortId to now)
+                needsWarmUp = true
             }
-            markDirtyAndScheduleSave(appContext)
         }
+
+        if (needsWarmUp) {
+            storeScope.launch { warmUp(appContext) }
+        }
+    }
+
+    private fun applyUseLocked(st: State, soortId: String, now: Long) {
+        pruneState(st, now)
+
+        val session = st.sessions.firstOrNull() ?: run {
+            val sid = st.nextSessionId++
+            val s = Session(id = sid, startedMs = now, speciesIds = LinkedHashSet())
+            st.sessions.add(0, s)
+            trimSessions(st)
+            s
+        }
+
+        session.speciesIds.add(soortId)
+
+        val entry = st.entries[soortId]
+        val decayedScore = entry?.let { decayScore(it.score, it.lastUsedMs, now) } ?: 0.0
+        val newScore = decayedScore + 1.0
+
+        if (entry == null) {
+            st.entries[soortId] = Entry(
+                soortId = soortId,
+                score = newScore,
+                lastUsedMs = now,
+                lastSessionId = session.id
+            )
+        } else {
+            entry.score = newScore
+            entry.lastUsedMs = now
+            entry.lastSessionId = session.id
+        }
+
+        pruneState(st, now)
     }
 
     /**
@@ -154,41 +198,60 @@ object SpeciesUsageScoreStore {
      */
     suspend fun flushPendingWrites(context: Context) = withContext(Dispatchers.IO + NonCancellable) {
         val appContext = context.applicationContext
-        synchronized(stateLock) {
+        val ck = cacheKey(appContext)
+        val needsWarmUp = synchronized(stateLock) {
             debounceSaveJob?.cancel()
             debounceSaveJob = null
+            memCacheByContext[ck] == null &&
+                (!pendingUsesByContext[ck].isNullOrEmpty() || dirtyContexts.containsKey(ck))
         }
-        flushContext(appContext)
+        if (needsWarmUp) {
+            warmUp(appContext)
+        }
+        flushContext(appContext, commit = true)
     }
 
-    private fun markDirtyAndScheduleSave(appContext: Context) {
-        synchronized(stateLock) {
-            dirtyContexts[cacheKey(appContext)] = appContext
-            debounceSaveJob?.cancel()
-            debounceSaveJob = storeScope.launch {
-                delay(SAVE_DEBOUNCE_MS.milliseconds)
-                flushAllDirty()
-            }
+    private fun scheduleDebouncedSaveLocked(appContext: Context) {
+        dirtyContexts[cacheKey(appContext)] = appContext
+        debounceSaveJob?.cancel()
+        debounceSaveJob = storeScope.launch {
+            delay(SAVE_DEBOUNCE_MS.milliseconds)
+            flushAllDirty(commit = false)
         }
     }
 
-    private suspend fun flushAllDirty() {
+    private suspend fun flushAllDirty(commit: Boolean) {
         val contexts = dirtyContexts.values.toList()
         for (ctx in contexts) {
-            flushContext(ctx)
+            flushContext(ctx, commit = commit)
         }
     }
 
-    private suspend fun flushContext(appContext: Context) {
+    private suspend fun flushContext(appContext: Context, commit: Boolean) {
         val ck = cacheKey(appContext)
         flushMutex.withLock {
             val encoded = synchronized(stateLock) {
+                val st = memCacheByContext[ck]
+                val pending = pendingUsesByContext.remove(ck)
+                if (st != null && !pending.isNullOrEmpty()) {
+                    for ((soortId, ts) in pending) {
+                        applyUseLocked(st, soortId, ts)
+                    }
+                    dirtyContexts[ck] = appContext
+                }
                 if (!dirtyContexts.containsKey(ck)) return
-                dirtyContexts.remove(ck)
                 val state = memCacheByContext[ck] ?: return
+                dirtyContexts.remove(ck)
                 encodeState(state)
             }
-            saveEncoded(appContext, encoded)
+            try {
+                saveEncoded(appContext, encoded, commit = commit)
+            } catch (ex: Exception) {
+                synchronized(stateLock) {
+                    dirtyContexts[ck] = appContext
+                }
+                Log.w(TAG, "Failed saving species usage score state: ${ex.message}", ex)
+            }
         }
     }
 
@@ -282,7 +345,12 @@ object SpeciesUsageScoreStore {
     private fun load(context: Context): State {
         val ck = cacheKey(context)
         memCacheByContext[ck]?.let { return it }
+        val state = loadFromDisk(context)
+        memCacheByContext[ck] = state
+        return state
+    }
 
+    private fun loadFromDisk(context: Context): State {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY_STATE, null)
         val state = try {
@@ -297,13 +365,12 @@ object SpeciesUsageScoreStore {
         }
 
         pruneState(state, System.currentTimeMillis())
-        memCacheByContext[ck] = state
         return state
     }
 
-    private fun saveEncoded(context: Context, encoded: String) {
+    private fun saveEncoded(context: Context, encoded: String, commit: Boolean = false) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        prefs.edit {
+        prefs.edit(commit = commit) {
             putString(KEY_STATE, encoded)
         }
     }
@@ -387,6 +454,7 @@ object SpeciesUsageScoreStore {
             debounceSaveJob?.cancel()
             debounceSaveJob = null
             dirtyContexts.clear()
+            pendingUsesByContext.clear()
             memCacheByContext.clear()
         }
     }

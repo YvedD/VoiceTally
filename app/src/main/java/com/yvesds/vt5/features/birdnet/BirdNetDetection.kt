@@ -3,6 +3,7 @@
 package com.yvesds.vt5.features.birdnet
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlin.math.roundToInt
 
 /**
@@ -50,7 +51,8 @@ data class BirdNetDetection(
     val confidence: Double = 0.0,
     val clipName: String? = null,
     val timestamp: String = "",
-    val eventType: String = ""
+    val eventType: String = "",
+    @Transient val resolvedDutchName: String = ""
 ) {
     /**
      * Deduplicatiesleutel: bij voorkeur het numerieke ID van de server,
@@ -77,7 +79,8 @@ data class BirdNetPendingDetection(
     val commonName: String = "",
     val confidence: Double = 0.0,
     val hitCount: Int = 0,
-    val maxConfidence: Double = 0.0
+    val maxConfidence: Double = 0.0,
+    val resolvedDutchName: String = ""
 ) {
     val displayName: String
         get() = commonName.ifBlank { scientificName }

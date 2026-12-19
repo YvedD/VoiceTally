@@ -11,9 +11,11 @@ import java.util.Locale
  * - Managing log history and limits
  */
 class TellingLogManager(
-    private val maxLogRows: Int = 600
+    private val maxLogRows: Int = 600,
+    private val maxPartialRows: Int = DEFAULT_MAX_PARTIAL_ROWS
 ) {
     companion object {
+        const val DEFAULT_MAX_PARTIAL_ROWS = 80
         private const val SPEECH_PARTIAL_ROW_KEY_PREFIX = "speech-partial:"
         private val RE_ASR_PREFIX = Regex("(?i)^\\s*asr:\\s*")
         private val RE_TRIM_RAW_NUMBER = Regex("\\s+\\d+(?:[.,]\\d+)?\$")
@@ -95,6 +97,11 @@ class TellingLogManager(
         return partialsLog.toList()
     }
 
+    fun clearSpeechPartialLogIfPresent(utteranceId: String): List<TellingScherm.SpeechLogRow>? {
+        val removed = partialsLog.removeAll { it.rowKey == speechPartialRowKey(utteranceId) }
+        return if (removed) partialsLog.toList() else null
+    }
+
     private fun upsertPartialLogInternal(
         text: String,
         rowKey: String?,
@@ -139,8 +146,8 @@ class TellingLogManager(
             )
         )
 
-        // Trim if needed
-        if (partialsLog.size > maxLogRows) {
+        // Trim partials to compact UI window
+        while (partialsLog.size > maxPartialRows) {
             partialsLog.removeAt(0)
         }
         
@@ -213,7 +220,11 @@ class TellingLogManager(
 
     fun setPartials(list: List<TellingScherm.SpeechLogRow>) {
         partialsLog.clear()
-        partialsLog.addAll(list)
+        if (list.size > maxPartialRows) {
+            partialsLog.addAll(list.takeLast(maxPartialRows))
+        } else {
+            partialsLog.addAll(list)
+        }
     }
 
     /**
@@ -230,7 +241,7 @@ class TellingLogManager(
         val now = System.currentTimeMillis() / 1000L  // Use seconds for consistency
         partialsLog.add(TellingScherm.SpeechLogRow(now, msg, bron))
         
-        if (partialsLog.size > maxLogRows) {
+        while (partialsLog.size > maxPartialRows) {
             partialsLog.removeAt(0)
         }
         

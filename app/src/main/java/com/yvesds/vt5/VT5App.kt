@@ -15,7 +15,7 @@ import com.yvesds.vt5.features.masterClient.McRuntimePermissions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -36,8 +36,8 @@ import androidx.core.content.edit
  * Note: Zware dataverwerking gebeurt in een background scope, onzichtbaar voor de gebruiker.
  */
 class VT5App : Application() {
-    // Speciale scope die blijft bestaan gedurende de hele app-lifecycle
-    private val appScope = CoroutineScope(Job() + Dispatchers.IO)
+    // Speciale scope die blijft bestaan gedurende de hele app-lifecycle (geïsoleerd via SupervisorJob)
+    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val TAG = "VT5App"
     private var startupAliasRefreshJob: Deferred<AliasStartupInitializer.StartupRefreshResult?>? = null
 
@@ -188,6 +188,10 @@ class VT5App : Application() {
         // ====== App instance ======
         lateinit var instance: VT5App
             private set
+
+        /** App-brede CoroutineScope die Activity-sluiting/rotatie overleeft. */
+        val appScope: CoroutineScope
+            get() = instance.appScope
 
         // ====== Prefs ======
         private const val PREFS = "vt5_prefs"

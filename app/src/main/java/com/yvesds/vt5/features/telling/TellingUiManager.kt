@@ -5,6 +5,7 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import com.google.android.flexbox.AlignItems
 import com.google.android.flexbox.FlexDirection
 import com.google.android.flexbox.FlexWrap
@@ -30,6 +31,10 @@ class TellingUiManager(
     private lateinit var finalsAdapter: SpeechLogAdapter
     private lateinit var tilesAdapter: SpeciesTileAdapter
     private lateinit var birdNetAdapter: BirdNetDetectionAdapter
+    private var lastPartialsCount: Int = 0
+    private var lastPartialsTailId: String? = null
+    private var lastFinalsCount: Int = 0
+    private var lastFinalsTailId: String? = null
 
     // Callbacks
     var onPartialTapCallback: ((Int, TellingScherm.SpeechLogRow) -> Unit)? = null
@@ -54,6 +59,7 @@ class TellingUiManager(
         layoutManager.stackFromEnd = true
         binding.recyclerViewSpeechPartials.layoutManager = layoutManager
         binding.recyclerViewSpeechPartials.setHasFixedSize(true)
+        (binding.recyclerViewSpeechPartials.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         
         partialsAdapter = SpeechLogAdapter()
         partialsAdapter.showPartialsInRow = true
@@ -91,6 +97,7 @@ class TellingUiManager(
         layoutManager.stackFromEnd = true
         binding.recyclerViewSpeechFinals.layoutManager = layoutManager
         binding.recyclerViewSpeechFinals.setHasFixedSize(true)
+        (binding.recyclerViewSpeechFinals.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         
         finalsAdapter = SpeechLogAdapter()
         finalsAdapter.showPartialsInRow = false
@@ -131,6 +138,7 @@ class TellingUiManager(
             alignItems = AlignItems.STRETCH
         }
         binding.recyclerViewSpecies.layoutManager = flexboxLayoutManager
+        (binding.recyclerViewSpecies.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
 
         tilesAdapter = SpeciesTileAdapter(
             { position: Int -> onTileSingleTapCallback?.invoke(position) },
@@ -148,6 +156,7 @@ class TellingUiManager(
         layoutManager.stackFromEnd = true
         binding.recyclerViewBirdNetDetections.layoutManager = layoutManager
         binding.recyclerViewBirdNetDetections.setHasFixedSize(true)
+        (binding.recyclerViewBirdNetDetections.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         
         birdNetAdapter = BirdNetDetectionAdapter()
         binding.recyclerViewBirdNetDetections.adapter = birdNetAdapter
@@ -221,15 +230,28 @@ class TellingUiManager(
         }
     }
 
+    private fun tailIdOf(list: List<TellingScherm.SpeechLogRow>): String? {
+        val row = list.lastOrNull() ?: return null
+        return row.rowKey?.takeIf { it.isNotBlank() } ?: "${row.ts}|${row.bron}"
+    }
+
     /**
      * Update partials adapter with new list.
      */
     fun updatePartials(list: List<TellingScherm.SpeechLogRow>) {
+        val prevCount = lastPartialsCount
+        val prevTailId = lastPartialsTailId
+        val newTailId = tailIdOf(list)
+        val shouldScroll = list.isNotEmpty() && (list.size > prevCount || newTailId != prevTailId)
+        lastPartialsCount = list.size
+        lastPartialsTailId = newTailId
+
         partialsAdapter.submitList(list) {
-            // Auto-scroll to bottom after list is updated
-            if (list.isNotEmpty()) {
+            if (shouldScroll) {
                 binding.recyclerViewSpeechPartials.post {
-                    binding.recyclerViewSpeechPartials.smoothScrollToPosition(list.size - 1)
+                    if (partialsAdapter.itemCount > 0) {
+                        binding.recyclerViewSpeechPartials.smoothScrollToPosition(partialsAdapter.itemCount - 1)
+                    }
                 }
             }
         }
@@ -239,11 +261,19 @@ class TellingUiManager(
      * Update finals adapter with new list.
      */
     fun updateFinals(list: List<TellingScherm.SpeechLogRow>) {
+        val prevCount = lastFinalsCount
+        val prevTailId = lastFinalsTailId
+        val newTailId = tailIdOf(list)
+        val shouldScroll = list.isNotEmpty() && (list.size > prevCount || newTailId != prevTailId)
+        lastFinalsCount = list.size
+        lastFinalsTailId = newTailId
+
         finalsAdapter.submitList(list) {
-            // Auto-scroll to bottom after list is updated
-            if (list.isNotEmpty()) {
+            if (shouldScroll) {
                 binding.recyclerViewSpeechFinals.post {
-                    binding.recyclerViewSpeechFinals.smoothScrollToPosition(list.size - 1)
+                    if (finalsAdapter.itemCount > 0) {
+                        binding.recyclerViewSpeechFinals.smoothScrollToPosition(finalsAdapter.itemCount - 1)
+                    }
                 }
             }
         }
