@@ -11,11 +11,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.widget.EditText
-import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,16 +20,19 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
 import com.yvesds.vt5.R
 import com.yvesds.vt5.core.opslag.SaFStorageHelper
 import com.yvesds.vt5.core.ui.DialogStyler
 import com.yvesds.vt5.core.ui.FloatingInfoDialog
+import com.yvesds.vt5.databinding.ActivityAliasBeheerBinding
+import com.yvesds.vt5.databinding.DialogAliasSpeciesPickerBinding
+import com.yvesds.vt5.databinding.ItemAliasMissedBinding
+import com.yvesds.vt5.databinding.ItemAliasSpeciesBinding
 import com.yvesds.vt5.features.alias.AliasManager
 import com.yvesds.vt5.features.alias.AliasMaster
 import com.yvesds.vt5.features.alias.SPECIES_ID_DIR_RETURN
@@ -52,8 +51,8 @@ import kotlin.math.roundToInt
 /**
  * AliasBeheerScherm (Alias Studio):
  * - Spraakgestuurde Alias-Trainer met doorlopende inspreek-lus per gekozen soort
+ * - Multi-select chips om meerdere verhaspelingen in één batch toe te voegen of te verwijderen
  * - Live parsing, fonetische preview en conflictafhandeling (incl. verplaatsen van user-aliassen)
- * - Eenvoudig wissen van oude/foute eigen verhaspelingen via chips
  * - Tab "Gemist in veld" gevoed uit recente match_logs
  * - Atomaire synchronisatie naar JSON, CBOR, interne cache én VT5BIN10 (.bin)
  * - Floating Information Screen als snelgids voor nieuwe gebruikers
@@ -71,43 +70,7 @@ class AliasBeheerScherm : AppCompatActivity() {
     private enum class ActiveTab { TRAINER, MISSED }
     private enum class SpeciesFilter { RECENT, USER_ALIASES, DIRECTION, ALL }
 
-    // Views - header & tabs
-    private lateinit var progressBar: ProgressBar
-    private lateinit var btnTabTrainer: MaterialButton
-    private lateinit var btnTabMissed: MaterialButton
-    private lateinit var containerTrainerTab: View
-    private lateinit var containerMissedTab: View
-
-    // Views - species picker
-    private lateinit var containerSpeciesPicker: View
-    private lateinit var searchInput: EditText
-    private lateinit var btnFilterRecent: MaterialButton
-    private lateinit var btnFilterUser: MaterialButton
-    private lateinit var btnFilterDirection: MaterialButton
-    private lateinit var btnFilterAll: MaterialButton
-    private lateinit var recyclerViewSpecies: RecyclerView
-
-    // Views - trainer workspace
-    private lateinit var containerTrainerWorkspace: View
-    private lateinit var tvWorkspaceEmptyPrompt: TextView
-    private lateinit var layoutActiveSpeciesContent: View
-    private lateinit var tvSelectedSpeciesName: TextView
-    private lateinit var tvSelectedSpeciesMeta: TextView
-    private lateinit var btnChangeSpecies: MaterialButton
-    private lateinit var btnSpeakAlias: MaterialButton
-    private lateinit var tvSpeechFeedback: TextView
-    private lateinit var tvCandidatesHeader: TextView
-    private lateinit var containerCandidates: LinearLayout
-    private lateinit var etManualAlias: EditText
-    private lateinit var btnAddManualAlias: MaterialButton
-    private lateinit var tvNoUserAliases: TextView
-    private lateinit var chipGroupUserAliases: ChipGroup
-    private lateinit var tvSeedAliases: TextView
-
-    // Views - missed tab
-    private lateinit var tvMissedEmpty: TextView
-    private lateinit var recyclerViewMissed: RecyclerView
-    private lateinit var btnRestoreDismissed: MaterialButton
+    private lateinit var binding: ActivityAliasBeheerBinding
 
     // Adapters & helpers
     private lateinit var speciesAdapter: SpeciesAliasAdapter
@@ -125,11 +88,11 @@ class AliasBeheerScherm : AppCompatActivity() {
     private var activeFilter = SpeciesFilter.RECENT
     private var currentMaster: AliasMaster? = null
     private var allSpecies: List<SpeciesEntry> = emptyList()
-    private var filteredSpecies: List<SpeciesEntry> = emptyList()
     private var recentSpeciesOrder: Map<String, Int> = emptyMap()
     private var selectedSpeciesId: String? = null
-    private var missedUtterances: List<MissedUtteranceAnalyzer.MissedUtterance> = emptyList()
     private var lastCandidates: List<AliasTrainingParser.EvaluatedCandidate> = emptyList()
+    private val selectedCandidateNorms = linkedSetOf<String>()
+    private val selectedUserAliasesForDelete = linkedSetOf<String>()
     private var isBusySaving = false
     private var lastVoiceToggleAtMs = 0L
 
@@ -149,10 +112,11 @@ class AliasBeheerScherm : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_alias_beheer)
+        binding = ActivityAliasBeheerBinding.inflate(layoutInflater)
+        setContentView(binding.root)
 
-        bindViews()
-        isTwoPane = containerTrainerTab is LinearLayout
+        setupRecyclerViews()
+        isTwoPane = binding.containerTrainerTab is LinearLayout
         setupListeners()
         setupSpeechRecognition()
         setupBackNavigation()
@@ -193,64 +157,30 @@ class AliasBeheerScherm : AppCompatActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
-    private fun bindViews() {
-        progressBar = findViewById(R.id.progressBar)
-        btnTabTrainer = findViewById(R.id.btnTabTrainer)
-        btnTabMissed = findViewById(R.id.btnTabMissed)
-        containerTrainerTab = findViewById(R.id.containerTrainerTab)
-        containerMissedTab = findViewById(R.id.containerMissedTab)
-
-        containerSpeciesPicker = findViewById(R.id.containerSpeciesPicker)
-        searchInput = findViewById(R.id.etSearch)
-        btnFilterRecent = findViewById(R.id.btnFilterRecent)
-        btnFilterUser = findViewById(R.id.btnFilterUser)
-        btnFilterDirection = findViewById(R.id.btnFilterDirection)
-        btnFilterAll = findViewById(R.id.btnFilterAll)
-        recyclerViewSpecies = findViewById(R.id.recyclerViewSpecies)
-
-        containerTrainerWorkspace = findViewById(R.id.containerTrainerWorkspace)
-        tvWorkspaceEmptyPrompt = findViewById(R.id.tvWorkspaceEmptyPrompt)
-        layoutActiveSpeciesContent = findViewById(R.id.layoutActiveSpeciesContent)
-        tvSelectedSpeciesName = findViewById(R.id.tvSelectedSpeciesName)
-        tvSelectedSpeciesMeta = findViewById(R.id.tvSelectedSpeciesMeta)
-        btnChangeSpecies = findViewById(R.id.btnChangeSpecies)
-        btnSpeakAlias = findViewById(R.id.btnSpeakAlias)
-        tvSpeechFeedback = findViewById(R.id.tvSpeechFeedback)
-        tvCandidatesHeader = findViewById(R.id.tvCandidatesHeader)
-        containerCandidates = findViewById(R.id.containerCandidates)
-        etManualAlias = findViewById(R.id.etManualAlias)
-        btnAddManualAlias = findViewById(R.id.btnAddManualAlias)
-        tvNoUserAliases = findViewById(R.id.tvNoUserAliases)
-        chipGroupUserAliases = findViewById(R.id.chipGroupUserAliases)
-        tvSeedAliases = findViewById(R.id.tvSeedAliases)
-
-        tvMissedEmpty = findViewById(R.id.tvMissedEmpty)
-        recyclerViewMissed = findViewById(R.id.recyclerViewMissed)
-        btnRestoreDismissed = findViewById(R.id.btnRestoreDismissed)
-
+    private fun setupRecyclerViews() {
         speciesAdapter = SpeciesAliasAdapter()
-        recyclerViewSpecies.layoutManager = LinearLayoutManager(this)
-        recyclerViewSpecies.adapter = speciesAdapter
+        binding.recyclerViewSpecies.layoutManager = LinearLayoutManager(this)
+        binding.recyclerViewSpecies.adapter = speciesAdapter
 
         missedAdapter = MissedUtteranceAdapter()
-        recyclerViewMissed.layoutManager = LinearLayoutManager(this)
-        recyclerViewMissed.adapter = missedAdapter
+        binding.recyclerViewMissed.layoutManager = LinearLayoutManager(this)
+        binding.recyclerViewMissed.adapter = missedAdapter
     }
 
     private fun setupListeners() {
-        findViewById<MaterialButton>(R.id.btnTerug).setOnClickListener { handleBackAction() }
-        findViewById<MaterialButton>(R.id.btnRefresh).setOnClickListener { loadMasterAndMissed(initialLoad = false) }
-        findViewById<ImageView>(R.id.btnInfoAliasStudio).setOnClickListener { showInfoDialog(isAutomatic = false) }
+        binding.btnTerug.setOnClickListener { handleBackAction() }
+        binding.btnRefresh.setOnClickListener { loadMasterAndMissed(initialLoad = false) }
+        binding.btnInfoAliasStudio.setOnClickListener { showInfoDialog(isAutomatic = false) }
 
-        btnTabTrainer.setOnClickListener { switchTab(ActiveTab.TRAINER) }
-        btnTabMissed.setOnClickListener { switchTab(ActiveTab.MISSED) }
+        binding.btnTabTrainer.setOnClickListener { switchTab(ActiveTab.TRAINER) }
+        binding.btnTabMissed.setOnClickListener { switchTab(ActiveTab.MISSED) }
 
-        btnFilterRecent.setOnClickListener { setSpeciesFilter(SpeciesFilter.RECENT) }
-        btnFilterUser.setOnClickListener { setSpeciesFilter(SpeciesFilter.USER_ALIASES) }
-        btnFilterDirection.setOnClickListener { setSpeciesFilter(SpeciesFilter.DIRECTION) }
-        btnFilterAll.setOnClickListener { setSpeciesFilter(SpeciesFilter.ALL) }
+        binding.btnFilterRecent.setOnClickListener { setSpeciesFilter(SpeciesFilter.RECENT) }
+        binding.btnFilterUser.setOnClickListener { setSpeciesFilter(SpeciesFilter.USER_ALIASES) }
+        binding.btnFilterDirection.setOnClickListener { setSpeciesFilter(SpeciesFilter.DIRECTION) }
+        binding.btnFilterAll.setOnClickListener { setSpeciesFilter(SpeciesFilter.ALL) }
 
-        searchInput.addTextChangedListener(object : TextWatcher {
+        binding.etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable?) {
@@ -258,18 +188,17 @@ class AliasBeheerScherm : AppCompatActivity() {
             }
         })
 
-        btnChangeSpecies.setOnClickListener {
-            speechManager?.stopListening()
-            selectedSpeciesId = null
-            lastCandidates = emptyList()
-            renderTrainerPaneVisibility()
-            speciesAdapter.notifyDataSetChanged()
+        binding.btnChangeSpecies.setOnClickListener {
+            clearSelectedSpecies()
         }
 
-        btnSpeakAlias.setOnClickListener { toggleVoiceInput() }
+        binding.btnSpeakAlias.setOnClickListener { toggleVoiceInput() }
 
-        btnAddManualAlias.setOnClickListener { submitManualAlias() }
-        etManualAlias.setOnEditorActionListener { _, actionId, _ ->
+        binding.btnSaveSelectedCandidates.setOnClickListener { saveSelectedCandidates() }
+        binding.btnToggleAllCandidates.setOnClickListener { toggleSelectAllCandidates() }
+
+        binding.btnAddManualAlias.setOnClickListener { submitManualAlias() }
+        binding.etManualAlias.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {
                 submitManualAlias()
                 true
@@ -278,10 +207,33 @@ class AliasBeheerScherm : AppCompatActivity() {
             }
         }
 
-        btnRestoreDismissed.setOnClickListener {
+        binding.btnDeleteSelectedAliases.setOnClickListener {
+            val entry = getSelectedSpeciesEntry() ?: return@setOnClickListener
+            val toDelete = selectedUserAliasesForDelete.toList()
+            if (toDelete.isNotEmpty()) {
+                confirmDeleteUserAliases(entry, toDelete)
+            }
+        }
+
+        binding.btnClearDeleteSelection.setOnClickListener {
+            selectedUserAliasesForDelete.clear()
+            renderSelectedSpeciesWorkspace()
+        }
+
+        binding.btnRestoreDismissed.setOnClickListener {
             MissedUtteranceAnalyzer.clearDismissed(this)
             refreshMissedUtterances()
         }
+    }
+
+    private fun clearSelectedSpecies() {
+        speechManager?.stopListening()
+        selectedSpeciesId = null
+        lastCandidates = emptyList()
+        selectedCandidateNorms.clear()
+        selectedUserAliasesForDelete.clear()
+        renderTrainerPaneVisibility()
+        applyFilter()
     }
 
     private fun setupBackNavigation() {
@@ -298,11 +250,7 @@ class AliasBeheerScherm : AppCompatActivity() {
             return
         }
         if (!isTwoPane && selectedSpeciesId != null) {
-            speechManager?.stopListening()
-            selectedSpeciesId = null
-            lastCandidates = emptyList()
-            renderTrainerPaneVisibility()
-            speciesAdapter.notifyDataSetChanged()
+            clearSelectedSpecies()
             return
         }
         finish()
@@ -323,8 +271,8 @@ class AliasBeheerScherm : AppCompatActivity() {
         mgr.setOnErrorListener { _, message ->
             runOnUiThread {
                 updateMicButtonForState(SpeechRecognitionManager.ListeningState.IDLE)
-                tvSpeechFeedback.text = getString(R.string.alias_studio_speech_error, message)
-                tvSpeechFeedback.setTextColor(ContextCompat.getColor(this, R.color.vt5_orange))
+                binding.tvSpeechFeedback.text = getString(R.string.alias_studio_speech_error, message)
+                binding.tvSpeechFeedback.setTextColor(ContextCompat.getColor(this, R.color.vt5_orange))
             }
         }
 
@@ -373,11 +321,11 @@ class AliasBeheerScherm : AppCompatActivity() {
     }
 
     private fun loadMasterAndMissed(initialLoad: Boolean) {
-        progressBar.visibility = View.VISIBLE
+        binding.progressBar.visibility = View.VISIBLE
         lifecycleScope.launch {
-            val vt5 = saf.getVt5DirIfExists()
+            val vt5 = withContext(Dispatchers.IO) { saf.getVt5DirIfExists() }
             if (vt5 == null) {
-                progressBar.visibility = View.GONE
+                binding.progressBar.visibility = View.GONE
                 Toast.makeText(this@AliasBeheerScherm, getString(R.string.alias_beheer_error_no_saf), Toast.LENGTH_LONG).show()
                 return@launch
             }
@@ -389,12 +337,11 @@ class AliasBeheerScherm : AppCompatActivity() {
             }
 
             if (loadedMaster == null) {
-                progressBar.visibility = View.GONE
+                binding.progressBar.visibility = View.GONE
                 Toast.makeText(this@AliasBeheerScherm, getString(R.string.alias_beheer_error_no_master), Toast.LENGTH_LONG).show()
                 return@launch
             }
 
-            // Ensure matcher index is warm for live phonetic evaluation
             withContext(Dispatchers.IO) {
                 runCatching { AliasManager.ensureIndexLoadedSuspend(this@AliasBeheerScherm, saf) }
             }
@@ -405,6 +352,7 @@ class AliasBeheerScherm : AppCompatActivity() {
             recentSpeciesOrder = recentIds.withIndex().associate { (idx, id) -> id to idx }
 
             applyLoadedMaster(loadedMaster)
+            selectedUserAliasesForDelete.clear()
 
             if (initialLoad && recentSpeciesOrder.isEmpty()) {
                 activeFilter = SpeciesFilter.ALL
@@ -415,7 +363,7 @@ class AliasBeheerScherm : AppCompatActivity() {
             renderSelectedSpeciesWorkspace()
 
             refreshMissedUtterances()
-            progressBar.visibility = View.GONE
+            binding.progressBar.visibility = View.GONE
         }
     }
 
@@ -431,24 +379,23 @@ class AliasBeheerScherm : AppCompatActivity() {
                 saf = saf,
                 master = currentMaster
             )
-            missedUtterances = list
-            missedAdapter.notifyDataSetChanged()
+            missedAdapter.submitList(list)
 
-            btnTabMissed.text = if (list.isEmpty()) {
+            binding.btnTabMissed.text = if (list.isEmpty()) {
                 getString(R.string.alias_studio_tab_missed)
             } else {
                 getString(R.string.alias_studio_tab_missed_count, list.size)
             }
 
-            tvMissedEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
-            recyclerViewMissed.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+            binding.tvMissedEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+            binding.recyclerViewMissed.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
 
             val dismissedCount = MissedUtteranceAnalyzer.getDismissedCount(this@AliasBeheerScherm)
             if (dismissedCount > 0) {
-                btnRestoreDismissed.visibility = View.VISIBLE
-                btnRestoreDismissed.text = getString(R.string.alias_studio_missed_restore, dismissedCount)
+                binding.btnRestoreDismissed.visibility = View.VISIBLE
+                binding.btnRestoreDismissed.text = getString(R.string.alias_studio_missed_restore, dismissedCount)
             } else {
-                btnRestoreDismissed.visibility = View.GONE
+                binding.btnRestoreDismissed.visibility = View.GONE
             }
         }
     }
@@ -461,8 +408,8 @@ class AliasBeheerScherm : AppCompatActivity() {
         activeTab = tab
         updateTabButtonsUi()
 
-        containerTrainerTab.visibility = if (tab == ActiveTab.TRAINER) View.VISIBLE else View.GONE
-        containerMissedTab.visibility = if (tab == ActiveTab.MISSED) View.VISIBLE else View.GONE
+        binding.containerTrainerTab.visibility = if (tab == ActiveTab.TRAINER) View.VISIBLE else View.GONE
+        binding.containerMissedTab.visibility = if (tab == ActiveTab.MISSED) View.VISIBLE else View.GONE
 
         if (tab == ActiveTab.MISSED) {
             refreshMissedUtterances()
@@ -473,8 +420,8 @@ class AliasBeheerScherm : AppCompatActivity() {
         val activeColor = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.vt5_light_blue))
         val inactiveColor = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.vt5_dark_gray))
 
-        btnTabTrainer.backgroundTintList = if (activeTab == ActiveTab.TRAINER) activeColor else inactiveColor
-        btnTabMissed.backgroundTintList = if (activeTab == ActiveTab.MISSED) activeColor else inactiveColor
+        binding.btnTabTrainer.backgroundTintList = if (activeTab == ActiveTab.TRAINER) activeColor else inactiveColor
+        binding.btnTabMissed.backgroundTintList = if (activeTab == ActiveTab.MISSED) activeColor else inactiveColor
     }
 
     private fun setSpeciesFilter(filter: SpeciesFilter) {
@@ -487,16 +434,15 @@ class AliasBeheerScherm : AppCompatActivity() {
         val activeColor = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.vt5_light_blue))
         val inactiveColor = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.vt5_dark_gray))
 
-        btnFilterRecent.backgroundTintList = if (activeFilter == SpeciesFilter.RECENT) activeColor else inactiveColor
-        btnFilterUser.backgroundTintList = if (activeFilter == SpeciesFilter.USER_ALIASES) activeColor else inactiveColor
-        btnFilterDirection.backgroundTintList = if (activeFilter == SpeciesFilter.DIRECTION) activeColor else inactiveColor
-        btnFilterAll.backgroundTintList = if (activeFilter == SpeciesFilter.ALL) activeColor else inactiveColor
+        binding.btnFilterRecent.backgroundTintList = if (activeFilter == SpeciesFilter.RECENT) activeColor else inactiveColor
+        binding.btnFilterUser.backgroundTintList = if (activeFilter == SpeciesFilter.USER_ALIASES) activeColor else inactiveColor
+        binding.btnFilterDirection.backgroundTintList = if (activeFilter == SpeciesFilter.DIRECTION) activeColor else inactiveColor
+        binding.btnFilterAll.backgroundTintList = if (activeFilter == SpeciesFilter.ALL) activeColor else inactiveColor
     }
 
     private fun applyFilter() {
-        val query = searchInput.text?.toString().orEmpty().trim().lowercase()
+        val query = binding.etSearch.text?.toString().orEmpty().trim().lowercase()
 
-        // Als de gebruiker actief zoekt, zoeken we altijd over alle soorten zodat niets verborgen blijft
         val baseList = if (query.isNotBlank()) {
             allSpecies.filter { entry ->
                 entry.canonical.lowercase().contains(query) ||
@@ -524,20 +470,29 @@ class AliasBeheerScherm : AppCompatActivity() {
             }
         }
 
-        filteredSpecies = baseList
-        speciesAdapter.notifyDataSetChanged()
+        val rows = baseList.map { entry ->
+            SpeciesListItem(
+                entry = entry,
+                userCount = entry.aliases.count { it.source == AliasManager.SOURCE_USER_TRAINING },
+                totalCount = entry.aliases.size,
+                isSelected = entry.speciesId == selectedSpeciesId
+            )
+        }
+        speciesAdapter.submitList(rows)
     }
 
     private fun selectSpecies(entry: SpeciesEntry) {
         speechManager?.stopListening()
         selectedSpeciesId = entry.speciesId
         lastCandidates = emptyList()
-        etManualAlias.setText("")
+        selectedCandidateNorms.clear()
+        selectedUserAliasesForDelete.clear()
+        binding.etManualAlias.setText("")
 
         renderTrainerPaneVisibility()
         renderSelectedSpeciesWorkspace()
         resetSpeechPromptArea()
-        speciesAdapter.notifyDataSetChanged()
+        applyFilter()
     }
 
     private fun getSelectedSpeciesEntry(): SpeciesEntry? {
@@ -548,17 +503,17 @@ class AliasBeheerScherm : AppCompatActivity() {
     private fun renderTrainerPaneVisibility() {
         val hasSelection = getSelectedSpeciesEntry() != null
         if (isTwoPane) {
-            containerSpeciesPicker.visibility = View.VISIBLE
-            containerTrainerWorkspace.visibility = View.VISIBLE
-            tvWorkspaceEmptyPrompt.visibility = if (hasSelection) View.GONE else View.VISIBLE
-            layoutActiveSpeciesContent.visibility = if (hasSelection) View.VISIBLE else View.GONE
-            btnChangeSpecies.visibility = View.GONE
+            binding.containerSpeciesPicker.visibility = View.VISIBLE
+            binding.containerTrainerWorkspace.visibility = View.VISIBLE
+            binding.tvWorkspaceEmptyPrompt.visibility = if (hasSelection) View.GONE else View.VISIBLE
+            binding.layoutActiveSpeciesContent.visibility = if (hasSelection) View.VISIBLE else View.GONE
+            binding.btnChangeSpecies.visibility = View.GONE
         } else {
-            containerSpeciesPicker.visibility = if (hasSelection) View.GONE else View.VISIBLE
-            containerTrainerWorkspace.visibility = if (hasSelection) View.VISIBLE else View.GONE
-            tvWorkspaceEmptyPrompt.visibility = View.GONE
-            layoutActiveSpeciesContent.visibility = if (hasSelection) View.VISIBLE else View.GONE
-            btnChangeSpecies.visibility = View.VISIBLE
+            binding.containerSpeciesPicker.visibility = if (hasSelection) View.GONE else View.VISIBLE
+            binding.containerTrainerWorkspace.visibility = if (hasSelection) View.VISIBLE else View.GONE
+            binding.tvWorkspaceEmptyPrompt.visibility = View.GONE
+            binding.layoutActiveSpeciesContent.visibility = if (hasSelection) View.VISIBLE else View.GONE
+            binding.btnChangeSpecies.visibility = View.VISIBLE
         }
     }
 
@@ -575,7 +530,11 @@ class AliasBeheerScherm : AppCompatActivity() {
             .filter { it.isNotBlank() }
             .distinct()
 
-        tvSelectedSpeciesName.text = entry.canonical
+        // Verwijder eventueel niet langer bestaande selecties
+        val validUserTexts = userAliases.map { it.text }.toSet()
+        selectedUserAliasesForDelete.retainAll(validUserTexts)
+
+        binding.tvSelectedSpeciesName.text = entry.canonical
         val metaText = getString(
             R.string.alias_beheer_species_meta,
             entry.speciesId,
@@ -583,51 +542,96 @@ class AliasBeheerScherm : AppCompatActivity() {
             entry.aliases.size
         )
         val tileName = entry.tilename?.takeIf { it.isNotBlank() }
-        tvSelectedSpeciesMeta.text = if (tileName != null) {
+        binding.tvSelectedSpeciesMeta.text = if (tileName != null) {
             "Tegel: $tileName • $metaText"
         } else {
             metaText
         }
 
-        // Render eigen getrainde aliassen als verwijderbare Chips
-        chipGroupUserAliases.removeAllViews()
+        // Render eigen getrainde aliassen als multi-select Chips (tik om te selecteren, × om direct te wissen)
+        binding.chipGroupUserAliases.removeAllViews()
         if (userAliases.isEmpty()) {
-            tvNoUserAliases.visibility = View.VISIBLE
+            binding.tvNoUserAliases.visibility = View.VISIBLE
+            selectedUserAliasesForDelete.clear()
         } else {
-            tvNoUserAliases.visibility = View.GONE
+            binding.tvNoUserAliases.visibility = View.GONE
+            val whiteColor = ContextCompat.getColor(this, R.color.vt5_white)
+            val greenColor = ContextCompat.getColor(this, R.color.vt5_green)
+            val redColor = ContextCompat.getColor(this, R.color.vt5_red)
+
             for (alias in userAliases) {
+                val isMarkedForDelete = alias.text in selectedUserAliasesForDelete
                 val chip = Chip(this).apply {
                     text = alias.text
+                    isCheckable = true
+                    isCheckedIconVisible = true
+                    checkedIconTint = ColorStateList.valueOf(whiteColor)
                     isCloseIconVisible = true
                     setCloseIconResource(R.drawable.ic_close_small)
-                    closeIconTint = ColorStateList.valueOf(ContextCompat.getColor(this@AliasBeheerScherm, R.color.vt5_white))
-                    chipBackgroundColor = ColorStateList.valueOf(0xFF23384C.toInt())
-                    chipStrokeColor = ColorStateList.valueOf(ContextCompat.getColor(this@AliasBeheerScherm, R.color.vt5_green))
-                    chipStrokeWidth = 2f
-                    setTextColor(ContextCompat.getColor(this@AliasBeheerScherm, R.color.vt5_white))
-                    setOnCloseIconClickListener {
-                        confirmDeleteUserAlias(entry, alias.text)
+                    closeIconTint = ColorStateList.valueOf(whiteColor)
+                    setTextColor(whiteColor)
+                    isChecked = isMarkedForDelete
+                    applyUserAliasChipStyle(this, isMarkedForDelete, greenColor, redColor)
+
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) {
+                            selectedUserAliasesForDelete.add(alias.text)
+                        } else {
+                            selectedUserAliasesForDelete.remove(alias.text)
+                        }
+                        applyUserAliasChipStyle(this, checked, greenColor, redColor)
+                        updateDeleteBatchActionsUi()
                     }
-                    setOnClickListener {
-                        confirmDeleteUserAlias(entry, alias.text)
+
+                    setOnCloseIconClickListener {
+                        if (selectedUserAliasesForDelete.isEmpty()) {
+                            confirmDeleteUserAliases(entry, listOf(alias.text))
+                        } else {
+                            isChecked = !isChecked
+                        }
                     }
                 }
-                chipGroupUserAliases.addView(chip)
+                binding.chipGroupUserAliases.addView(chip)
             }
         }
+        updateDeleteBatchActionsUi()
 
-        tvSeedAliases.text = if (seedAliases.isEmpty()) {
+        binding.tvSeedAliases.text = if (seedAliases.isEmpty()) {
             getString(R.string.alias_beheer_dialog_none)
         } else {
             seedAliases.joinToString(separator = "  •  ")
         }
     }
 
+    private fun applyUserAliasChipStyle(chip: Chip, selectedForDelete: Boolean, greenColor: Int, redColor: Int) {
+        chip.chipBackgroundColor = ColorStateList.valueOf(
+            if (selectedForDelete) 0xFF5A1E24.toInt() else 0xFF23384C.toInt()
+        )
+        chip.chipStrokeColor = ColorStateList.valueOf(
+            if (selectedForDelete) redColor else greenColor
+        )
+        chip.chipStrokeWidth = if (selectedForDelete) 3.5f else 2f
+    }
+
+    private fun updateDeleteBatchActionsUi() {
+        val count = selectedUserAliasesForDelete.size
+        if (count > 0) {
+            binding.layoutDeleteBatchActions.visibility = View.VISIBLE
+            binding.btnDeleteSelectedAliases.text = getString(R.string.alias_studio_delete_selected, count)
+            binding.btnDeleteSelectedAliases.isEnabled = !isBusySaving
+        } else {
+            binding.layoutDeleteBatchActions.visibility = View.GONE
+        }
+    }
+
     private fun resetSpeechPromptArea() {
-        tvSpeechFeedback.text = getString(R.string.alias_studio_candidates_empty)
-        tvSpeechFeedback.setTextColor(0xD0FFFFFF.toInt())
-        tvCandidatesHeader.visibility = View.GONE
-        containerCandidates.removeAllViews()
+        binding.tvSpeechFeedback.text = getString(R.string.alias_studio_candidates_empty)
+        binding.tvSpeechFeedback.setTextColor(0xD0FFFFFF.toInt())
+        binding.tvCandidatesHeader.visibility = View.GONE
+        binding.chipGroupCandidates.visibility = View.GONE
+        binding.chipGroupCandidates.removeAllViews()
+        binding.layoutCandidateBatchActions.visibility = View.GONE
+        selectedCandidateNorms.clear()
     }
 
     // ---------- Spraakinvoer (doorlopende lus) ----------
@@ -669,20 +673,20 @@ class AliasBeheerScherm : AppCompatActivity() {
     private fun updateMicButtonForState(state: SpeechRecognitionManager.ListeningState) {
         when (state) {
             SpeechRecognitionManager.ListeningState.IDLE -> {
-                btnSpeakAlias.text = getString(R.string.alias_studio_mic_idle)
-                btnSpeakAlias.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.vt5_light_blue))
+                binding.btnSpeakAlias.text = getString(R.string.alias_studio_mic_idle)
+                binding.btnSpeakAlias.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.vt5_light_blue))
             }
             SpeechRecognitionManager.ListeningState.READY -> {
-                btnSpeakAlias.text = getString(R.string.alias_studio_mic_ready)
-                btnSpeakAlias.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.vt5_orange))
+                binding.btnSpeakAlias.text = getString(R.string.alias_studio_mic_ready)
+                binding.btnSpeakAlias.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.vt5_orange))
             }
             SpeechRecognitionManager.ListeningState.SPEAKING -> {
-                btnSpeakAlias.text = getString(R.string.alias_studio_mic_speaking)
-                btnSpeakAlias.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.vt5_orange))
+                binding.btnSpeakAlias.text = getString(R.string.alias_studio_mic_speaking)
+                binding.btnSpeakAlias.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.vt5_orange))
             }
             SpeechRecognitionManager.ListeningState.PROCESSING -> {
-                btnSpeakAlias.text = getString(R.string.alias_studio_mic_processing)
-                btnSpeakAlias.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.vt5_light_gray))
+                binding.btnSpeakAlias.text = getString(R.string.alias_studio_mic_processing)
+                binding.btnSpeakAlias.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.vt5_light_gray))
             }
         }
     }
@@ -703,14 +707,17 @@ class AliasBeheerScherm : AppCompatActivity() {
             )
 
             if (rawCandidates.isEmpty()) {
-                tvSpeechFeedback.text = if (rawTop.isNotBlank()) {
+                binding.tvSpeechFeedback.text = if (rawTop.isNotBlank()) {
                     getString(R.string.alias_studio_last_raw_format, rawTop) + " — geen geldige alias herkend."
                 } else {
                     getString(R.string.alias_studio_speech_error, "Geen spraak herkend")
                 }
-                tvSpeechFeedback.setTextColor(ContextCompat.getColor(this@AliasBeheerScherm, R.color.vt5_orange))
-                tvCandidatesHeader.visibility = View.GONE
-                containerCandidates.removeAllViews()
+                binding.tvSpeechFeedback.setTextColor(ContextCompat.getColor(this@AliasBeheerScherm, R.color.vt5_orange))
+                binding.tvCandidatesHeader.visibility = View.GONE
+                binding.chipGroupCandidates.visibility = View.GONE
+                binding.chipGroupCandidates.removeAllViews()
+                binding.layoutCandidateBatchActions.visibility = View.GONE
+                selectedCandidateNorms.clear()
                 return@launch
             }
 
@@ -723,124 +730,319 @@ class AliasBeheerScherm : AppCompatActivity() {
             )
 
             lastCandidates = evaluated
-            tvSpeechFeedback.text = getString(R.string.alias_studio_last_raw_format, rawTop.ifBlank { rawCandidates.first() })
-            tvSpeechFeedback.setTextColor(ContextCompat.getColor(this@AliasBeheerScherm, R.color.vt5_white))
-            renderEvaluatedCandidates(entry, evaluated)
+            selectedCandidateNorms.clear()
+
+            // Pre-selecteer de eerste schone nieuwe of fonetische kandidaat zodat 1-tik opslaan direct blijft werken
+            val defaultPick = evaluated.firstOrNull {
+                it.status == AliasTrainingParser.CandidateStatus.NEW_CANDIDATE ||
+                    it.status == AliasTrainingParser.CandidateStatus.PHONETIC_MATCH_TARGET
+            }
+            if (defaultPick != null) {
+                selectedCandidateNorms.add(defaultPick.norm)
+            }
+
+            binding.tvSpeechFeedback.text = getString(
+                R.string.alias_studio_last_raw_format,
+                rawTop.ifBlank { rawCandidates.first() }
+            )
+            binding.tvSpeechFeedback.setTextColor(ContextCompat.getColor(this@AliasBeheerScherm, R.color.vt5_white))
+            renderEvaluatedCandidateChips(evaluated)
         }
     }
 
-    private fun renderEvaluatedCandidates(
-        targetEntry: SpeciesEntry,
-        candidates: List<AliasTrainingParser.EvaluatedCandidate>
-    ) {
-        containerCandidates.removeAllViews()
+    private fun isSelectableCandidate(item: AliasTrainingParser.EvaluatedCandidate): Boolean {
+        return when (item.status) {
+            AliasTrainingParser.CandidateStatus.NEW_CANDIDATE,
+            AliasTrainingParser.CandidateStatus.PHONETIC_MATCH_TARGET,
+            AliasTrainingParser.CandidateStatus.PHONETIC_MATCH_OTHER -> true
+            AliasTrainingParser.CandidateStatus.CONFLICT_OTHER_SPECIES -> !item.ownerIsSeed
+            AliasTrainingParser.CandidateStatus.ALREADY_ON_TARGET -> false
+        }
+    }
+
+    private fun isSafeAutoSelectCandidate(item: AliasTrainingParser.EvaluatedCandidate): Boolean {
+        return item.status == AliasTrainingParser.CandidateStatus.NEW_CANDIDATE ||
+            item.status == AliasTrainingParser.CandidateStatus.PHONETIC_MATCH_TARGET ||
+            item.status == AliasTrainingParser.CandidateStatus.PHONETIC_MATCH_OTHER
+    }
+
+    private fun renderEvaluatedCandidateChips(candidates: List<AliasTrainingParser.EvaluatedCandidate>) {
+        binding.chipGroupCandidates.removeAllViews()
         if (candidates.isEmpty()) {
-            tvCandidatesHeader.visibility = View.GONE
+            binding.tvCandidatesHeader.visibility = View.GONE
+            binding.chipGroupCandidates.visibility = View.GONE
+            binding.layoutCandidateBatchActions.visibility = View.GONE
             return
         }
 
-        tvCandidatesHeader.visibility = View.VISIBLE
-        val inflater = LayoutInflater.from(this)
+        binding.tvCandidatesHeader.visibility = View.VISIBLE
+        binding.chipGroupCandidates.visibility = View.VISIBLE
+
+        val whiteColor = ContextCompat.getColor(this, R.color.vt5_white)
+        val blueColor = ContextCompat.getColor(this, R.color.vt5_light_blue)
+        val greenColor = ContextCompat.getColor(this, R.color.vt5_green)
+        val orangeColor = ContextCompat.getColor(this, R.color.vt5_orange)
+        val redColor = ContextCompat.getColor(this, R.color.vt5_red)
 
         for (item in candidates) {
-            val row = inflater.inflate(R.layout.item_alias_candidate, containerCandidates, false)
-            val card = row.findViewById<MaterialCardView>(R.id.cardCandidate)
-            val tvText = row.findViewById<TextView>(R.id.tvCandidateText)
-            val tvStatus = row.findViewById<TextView>(R.id.tvCandidateStatus)
-            val btnAction = row.findViewById<MaterialButton>(R.id.btnCandidateAction)
+            val selectable = isSelectableCandidate(item)
+            val isMoveConflict = item.status == AliasTrainingParser.CandidateStatus.CONFLICT_OTHER_SPECIES && !item.ownerIsSeed
+            val isCheckedNow = selectable && (item.norm in selectedCandidateNorms)
 
-            tvText.text = item.text
-
-            when (item.status) {
-                AliasTrainingParser.CandidateStatus.NEW_CANDIDATE -> {
-                    card.strokeColor = ContextCompat.getColor(this, R.color.vt5_light_blue)
-                    tvStatus.text = getString(R.string.alias_studio_status_new)
-                    tvStatus.setTextColor(0xFFB8E2FF.toInt())
-                    btnAction.visibility = View.VISIBLE
-                    btnAction.isEnabled = true
-                    btnAction.text = getString(R.string.alias_studio_btn_save)
-                    btnAction.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.vt5_light_blue))
-                    btnAction.setOnClickListener {
-                        saveSingleAlias(targetEntry, item.text, replaceConflict = false, fromMissedTab = false)
-                    }
-                }
-
+            val label = when (item.status) {
+                AliasTrainingParser.CandidateStatus.NEW_CANDIDATE -> item.text
                 AliasTrainingParser.CandidateStatus.PHONETIC_MATCH_TARGET -> {
                     val pct = ((item.fuzzyScore ?: 0.0) * 100.0).roundToInt()
-                    card.strokeColor = ContextCompat.getColor(this, R.color.vt5_green)
-                    tvStatus.text = getString(R.string.alias_studio_status_phonetic_target, pct)
-                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.vt5_green))
-                    btnAction.visibility = View.VISIBLE
-                    btnAction.isEnabled = true
-                    btnAction.text = getString(R.string.alias_studio_btn_save_exact)
-                    btnAction.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.vt5_light_blue))
-                    btnAction.setOnClickListener {
-                        saveSingleAlias(targetEntry, item.text, replaceConflict = false, fromMissedTab = false)
-                    }
+                    "${item.text} ($pct%)"
                 }
-
                 AliasTrainingParser.CandidateStatus.PHONETIC_MATCH_OTHER -> {
-                    val pct = ((item.fuzzyScore ?: 0.0) * 100.0).roundToInt()
                     val otherName = item.matchedSpeciesName ?: "?"
-                    card.strokeColor = ContextCompat.getColor(this, R.color.vt5_orange)
-                    tvStatus.text = getString(R.string.alias_studio_status_phonetic_other, otherName, pct)
-                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.vt5_orange))
-                    btnAction.visibility = View.VISIBLE
-                    btnAction.isEnabled = true
-                    btnAction.text = getString(R.string.alias_studio_btn_save)
-                    btnAction.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.vt5_light_blue))
-                    btnAction.setOnClickListener {
-                        saveSingleAlias(targetEntry, item.text, replaceConflict = false, fromMissedTab = false)
-                    }
+                    "${item.text} (~$otherName)"
                 }
-
-                AliasTrainingParser.CandidateStatus.ALREADY_ON_TARGET -> {
-                    card.strokeColor = ContextCompat.getColor(this, R.color.vt5_green)
-                    tvStatus.text = getString(R.string.alias_studio_status_already_target)
-                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.vt5_green))
-                    btnAction.visibility = View.GONE
-                }
-
+                AliasTrainingParser.CandidateStatus.ALREADY_ON_TARGET -> "${item.text} ✓"
                 AliasTrainingParser.CandidateStatus.CONFLICT_OTHER_SPECIES -> {
                     val ownerName = item.matchedSpeciesName ?: "?"
-                    if (item.ownerIsSeed) {
-                        card.strokeColor = ContextCompat.getColor(this, R.color.vt5_red)
-                        tvStatus.text = getString(R.string.alias_studio_status_conflict_seed, ownerName)
-                        tvStatus.setTextColor(ContextCompat.getColor(this, R.color.vt5_orange))
-                        btnAction.visibility = View.GONE
-                    } else {
-                        card.strokeColor = ContextCompat.getColor(this, R.color.vt5_orange)
-                        tvStatus.text = getString(R.string.alias_studio_status_conflict_user, ownerName)
-                        tvStatus.setTextColor(ContextCompat.getColor(this, R.color.vt5_orange))
-                        btnAction.visibility = View.VISIBLE
-                        btnAction.isEnabled = true
-                        btnAction.text = getString(R.string.alias_studio_btn_move)
-                        btnAction.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.vt5_orange))
-                        btnAction.setOnClickListener {
-                            showConflictMoveDialog(
-                                aliasText = item.text,
-                                ownerName = ownerName,
-                                targetEntry = targetEntry,
-                                fromMissedTab = false
-                            )
+                    if (item.ownerIsSeed) "${item.text} (🔒 $ownerName)" else "${item.text} (↔ $ownerName)"
+                }
+            }
+
+            val chip = Chip(this).apply {
+                text = label
+                setTextColor(whiteColor)
+                isCheckable = selectable
+                isEnabled = selectable
+                isCheckedIconVisible = selectable
+                checkedIconTint = ColorStateList.valueOf(whiteColor)
+                alpha = if (selectable) 1.0f else 0.65f
+                isChecked = isCheckedNow
+
+                applyCandidateChipStyle(
+                    chip = this,
+                    item = item,
+                    checked = isCheckedNow,
+                    isMoveConflict = isMoveConflict,
+                    blueColor = blueColor,
+                    greenColor = greenColor,
+                    orangeColor = orangeColor,
+                    redColor = redColor
+                )
+
+                if (selectable) {
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) {
+                            selectedCandidateNorms.add(item.norm)
+                        } else {
+                            selectedCandidateNorms.remove(item.norm)
                         }
+                        applyCandidateChipStyle(
+                            chip = this,
+                            item = item,
+                            checked = checked,
+                            isMoveConflict = isMoveConflict,
+                            blueColor = blueColor,
+                            greenColor = greenColor,
+                            orangeColor = orangeColor,
+                            redColor = redColor
+                        )
+                        updateCandidateBatchActionsUi()
                     }
                 }
             }
 
-            containerCandidates.addView(row)
+            binding.chipGroupCandidates.addView(chip)
+        }
+
+        updateCandidateBatchActionsUi()
+    }
+
+    private fun applyCandidateChipStyle(
+        chip: Chip,
+        item: AliasTrainingParser.EvaluatedCandidate,
+        checked: Boolean,
+        isMoveConflict: Boolean,
+        blueColor: Int,
+        greenColor: Int,
+        orangeColor: Int,
+        redColor: Int
+    ) {
+        if (checked) {
+            chip.chipBackgroundColor = ColorStateList.valueOf(
+                if (isMoveConflict) 0xFF4D3214.toInt() else 0xFF264E38.toInt()
+            )
+            chip.chipStrokeColor = ColorStateList.valueOf(
+                if (isMoveConflict) orangeColor else greenColor
+            )
+            chip.chipStrokeWidth = 3.5f
+            return
+        }
+
+        chip.chipBackgroundColor = ColorStateList.valueOf(0xFF1E2B38.toInt())
+        val stroke = when (item.status) {
+            AliasTrainingParser.CandidateStatus.NEW_CANDIDATE -> blueColor
+            AliasTrainingParser.CandidateStatus.PHONETIC_MATCH_TARGET,
+            AliasTrainingParser.CandidateStatus.ALREADY_ON_TARGET -> greenColor
+            AliasTrainingParser.CandidateStatus.PHONETIC_MATCH_OTHER -> orangeColor
+            AliasTrainingParser.CandidateStatus.CONFLICT_OTHER_SPECIES -> if (item.ownerIsSeed) redColor else orangeColor
+        }
+        chip.chipStrokeColor = ColorStateList.valueOf(stroke)
+        chip.chipStrokeWidth = 2f
+    }
+
+    private fun updateCandidateBatchActionsUi() {
+        val selectableItems = lastCandidates.filter { isSelectableCandidate(it) }
+        if (selectableItems.isEmpty()) {
+            binding.layoutCandidateBatchActions.visibility = View.GONE
+            return
+        }
+
+        binding.layoutCandidateBatchActions.visibility = View.VISIBLE
+        val selectedCount = selectableItems.count { it.norm in selectedCandidateNorms }
+        binding.btnSaveSelectedCandidates.isEnabled = selectedCount > 0 && !isBusySaving
+        binding.btnSaveSelectedCandidates.text = if (selectedCount > 0) {
+            getString(R.string.alias_studio_save_selected, selectedCount)
+        } else {
+            getString(R.string.alias_studio_btn_save)
+        }
+
+        val safeSelectable = selectableItems.filter { isSafeAutoSelectCandidate(it) }.ifEmpty { selectableItems }
+        val allSafeSelected = safeSelectable.all { it.norm in selectedCandidateNorms }
+        binding.btnToggleAllCandidates.visibility = if (selectableItems.size > 1) View.VISIBLE else View.GONE
+        binding.btnToggleAllCandidates.text = getString(
+            if (allSafeSelected) R.string.alias_studio_select_none else R.string.alias_studio_select_all
+        )
+    }
+
+    private fun toggleSelectAllCandidates() {
+        val selectableItems = lastCandidates.filter { isSelectableCandidate(it) }
+        if (selectableItems.isEmpty()) return
+
+        val toggleTargets = selectableItems.filter { isSafeAutoSelectCandidate(it) }.ifEmpty { selectableItems }
+        val allSelected = toggleTargets.all { it.norm in selectedCandidateNorms }
+        if (allSelected) {
+            selectedCandidateNorms.clear()
+        } else {
+            toggleTargets.forEach { selectedCandidateNorms.add(it.norm) }
+        }
+        renderEvaluatedCandidateChips(lastCandidates)
+    }
+
+    private fun saveSelectedCandidates() {
+        if (isBusySaving) return
+        val entry = getSelectedSpeciesEntry() ?: return
+        val chosen = lastCandidates.filter { isSelectableCandidate(it) && it.norm in selectedCandidateNorms }
+        if (chosen.isEmpty()) return
+
+        val conflicts = chosen.filter {
+            it.status == AliasTrainingParser.CandidateStatus.CONFLICT_OTHER_SPECIES && !it.ownerIsSeed
+        }
+        val texts = chosen.map { it.text }
+
+        if (conflicts.isNotEmpty()) {
+            val summary = conflicts.joinToString(separator = "\n") {
+                "• '${it.text}' (nu bij ${it.matchedSpeciesName ?: "?"})"
+            }
+            val dlg = AlertDialog.Builder(this)
+                .setTitle(R.string.alias_studio_conflict_dialog_title)
+                .setMessage(
+                    getString(
+                        R.string.alias_studio_conflict_batch_move_message,
+                        summary,
+                        entry.canonical
+                    )
+                )
+                .setNegativeButton(R.string.annuleer, null)
+                .setPositiveButton(R.string.alias_studio_conflict_confirm_move) { _, _ ->
+                    performBatchAddAliases(entry, texts, replaceConflict = true)
+                }
+                .create()
+            dlg.show()
+            DialogStyler.apply(dlg)
+            return
+        }
+
+        performBatchAddAliases(entry, texts, replaceConflict = false)
+    }
+
+    private fun performBatchAddAliases(
+        targetEntry: SpeciesEntry,
+        aliasTexts: List<String>,
+        replaceConflict: Boolean
+    ) {
+        if (isBusySaving) return
+        isBusySaving = true
+        binding.progressBar.visibility = View.VISIBLE
+        updateCandidateBatchActionsUi()
+
+        lifecycleScope.launch {
+            val result = AliasManager.addMultipleUserAliases(
+                context = this@AliasBeheerScherm,
+                saf = saf,
+                speciesId = targetEntry.speciesId,
+                aliasTexts = aliasTexts,
+                canonical = targetEntry.canonical,
+                tilename = targetEntry.tilename,
+                replaceConflictIfUserOwned = replaceConflict
+            )
+
+            binding.progressBar.visibility = View.GONE
+            isBusySaving = false
+
+            when (result) {
+                is AliasManager.BatchAddAliasesResult.Completed -> {
+                    applyLoadedMaster(result.updatedMaster)
+                    applyFilter()
+                    renderSelectedSpeciesWorkspace()
+                    refreshMissedUtterances()
+
+                    lastCandidates = emptyList()
+                    selectedCandidateNorms.clear()
+                    binding.tvCandidatesHeader.visibility = View.GONE
+                    binding.chipGroupCandidates.visibility = View.GONE
+                    binding.chipGroupCandidates.removeAllViews()
+                    binding.layoutCandidateBatchActions.visibility = View.GONE
+
+                    val msg = if (result.addedTexts.size == 1) {
+                        val singleText = result.addedTexts.first()
+                        val movedFrom = result.movedFromSpecies[singleText]
+                        if (movedFrom != null) {
+                            getString(R.string.alias_studio_moved_single, singleText, movedFrom, targetEntry.canonical)
+                        } else {
+                            getString(R.string.alias_studio_saved_single, singleText, targetEntry.canonical)
+                        }
+                    } else {
+                        getString(R.string.alias_studio_saved_batch, result.addedTexts.size, targetEntry.canonical)
+                    }
+
+                    binding.tvSpeechFeedback.text = msg
+                    binding.tvSpeechFeedback.setTextColor(ContextCompat.getColor(this@AliasBeheerScherm, R.color.vt5_green))
+                }
+
+                is AliasManager.BatchAddAliasesResult.NothingToAdd -> {
+                    updateCandidateBatchActionsUi()
+                    Toast.makeText(this@AliasBeheerScherm, result.reason, Toast.LENGTH_SHORT).show()
+                }
+
+                is AliasManager.BatchAddAliasesResult.Error -> {
+                    updateCandidateBatchActionsUi()
+                    Toast.makeText(
+                        this@AliasBeheerScherm,
+                        getString(R.string.alias_beheer_save_failed) + " (${result.message})",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
         }
     }
 
     private fun submitManualAlias() {
         val entry = getSelectedSpeciesEntry() ?: return
-        val raw = etManualAlias.text?.toString().orEmpty().trim()
+        val raw = binding.etManualAlias.text?.toString().orEmpty().trim()
         if (raw.isBlank()) return
         val cleaned = AliasTrainingParser.cleanUtteranceToAliasPhrase(raw).ifBlank { raw.lowercase() }
         saveSingleAlias(entry, cleaned, replaceConflict = false, fromMissedTab = false, clearManualInput = true)
     }
 
-    // ---------- Atomaire opslag (JSON + CBOR + BIN) + Conflictafhandeling ----------
+    // ---------- Enkelvoudige opslag (handmatige invoer & tab "Gemist in veld") ----------
 
     private fun saveSingleAlias(
         targetEntry: SpeciesEntry,
@@ -851,7 +1053,7 @@ class AliasBeheerScherm : AppCompatActivity() {
     ) {
         if (isBusySaving) return
         isBusySaving = true
-        progressBar.visibility = View.VISIBLE
+        binding.progressBar.visibility = View.VISIBLE
 
         lifecycleScope.launch {
             val result = AliasManager.addSingleUserAlias(
@@ -864,7 +1066,7 @@ class AliasBeheerScherm : AppCompatActivity() {
                 replaceConflictIfUserOwned = replaceConflict
             )
 
-            progressBar.visibility = View.GONE
+            binding.progressBar.visibility = View.GONE
             isBusySaving = false
 
             when (result) {
@@ -873,7 +1075,7 @@ class AliasBeheerScherm : AppCompatActivity() {
                     applyFilter()
                     renderSelectedSpeciesWorkspace()
                     refreshMissedUtterances()
-                    if (clearManualInput) etManualAlias.setText("")
+                    if (clearManualInput) binding.etManualAlias.setText("")
 
                     val msg = if (result.movedFromSpeciesName != null) {
                         getString(
@@ -891,12 +1093,8 @@ class AliasBeheerScherm : AppCompatActivity() {
                     }
 
                     if (!fromMissedTab) {
-                        // Klaar voor de volgende uitspraak op dezelfde soort!
-                        lastCandidates = emptyList()
-                        tvCandidatesHeader.visibility = View.GONE
-                        containerCandidates.removeAllViews()
-                        tvSpeechFeedback.text = msg
-                        tvSpeechFeedback.setTextColor(ContextCompat.getColor(this@AliasBeheerScherm, R.color.vt5_green))
+                        binding.tvSpeechFeedback.text = msg
+                        binding.tvSpeechFeedback.setTextColor(ContextCompat.getColor(this@AliasBeheerScherm, R.color.vt5_green))
                     } else {
                         Toast.makeText(this@AliasBeheerScherm, msg, Toast.LENGTH_LONG).show()
                     }
@@ -980,57 +1178,84 @@ class AliasBeheerScherm : AppCompatActivity() {
         DialogStyler.apply(dlg)
     }
 
-    // ---------- Oude verhaspelingen wissen ----------
+    // ---------- Oude verhaspelingen wissen (1 chip of meerdere chips in 1 batch) ----------
 
-    private fun confirmDeleteUserAlias(entry: SpeciesEntry, aliasText: String) {
-        if (isBusySaving) return
+    private fun confirmDeleteUserAliases(entry: SpeciesEntry, aliases: List<String>) {
+        if (isBusySaving || aliases.isEmpty()) return
+
+        val titleRes = if (aliases.size == 1) {
+            R.string.alias_studio_delete_dialog_title
+        } else {
+            R.string.alias_studio_delete_batch_dialog_title
+        }
+
+        val message = if (aliases.size == 1) {
+            getString(R.string.alias_studio_delete_dialog_message, aliases.first(), entry.canonical)
+        } else {
+            val bulletList = aliases.joinToString(separator = "\n") { "• $it" }
+            getString(R.string.alias_studio_delete_batch_dialog_message, aliases.size, entry.canonical, bulletList)
+        }
+
         val dlg = AlertDialog.Builder(this)
-            .setTitle(R.string.alias_studio_delete_dialog_title)
-            .setMessage(getString(R.string.alias_studio_delete_dialog_message, aliasText, entry.canonical))
+            .setTitle(titleRes)
+            .setMessage(message)
             .setNegativeButton(R.string.annuleer, null)
             .setPositiveButton(R.string.alias_studio_delete_confirm) { _, _ ->
-                performDeleteUserAlias(entry, aliasText)
+                performBatchDeleteUserAliases(entry, aliases)
             }
             .create()
         dlg.show()
         DialogStyler.apply(dlg)
     }
 
-    private fun performDeleteUserAlias(entry: SpeciesEntry, aliasText: String) {
+    private fun performBatchDeleteUserAliases(entry: SpeciesEntry, aliases: List<String>) {
         if (isBusySaving) return
         isBusySaving = true
-        progressBar.visibility = View.VISIBLE
+        binding.progressBar.visibility = View.VISIBLE
+        updateDeleteBatchActionsUi()
 
         lifecycleScope.launch {
-            val result = AliasManager.removeSingleUserAlias(
+            val result = AliasManager.removeMultipleUserAliases(
                 context = this@AliasBeheerScherm,
                 saf = saf,
                 speciesId = entry.speciesId,
-                aliasTextOrNorm = aliasText
+                aliasTextsOrNorms = aliases
             )
 
-            progressBar.visibility = View.GONE
+            binding.progressBar.visibility = View.GONE
             isBusySaving = false
 
             when (result) {
-                is AliasManager.RemoveAliasResult.Removed -> {
+                is AliasManager.BatchRemoveAliasesResult.Removed -> {
+                    selectedUserAliasesForDelete.removeAll(result.removedTexts.toSet())
+                    selectedUserAliasesForDelete.removeAll(aliases.toSet())
                     applyLoadedMaster(result.updatedMaster)
                     applyFilter()
                     renderSelectedSpeciesWorkspace()
                     refreshMissedUtterances()
-                    val msg = getString(R.string.alias_studio_removed_single, result.removedText, entry.canonical)
-                    tvSpeechFeedback.text = msg
-                    tvSpeechFeedback.setTextColor(0xFFB8E2FF.toInt())
+
+                    val msg = if (result.removedTexts.size == 1) {
+                        getString(R.string.alias_studio_removed_single, result.removedTexts.first(), entry.canonical)
+                    } else {
+                        getString(R.string.alias_studio_removed_batch, result.removedTexts.size, entry.canonical)
+                    }
+                    binding.tvSpeechFeedback.text = msg
+                    binding.tvSpeechFeedback.setTextColor(0xFFB8E2FF.toInt())
                     Toast.makeText(this@AliasBeheerScherm, msg, Toast.LENGTH_SHORT).show()
                 }
-                is AliasManager.RemoveAliasResult.SeedProtected -> {
-                    Toast.makeText(this@AliasBeheerScherm, "Standaardnamen kunnen niet worden gewist.", Toast.LENGTH_SHORT).show()
-                }
-                is AliasManager.RemoveAliasResult.NotFound -> {
+
+                is AliasManager.BatchRemoveAliasesResult.NothingRemoved -> {
+                    updateDeleteBatchActionsUi()
                     Toast.makeText(this@AliasBeheerScherm, getString(R.string.alias_beheer_no_changes), Toast.LENGTH_SHORT).show()
                 }
-                is AliasManager.RemoveAliasResult.Error -> {
-                    Toast.makeText(this@AliasBeheerScherm, getString(R.string.alias_beheer_save_failed), Toast.LENGTH_LONG).show()
+
+                is AliasManager.BatchRemoveAliasesResult.Error -> {
+                    updateDeleteBatchActionsUi()
+                    Toast.makeText(
+                        this@AliasBeheerScherm,
+                        getString(R.string.alias_beheer_save_failed) + " (${result.message})",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             }
         }
@@ -1039,61 +1264,42 @@ class AliasBeheerScherm : AppCompatActivity() {
     // ---------- Soortkiezer-dialoog voor "Gemist in veld" ----------
 
     private fun openSpeciesPickerForMissed(item: MissedUtteranceAnalyzer.MissedUtterance) {
-        val view = layoutInflater.inflate(R.layout.dialog_alias_species_picker, null)
-        val etPickerSearch = view.findViewById<EditText>(R.id.etPickerSearch)
-        val rvPicker = view.findViewById<RecyclerView>(R.id.rvPickerSpecies)
+        val pickerBinding = DialogAliasSpeciesPickerBinding.inflate(layoutInflater)
 
-        // Prioriteer: 1) huidig gekozen soort, 2) recente soorten, 3) rest alfabetisch
         val prioritized = allSpecies.sortedWith(
-            compareBy<SpeciesEntry>(
+            compareBy(
                 { if (it.speciesId == selectedSpeciesId) 0 else 1 },
                 { recentSpeciesOrder[it.speciesId] ?: Int.MAX_VALUE },
                 { it.canonical.lowercase() }
             )
         )
-        var currentList = prioritized
 
         val dlg = AlertDialog.Builder(this)
             .setTitle(getString(R.string.alias_studio_pick_species_for_alias, item.phrase))
-            .setView(view)
+            .setView(pickerBinding.root)
             .setNegativeButton(R.string.annuleer, null)
             .create()
 
-        val pickerAdapter = object : RecyclerView.Adapter<PickerHolder>() {
-            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PickerHolder {
-                val v = LayoutInflater.from(parent.context).inflate(R.layout.item_alias_species, parent, false)
-                return PickerHolder(v)
-            }
-
-            override fun onBindViewHolder(holder: PickerHolder, position: Int) {
-                val sp = currentList[position]
-                val userCount = sp.aliases.count { it.source == AliasManager.SOURCE_USER_TRAINING }
-                holder.tvName.text = sp.canonical
-                holder.tvMeta.text = getString(R.string.alias_beheer_species_meta, sp.speciesId, userCount, sp.aliases.size)
-                holder.tvBadge.visibility = View.GONE
-                holder.itemView.setOnClickListener {
-                    dlg.dismiss()
-                    saveSingleAlias(
-                        targetEntry = sp,
-                        aliasText = item.phrase,
-                        replaceConflict = false,
-                        fromMissedTab = true
-                    )
-                }
-            }
-
-            override fun getItemCount(): Int = currentList.size
+        val pickerAdapter = PickerSpeciesAdapter { sp ->
+            dlg.dismiss()
+            saveSingleAlias(
+                targetEntry = sp,
+                aliasText = item.phrase,
+                replaceConflict = false,
+                fromMissedTab = true
+            )
         }
+        pickerAdapter.submitList(prioritized)
 
-        rvPicker.layoutManager = LinearLayoutManager(this)
-        rvPicker.adapter = pickerAdapter
+        pickerBinding.rvPickerSpecies.layoutManager = LinearLayoutManager(this)
+        pickerBinding.rvPickerSpecies.adapter = pickerAdapter
 
-        etPickerSearch.addTextChangedListener(object : TextWatcher {
+        pickerBinding.etPickerSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable?) {
                 val q = s?.toString().orEmpty().trim().lowercase()
-                currentList = if (q.isBlank()) {
+                val filtered = if (q.isBlank()) {
                     prioritized
                 } else {
                     prioritized.filter { sp ->
@@ -1102,7 +1308,7 @@ class AliasBeheerScherm : AppCompatActivity() {
                             sp.speciesId.lowercase().contains(q)
                     }
                 }
-                pickerAdapter.notifyDataSetChanged()
+                pickerAdapter.submitList(filtered)
             }
         })
 
@@ -1110,88 +1316,142 @@ class AliasBeheerScherm : AppCompatActivity() {
         DialogStyler.apply(dlg)
     }
 
-    // ---------- Adapters ----------
+    // ---------- ListAdapters (DiffUtil + ViewBinding) ----------
 
-    private class PickerHolder(view: View) : RecyclerView.ViewHolder(view) {
-        val tvName: TextView = view.findViewById(R.id.tvSpeciesName)
-        val tvMeta: TextView = view.findViewById(R.id.tvSpeciesMeta)
-        val tvBadge: TextView = view.findViewById(R.id.tvUserBadge)
-    }
+    private data class SpeciesListItem(
+        val entry: SpeciesEntry,
+        val userCount: Int,
+        val totalCount: Int,
+        val isSelected: Boolean
+    )
 
-    private inner class SpeciesAliasAdapter : RecyclerView.Adapter<SpeciesAliasAdapter.Holder>() {
+    private inner class PickerSpeciesAdapter(
+        private val onPick: (SpeciesEntry) -> Unit
+    ) : ListAdapter<SpeciesEntry, PickerSpeciesAdapter.Holder>(PickerDiff) {
 
-        inner class Holder(view: View) : RecyclerView.ViewHolder(view) {
-            val card: MaterialCardView = view.findViewById(R.id.cardSpecies)
-            val tvName: TextView = view.findViewById(R.id.tvSpeciesName)
-            val tvMeta: TextView = view.findViewById(R.id.tvSpeciesMeta)
-            val tvBadge: TextView = view.findViewById(R.id.tvUserBadge)
-        }
+        inner class Holder(val vb: ItemAliasSpeciesBinding) : RecyclerView.ViewHolder(vb.root)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-            val view = LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_alias_species, parent, false)
-            return Holder(view)
+            val vb = ItemAliasSpeciesBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+            val holder = Holder(vb)
+            vb.root.setOnClickListener {
+                val pos = holder.bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION) {
+                    onPick(getItem(pos))
+                }
+            }
+            return holder
         }
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
-            val entry = filteredSpecies[position]
-            val userCount = entry.aliases.count { it.source == AliasManager.SOURCE_USER_TRAINING }
-            val totalCount = entry.aliases.size
+            val sp = getItem(position)
+            val userCount = sp.aliases.count { it.source == AliasManager.SOURCE_USER_TRAINING }
+            holder.vb.tvSpeciesName.text = sp.canonical
+            holder.vb.tvSpeciesMeta.text = getString(R.string.alias_beheer_species_meta, sp.speciesId, userCount, sp.aliases.size)
+            holder.vb.tvUserBadge.visibility = View.GONE
+        }
+    }
 
-            holder.tvName.text = entry.canonical
-            holder.tvMeta.text = getString(R.string.alias_beheer_species_meta, entry.speciesId, userCount, totalCount)
+    private object PickerDiff : DiffUtil.ItemCallback<SpeciesEntry>() {
+        override fun areItemsTheSame(oldItem: SpeciesEntry, newItem: SpeciesEntry): Boolean =
+            oldItem.speciesId == newItem.speciesId
 
-            if (userCount > 0) {
-                holder.tvBadge.visibility = View.VISIBLE
-                holder.tvBadge.text = "+$userCount"
+        override fun areContentsTheSame(oldItem: SpeciesEntry, newItem: SpeciesEntry): Boolean =
+            oldItem == newItem
+    }
+
+    private inner class SpeciesAliasAdapter :
+        ListAdapter<SpeciesListItem, SpeciesAliasAdapter.Holder>(SpeciesDiff) {
+
+        inner class Holder(val vb: ItemAliasSpeciesBinding) : RecyclerView.ViewHolder(vb.root)
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+            val vb = ItemAliasSpeciesBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+            val holder = Holder(vb)
+            vb.root.setOnClickListener {
+                val pos = holder.bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION) {
+                    selectSpecies(getItem(pos).entry)
+                }
+            }
+            return holder
+        }
+
+        override fun onBindViewHolder(holder: Holder, position: Int) {
+            val item = getItem(position)
+            holder.vb.tvSpeciesName.text = item.entry.canonical
+            holder.vb.tvSpeciesMeta.text = getString(
+                R.string.alias_beheer_species_meta,
+                item.entry.speciesId,
+                item.userCount,
+                item.totalCount
+            )
+
+            if (item.userCount > 0) {
+                holder.vb.tvUserBadge.visibility = View.VISIBLE
+                holder.vb.tvUserBadge.text = "+${item.userCount}"
             } else {
-                holder.tvBadge.visibility = View.GONE
+                holder.vb.tvUserBadge.visibility = View.GONE
             }
 
-            val isSelected = entry.speciesId == selectedSpeciesId
-            holder.card.strokeColor = if (isSelected) {
+            holder.vb.cardSpecies.strokeColor = if (item.isSelected) {
                 ContextCompat.getColor(this@AliasBeheerScherm, R.color.vt5_green)
             } else {
                 0x335D748C
             }
-            holder.card.strokeWidth = if (isSelected) 4 else 2
-
-            holder.itemView.setOnClickListener { selectSpecies(entry) }
+            holder.vb.cardSpecies.strokeWidth = if (item.isSelected) 4 else 2
         }
-
-        override fun getItemCount(): Int = filteredSpecies.size
     }
 
-    private inner class MissedUtteranceAdapter : RecyclerView.Adapter<MissedUtteranceAdapter.Holder>() {
+    private object SpeciesDiff : DiffUtil.ItemCallback<SpeciesListItem>() {
+        override fun areItemsTheSame(oldItem: SpeciesListItem, newItem: SpeciesListItem): Boolean =
+            oldItem.entry.speciesId == newItem.entry.speciesId
 
-        inner class Holder(view: View) : RecyclerView.ViewHolder(view) {
-            val tvPhrase: TextView = view.findViewById(R.id.tvMissedPhrase)
-            val tvMeta: TextView = view.findViewById(R.id.tvMissedMeta)
-            val btnAssign: MaterialButton = view.findViewById(R.id.btnMissedAssign)
-            val btnDismiss: ImageView = view.findViewById(R.id.btnMissedDismiss)
-        }
+        override fun areContentsTheSame(oldItem: SpeciesListItem, newItem: SpeciesListItem): Boolean =
+            oldItem == newItem
+    }
+
+    private inner class MissedUtteranceAdapter :
+        ListAdapter<MissedUtteranceAnalyzer.MissedUtterance, MissedUtteranceAdapter.Holder>(MissedDiff) {
+
+        inner class Holder(val vb: ItemAliasMissedBinding) : RecyclerView.ViewHolder(vb.root)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-            val view = LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_alias_missed, parent, false)
-            return Holder(view)
+            val vb = ItemAliasMissedBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+            val holder = Holder(vb)
+            vb.btnMissedAssign.setOnClickListener {
+                val pos = holder.bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION) {
+                    openSpeciesPickerForMissed(getItem(pos))
+                }
+            }
+            vb.btnMissedDismiss.setOnClickListener {
+                val pos = holder.bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION) {
+                    val item = getItem(pos)
+                    MissedUtteranceAnalyzer.dismissUtterance(this@AliasBeheerScherm, item.norm)
+                    refreshMissedUtterances()
+                }
+            }
+            return holder
         }
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
-            val item = missedUtterances[position]
-            holder.tvPhrase.text = item.phrase
-            holder.tvMeta.text = getString(R.string.alias_studio_missed_meta, item.count, item.rawExample)
-
-            holder.btnAssign.setOnClickListener {
-                openSpeciesPickerForMissed(item)
-            }
-
-            holder.btnDismiss.setOnClickListener {
-                MissedUtteranceAnalyzer.dismissUtterance(this@AliasBeheerScherm, item.norm)
-                refreshMissedUtterances()
-            }
+            val item = getItem(position)
+            holder.vb.tvMissedPhrase.text = item.phrase
+            holder.vb.tvMissedMeta.text = getString(R.string.alias_studio_missed_meta, item.count, item.rawExample)
         }
+    }
 
-        override fun getItemCount(): Int = missedUtterances.size
+    private object MissedDiff : DiffUtil.ItemCallback<MissedUtteranceAnalyzer.MissedUtterance>() {
+        override fun areItemsTheSame(
+            oldItem: MissedUtteranceAnalyzer.MissedUtterance,
+            newItem: MissedUtteranceAnalyzer.MissedUtterance
+        ): Boolean = oldItem.norm == newItem.norm
+
+        override fun areContentsTheSame(
+            oldItem: MissedUtteranceAnalyzer.MissedUtterance,
+            newItem: MissedUtteranceAnalyzer.MissedUtterance
+        ): Boolean = oldItem == newItem
     }
 }

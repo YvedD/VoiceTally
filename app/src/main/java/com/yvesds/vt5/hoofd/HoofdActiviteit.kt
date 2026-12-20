@@ -44,8 +44,10 @@ import com.yvesds.vt5.core.database.ui.DatabaseBeheerScherm.Companion.PREF_BATCH
 import com.yvesds.vt5.core.database.ui.DatabaseTellingLijstActiviteit
 import com.yvesds.vt5.core.ui.DialogStyler
 import com.yvesds.vt5.core.ui.ProgressDialogHelper
+import android.app.Dialog
 import androidx.activity.OnBackPressedCallback
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,6 +86,7 @@ class HoofdActiviteit : AppCompatActivity() {
 
     @Volatile
     private var isExiting = false
+    private var exitProgressDialog: Dialog? = null
 
     private lateinit var safHelper: SaFStorageHelper
     private lateinit var fileLogger: FileLogger
@@ -898,34 +901,56 @@ class HoofdActiviteit : AppCompatActivity() {
 
         Log.i(TAG, "User initiated app shutdown with automated cleanup across exports, logs, errorlogs and counts (keep last 5 counting days)")
 
-        Toast.makeText(this, getString(R.string.hoofd_toast_deleting_exports), Toast.LENGTH_SHORT).show()
+        // Toon direct een niet-annuleerbare VT5 progress-dialoog (zonlicht-leesbaar via PopupThemeHelper)
+        // zodat gebruikers zien dat opruimen bezig is en de app daarna automatisch afsluit,
+        // én zodat andere knoppen tijdens teardown geblokkeerd blijven.
+        val progressDialog = if (!isFinishing && !isDestroyed) {
+            ProgressDialogHelper.show(
+                context = this,
+                messageResId = R.string.hoofd_exit_cleaning_message,
+                titleResId = R.string.hoofd_exit_dialog_title
+            ).also {
+                exitProgressDialog = it
+            }
+        } else {
+            null
+        }
 
+        val appContext = applicationContext
         lifecycleScope.launch {
             try {
-                // Automatische opkuis van 'exports', 'logs', 'errorlogs' en 'counts' ouder dan de laatste 5 teldagen
-                val (deleted, failed) = withContext(Dispatchers.IO) {
-                    safHelper.cleanupAllTemporaryFoldersOnExit(keepDaysCount = 5)
+                // Voer opkuis en app-shutdown uit onder NonCancellable op IO zodat een onverwachte
+                // configuratiewijziging of lifecycle-event de opkuis niet halverwege afbreekt.
+                val (deleted, failed) = withContext(Dispatchers.IO + NonCancellable) {
+                    val cleanupResult = safHelper.cleanupAllTemporaryFoldersOnExit(keepDaysCount = 5)
+                    AppShutdown.shutdownApp(appContext)
+                    cleanupResult
                 }
                 Log.i(TAG, "Exit cleanup across exports, logs, errorlogs and counts completed: $deleted deleted, $failed failed")
 
-                // Voer overige app-cleanup uit (netwerk clients, logs, etc.)
-                withContext(Dispatchers.IO) {
-                    AppShutdown.shutdownApp(this@HoofdActiviteit)
+                // Korte bevestiging voordat het scherm verdwijnt (ook prettig wanneer opkuis <50ms duurde)
+                if (progressDialog != null && !isFinishing && !isDestroyed) {
+                    ProgressDialogHelper.updateMessage(
+                        progressDialog,
+                        getString(R.string.hoofd_exit_closing_message)
+                    )
+                    delay(350.milliseconds)
                 }
-
-                Toast.makeText(this@HoofdActiviteit, getString(R.string.hoofd_toast_deleted_exports), Toast.LENGTH_SHORT).show()
-                delay(1500.milliseconds)
-                Toast.makeText(this@HoofdActiviteit, getString(R.string.hoofd_toast_app_closing), Toast.LENGTH_SHORT).show()
-                // Geef de laatste Toast tijd om zichtbaar te zijn voordat de app sluit.
-                delay(1000.milliseconds)
-
             } catch (e: Exception) {
                 Log.e(TAG, "Error during shutdown cleanup: ${e.message}", e)
             } finally {
+                ProgressDialogHelper.dismissSafely(exitProgressDialog)
+                exitProgressDialog = null
                 // Verwijder de app uit recente apps en sluit af
                 finishAndRemoveTaskCompat()
             }
         }
+    }
+
+    override fun onDestroy() {
+        ProgressDialogHelper.dismissSafely(exitProgressDialog)
+        exitProgressDialog = null
+        super.onDestroy()
     }
 
     /**
@@ -1004,10 +1029,34 @@ class HoofdActiviteit : AppCompatActivity() {
             try {
                 val shown = AppDataStore.isFirstLaunchInfoShown(this@HoofdActiviteit)
                 if (forceShow || !shown) {
+                    val styledBody = com.yvesds.vt5.core.ui.FloatingInfoDialog.buildBodyWithInlineIcons(
+                        context = this@HoofdActiviteit,
+                        rawText = getString(R.string.onboarding_welcome_body),
+                        iconTokens = mapOf(
+                            "[ICON_ALIAS]" to R.drawable.ic_alias_studio_header,
+                            "[ICON_BSI]" to R.drawable.ic_vt5_ai_horizon,
+                            "[ICON_SETTINGS]" to R.drawable.ic_gear,
+                        ),
+                        sectionHeadings = listOf(
+                            "De drie knoppen rechtsboven op het startscherm:",
+                            "Alias Studio — Leer de app jouw eigen stem",
+                            "BSI — Slimme trekvoorspelling en dagoverzichten",
+                            "Instellingen — Alles naar jouw hand zetten",
+                            "Snel aan de slag op de telpost:",
+                            "1. Tellen met je stem (handen vrij!)",
+                            "2. Direct inspreken met de [+ Volume]-knop",
+                            "3. Een gemist woord meteen bijleren tijdens het tellen",
+                            "4. Sneller starten met jouw recente soorten",
+                            "5. Het weer wordt vanzelf ingevuld",
+                            "6. Telling starten en veilig doorsturen",
+                            "7. Eenmalig instellen op een nieuwe telefoon",
+                            "8. Handig belsignaal per uur",
+                        ),
+                    )
                     com.yvesds.vt5.core.ui.FloatingInfoDialog.show(
                         context = this@HoofdActiviteit,
                         title = getString(R.string.onboarding_welcome_title),
-                        bodyText = getString(R.string.onboarding_welcome_body),
+                        bodyText = styledBody,
                         headerDrawableResId = R.drawable.kraanvogels_bckgrnd,
                         closeButtonText = getString(R.string.sluiten),
                         showDontShowAgainOption = true,

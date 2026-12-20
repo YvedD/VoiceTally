@@ -1753,11 +1753,13 @@ class TellingBeheerScherm : AppCompatActivity() {
             compassNeedleView.stopSensors()
         }
 
+        PopupThemeHelper.configureGlassWindowOnly(dialog, useTransparentWindow = false)
         dialog.show()
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels * 0.95).toInt(),
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
+        PopupThemeHelper.animateGlassEntrance(dialog.window?.decorView)
     }
 }
 

@@ -1,27 +1,27 @@
 package com.yvesds.vt5.features.telling
 
 import android.app.Dialog
-import android.content.Context
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.View
 import android.widget.ArrayAdapter
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import androidx.appcompat.app.AlertDialog
-import androidx.core.view.isNotEmpty
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.DialogFragment
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
 import com.yvesds.vt5.R
 import com.yvesds.vt5.core.ui.DialogStyler
 import com.yvesds.vt5.databinding.DialogAddAliasBinding
 
 /**
- * Dialog to select one of the partials and assign it to a species.
+ * Dialog to select one or multiple partials as chips and assign them to a species.
  * speciesFlat: list of "id||displayName"
  */
 class AddAliasDialog : DialogFragment() {
 
     interface AddAliasListener {
-        fun onAliasAssigned(speciesId: String, aliasText: String)
+        fun onAliasesAssigned(speciesId: String, aliasTexts: List<String>)
     }
 
     var listener: AddAliasListener? = null
@@ -45,31 +45,70 @@ class AddAliasDialog : DialogFragment() {
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         vb = DialogAddAliasBinding.inflate(layoutInflater)
 
-        val partials = arguments?.getStringArrayList(ARG_PARTIALS) ?: arrayListOf()
+        val partials = arguments?.getStringArrayList(ARG_PARTIALS)
+            ?.map { it.trim() }
+            ?.filter { it.isNotBlank() }
+            ?.distinctBy { it.lowercase() }
+            ?: emptyList()
         val speciesFlat = arguments?.getStringArrayList(ARG_SPECIES) ?: arrayListOf()
 
-        // RadioGroup for partials
-        val rg = RadioGroup(requireContext())
-        rg.orientation = RadioGroup.VERTICAL
-        var defaultRadioId: Int? = null
-        partials.forEachIndexed { idx, p ->
-            val rb = RadioButton(requireContext())
-            rb.id = View.generateViewId()
-            rb.text = p
-            rg.addView(rb)
-            if (idx == partials.lastIndex) defaultRadioId = rb.id
-        }
-        if (rg.isNotEmpty()) {
+        val selectedAliases = linkedSetOf<String>()
+        val ctx = requireContext()
+        val whiteColor = ContextCompat.getColor(ctx, R.color.vt5_white)
+        val blueColor = ContextCompat.getColor(ctx, R.color.vt5_light_blue)
+        val greenColor = ContextCompat.getColor(ctx, R.color.vt5_green)
+
+        // Multi-select ChipGroup for partials
+        if (partials.isNotEmpty()) {
+            val chipGroup = ChipGroup(ctx).apply {
+                isSingleSelection = false
+                chipSpacingHorizontal = (6 * resources.displayMetrics.density).toInt()
+                chipSpacingVertical = (6 * resources.displayMetrics.density).toInt()
+            }
+
+            fun styleChip(chip: Chip, checked: Boolean) {
+                chip.chipBackgroundColor = ColorStateList.valueOf(
+                    if (checked) 0xFF264E38.toInt() else 0xFF1E2B38.toInt()
+                )
+                chip.chipStrokeColor = ColorStateList.valueOf(if (checked) greenColor else blueColor)
+                chip.chipStrokeWidth = if (checked) 3.5f else 2f
+                chip.setTextColor(whiteColor)
+            }
+
+            partials.forEachIndexed { idx, p ->
+                val isDefaultSelected = idx == partials.lastIndex
+                if (isDefaultSelected) {
+                    selectedAliases.add(p)
+                }
+                val chip = Chip(ctx).apply {
+                    id = View.generateViewId()
+                    text = p
+                    isCheckable = true
+                    isCheckedIconVisible = true
+                    checkedIconTint = ColorStateList.valueOf(whiteColor)
+                    isChecked = isDefaultSelected
+                    styleChip(this, isDefaultSelected)
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) {
+                            selectedAliases.add(p)
+                        } else {
+                            selectedAliases.remove(p)
+                        }
+                        styleChip(this, checked)
+                    }
+                }
+                chipGroup.addView(chip)
+            }
+
             vb.containerPartials.removeAllViews()
-            vb.containerPartials.addView(rg)
-            defaultRadioId?.let { rg.check(it) }
+            vb.containerPartials.addView(chipGroup)
         } else {
             vb.containerPartials.visibility = View.GONE
         }
 
         // Autocomplete species list
         val names = speciesFlat.map { it.substringAfter("||") }
-        val adapter = ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, names)
+        val adapter = ArrayAdapter(ctx, android.R.layout.simple_dropdown_item_1line, names)
         val act = vb.actSpecies
 
         act.setAdapter(adapter)
@@ -82,20 +121,17 @@ class AddAliasDialog : DialogFragment() {
             nameToId[nm] = id
         }
 
-        val dlg = AlertDialog.Builder(requireContext())
+        val dlg = AlertDialog.Builder(ctx)
             .setTitle(getString(R.string.alias_link_to_species))
             .setView(vb.root)
             .setPositiveButton("Toevoegen") { _, _ ->
-                val checkedId = rg.checkedRadioButtonId
-                val aliasText = if (checkedId != -1) {
-                    val rb = rg.findViewById<RadioButton>(checkedId)
-                    rb?.text?.toString()?.trim() ?: ""
-                } else ""
                 val chosenName = act.text?.toString()?.trim().orEmpty()
-                val chosenId = nameToId[chosenName] ?: names.firstOrNull { it.equals(chosenName, ignoreCase = true) }?.let { nameToId[it] }
+                val chosenId = nameToId[chosenName]
+                    ?: names.firstOrNull { it.equals(chosenName, ignoreCase = true) }?.let { nameToId[it] }
 
-                if (aliasText.isNotBlank() && !chosenId.isNullOrBlank()) {
-                    listener?.onAliasAssigned(chosenId, aliasText)
+                val chosenAliases = selectedAliases.toList()
+                if (chosenAliases.isNotEmpty() && !chosenId.isNullOrBlank()) {
+                    listener?.onAliasesAssigned(chosenId, chosenAliases)
                 }
             }
             .setNegativeButton("Annuleer", null)
@@ -106,9 +142,5 @@ class AddAliasDialog : DialogFragment() {
         }
 
         return dlg
-    }
-
-    override fun onAttach(context: Context) {
-        super.onAttach(context)
     }
 }

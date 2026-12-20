@@ -181,7 +181,9 @@ class AliasEditor(private val context: Context, private val saf: SaFStorageHelpe
             }
 
             // write tmp
-            context.contentResolver.openOutputStream(tmpDoc.uri, "w")?.use { out ->
+            val tmpStream = runCatching { context.contentResolver.openOutputStream(tmpDoc.uri, "wt") }.getOrNull()
+                ?: context.contentResolver.openOutputStream(tmpDoc.uri, "rwt")
+            tmpStream?.use { out ->
                 out.write(csvBytes)
                 out.flush()
             } ?: run {
@@ -199,7 +201,9 @@ class AliasEditor(private val context: Context, private val saf: SaFStorageHelpe
             }
 
             // write final
-            context.contentResolver.openOutputStream(finalDoc.uri, "w")?.use { out ->
+            val finalStream = runCatching { context.contentResolver.openOutputStream(finalDoc.uri, "wt") }.getOrNull()
+                ?: context.contentResolver.openOutputStream(finalDoc.uri, "rwt")
+            finalStream?.use { out ->
                 out.write(csvBytes)
                 out.flush()
             } ?: run {
@@ -274,7 +278,9 @@ class AliasEditor(private val context: Context, private val saf: SaFStorageHelpe
             val fname = "alias_additions_$ts.ndjson"
             // create and write
             exports.createFile("application/x-ndjson", fname)?.let { doc ->
-                context.contentResolver.openOutputStream(doc.uri, "w")?.use { out ->
+                val auditStream = runCatching { context.contentResolver.openOutputStream(doc.uri, "wt") }.getOrNull()
+                    ?: context.contentResolver.openOutputStream(doc.uri, "rwt")
+                auditStream?.use { out ->
                     val timestamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
                         .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
                         .format(Date())

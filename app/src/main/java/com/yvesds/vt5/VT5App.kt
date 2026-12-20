@@ -175,8 +175,8 @@ class VT5App : Application() {
 
     override fun onLowMemory() {
         Log.w(TAG, "VT5App onLowMemory - Caches wissen")
+        com.yvesds.vt5.core.ui.AdaptiveBackdropView.clearCache()
         super.onLowMemory()
-        // Mogelijkheid om caches te wissen indien nodig
     }
 
     override fun onTrimMemory(level: Int) {

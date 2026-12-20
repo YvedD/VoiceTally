@@ -5,12 +5,13 @@
     android:layout_height="match_parent"
     android:fitsSystemWindows="true">
 
-    <ImageView
+    <com.yvesds.vt5.core.ui.AdaptiveBackdropView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:contentDescription="@null"
-        android:scaleType="centerCrop"
-        android:src="@drawable/settings" />
+        app:backdropBlurRadius="20dp"
+        app:backdropDimAlpha="0.22"
+        app:backdropSrc="@drawable/settings" />
 
     <View
         android:layout_width="match_parent"

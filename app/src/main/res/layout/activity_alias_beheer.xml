@@ -351,7 +351,7 @@
                                     android:textColor="#D0FFFFFF"
                                     android:textSize="12.5sp" />
 
-                                <!-- Geparsede kandidaat-kaarten -->
+                                <!-- Geparsede kandidaat-chips (multi-select) -->
                                 <TextView
                                     android:id="@+id/tvCandidatesHeader"
                                     android:layout_width="match_parent"
@@ -363,12 +363,48 @@
                                     android:textStyle="bold"
                                     android:visibility="gone" />
 
-                                <LinearLayout
-                                    android:id="@+id/containerCandidates"
+                                <com.google.android.material.chip.ChipGroup
+                                    android:id="@+id/chipGroupCandidates"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="6dp"
-                                    android:orientation="vertical" />
+                                    android:visibility="gone"
+                                    app:chipSpacingHorizontal="6dp"
+                                    app:chipSpacingVertical="6dp" />
+
+                                <LinearLayout
+                                    android:id="@+id/layoutCandidateBatchActions"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal"
+                                    android:visibility="gone">
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btnSaveSelectedCandidates"
+                                        style="@style/Widget.VT5.Button"
+                                        android:layout_width="0dp"
+                                        android:layout_height="42dp"
+                                        android:layout_weight="1"
+                                        android:minHeight="42dp"
+                                        android:text="@string/alias_studio_btn_save"
+                                        android:textSize="13sp"
+                                        android:textStyle="bold"
+                                        app:backgroundTint="@color/vt5_green" />
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btnToggleAllCandidates"
+                                        style="@style/Widget.VT5.Button.Outlined.Compact"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="42dp"
+                                        android:layout_marginStart="8dp"
+                                        android:minHeight="42dp"
+                                        android:paddingStart="12dp"
+                                        android:paddingEnd="12dp"
+                                        android:text="@string/alias_studio_select_all"
+                                        android:textSize="12sp" />
+                                </LinearLayout>
 
                                 <!-- Scheidingslijn -->
                                 <View
@@ -455,6 +491,40 @@
                                     android:layout_marginTop="6dp"
                                     app:chipSpacingHorizontal="6dp"
                                     app:chipSpacingVertical="6dp" />
+
+                                <LinearLayout
+                                    android:id="@+id/layoutDeleteBatchActions"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal"
+                                    android:visibility="gone">
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btnDeleteSelectedAliases"
+                                        style="@style/Widget.VT5.Button"
+                                        android:layout_width="0dp"
+                                        android:layout_height="42dp"
+                                        android:layout_weight="1"
+                                        android:minHeight="42dp"
+                                        android:text="@string/alias_studio_delete_confirm"
+                                        android:textSize="13sp"
+                                        android:textStyle="bold"
+                                        app:backgroundTint="@color/vt5_red" />
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btnClearDeleteSelection"
+                                        style="@style/Widget.VT5.Button.Outlined.Compact"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="42dp"
+                                        android:layout_marginStart="8dp"
+                                        android:minHeight="42dp"
+                                        android:paddingStart="12dp"
+                                        android:paddingEnd="12dp"
+                                        android:text="@string/annuleer"
+                                        android:textSize="12sp" />
+                                </LinearLayout>
 
                                 <View
                                     android:layout_width="match_parent"

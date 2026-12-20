@@ -76,11 +76,13 @@ object AppShutdown {
                 Log.w(TAG, "Niet afgesloten ServerJsonDownloader: ${e.message}", e)
             }
 
-            // 3. Shutdown shared OkHttp client from VT5App
+            // 3. Cancel in-flight requests and evict idle connections on shared OkHttp singleton.
+            // Do NOT call dispatcher.executorService.shutdown() on a non-recreatable lazy singleton:
+            // finishAndRemoveTask() does not guarantee immediate process death, so relaunching in a
+            // warm process would otherwise throw RejectedExecutionException on the next network call.
             try {
-                VT5App.http.dispatcher.executorService.shutdown()
+                VT5App.http.dispatcher.cancelAll()
                 VT5App.http.connectionPool.evictAll()
-                VT5App.http.cache?.close()
             } catch (e: Exception) {
                 Log.w(TAG, "Niet afgesloten VT5App.http: ${e.message}", e)
             }

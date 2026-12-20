@@ -55,6 +55,7 @@ object AliasMasterIO {
 
     /**
      * Read alias_master.json from SAF assets directory.
+     * Self-heals trailing garbage left behind by non-truncating SAF writes.
      * Returns null if not found or parse fails.
      */
     suspend fun readMasterFromAssets(
@@ -62,23 +63,21 @@ object AliasMasterIO {
         vt5RootDir: DocumentFile
     ): AliasMaster? = withContext(Dispatchers.IO) {
         try {
-            val assetsDir = vt5RootDir.findFile(ASSETS)?.takeIf { it.isDirectory }
-            val masterDoc = assetsDir?.findFile(MASTER_FILE)?.takeIf { it.isFile }
-            
-            masterDoc?.let { doc ->
-                val json = context.contentResolver.openInputStream(doc.uri)?.use {
-                    it.readBytes().toString(Charsets.UTF_8)
-                }
-                
-                if (!json.isNullOrBlank()) {
-                    try {
-                        jsonPretty.decodeFromString(AliasMaster.serializer(), json)
-                    } catch (ex: Exception) {
-                        Log.w(TAG, "Failed to decode alias_master.json: ${ex.message}")
-                        null
-                    }
-                } else null
+            val assetsDir = vt5RootDir.findFile(ASSETS)?.takeIf { it.isDirectory } ?: return@withContext null
+            val masterDoc = assetsDir.findFile(MASTER_FILE)?.takeIf { it.isFile } ?: return@withContext null
+
+            val json = context.contentResolver.openInputStream(masterDoc.uri)?.use {
+                it.readBytes().toString(Charsets.UTF_8)
             }
+            if (json.isNullOrBlank()) return@withContext null
+
+            decodeOrRecoverMaster(
+                context = context,
+                doc = masterDoc,
+                parentDir = assetsDir,
+                rawJson = json,
+                locationLabel = "assets/$MASTER_FILE"
+            )
         } catch (ex: Exception) {
             Log.w(TAG, "readMasterFromAssets failed: ${ex.message}")
             null
@@ -87,6 +86,7 @@ object AliasMasterIO {
     
     /**
      * Read alias_master.json from SAF binaries directory (legacy location).
+     * Self-heals trailing garbage left behind by non-truncating SAF writes.
      * Returns null if not found or parse fails.
      */
     suspend fun readMasterFromBinaries(
@@ -94,27 +94,99 @@ object AliasMasterIO {
         vt5RootDir: DocumentFile
     ): AliasMaster? = withContext(Dispatchers.IO) {
         try {
-            val binariesDir = vt5RootDir.findFile(BINARIES)?.takeIf { it.isDirectory }
-            val masterDoc = binariesDir?.findFile(MASTER_FILE)?.takeIf { it.isFile }
-            
-            masterDoc?.let { doc ->
-                val json = context.contentResolver.openInputStream(doc.uri)?.use {
-                    it.readBytes().toString(Charsets.UTF_8)
-                }
-                
-                if (!json.isNullOrBlank()) {
-                    try {
-                        jsonPretty.decodeFromString(AliasMaster.serializer(), json)
-                    } catch (ex: Exception) {
-                        Log.w(TAG, "Failed to decode alias_master.json from binaries: ${ex.message}")
-                        null
-                    }
-                } else null
+            val binariesDir = vt5RootDir.findFile(BINARIES)?.takeIf { it.isDirectory } ?: return@withContext null
+            val masterDoc = binariesDir.findFile(MASTER_FILE)?.takeIf { it.isFile } ?: return@withContext null
+
+            val json = context.contentResolver.openInputStream(masterDoc.uri)?.use {
+                it.readBytes().toString(Charsets.UTF_8)
             }
+            if (json.isNullOrBlank()) return@withContext null
+
+            decodeOrRecoverMaster(
+                context = context,
+                doc = masterDoc,
+                parentDir = binariesDir,
+                rawJson = json,
+                locationLabel = "binaries/$MASTER_FILE"
+            )
         } catch (ex: Exception) {
             Log.w(TAG, "readMasterFromBinaries failed: ${ex.message}")
             null
         }
+    }
+
+    private fun decodeOrRecoverMaster(
+        context: Context,
+        doc: DocumentFile,
+        parentDir: DocumentFile,
+        rawJson: String,
+        locationLabel: String
+    ): AliasMaster? {
+        try {
+            return jsonPretty.decodeFromString(AliasMaster.serializer(), rawJson)
+        } catch (ex: Exception) {
+            Log.w(TAG, "Failed to decode $locationLabel, attempting prefix recovery: ${ex.message}")
+        }
+
+        val candidate = extractFirstCompleteJsonObject(rawJson) ?: return null
+        val recovered = runCatching {
+            jsonPretty.decodeFromString(AliasMaster.serializer(), candidate)
+        }.onFailure { ex ->
+            Log.w(TAG, "Prefix recovery for $locationLabel failed: ${ex.message}")
+        }.getOrNull() ?: return null
+
+        val cleanJson = jsonPretty.encodeToString(AliasMaster.serializer(), recovered)
+        val healed = AliasSafWriter.safeWriteTextToDocument(
+            context = context,
+            doc = doc,
+            text = cleanJson,
+            parentDir = parentDir,
+            fileName = MASTER_FILE,
+            mimeType = "application/json"
+        )
+        Log.i(
+            TAG,
+            "Self-healed $locationLabel (${rawJson.length} -> ${cleanJson.length} chars, ${recovered.species.size} species, persisted=$healed)"
+        )
+        return recovered
+    }
+
+    /**
+     * Extracts the first balanced top-level JSON object `{ ... }` while respecting strings & escapes.
+     * Recovers valid JSON files that have trailing bytes left over from non-truncating SAF writes.
+     */
+    private fun extractFirstCompleteJsonObject(raw: String): String? {
+        val start = raw.indexOf('{')
+        if (start < 0) return null
+
+        var depth = 0
+        var inString = false
+        var escaped = false
+
+        for (i in start until raw.length) {
+            val ch = raw[i]
+            if (inString) {
+                if (escaped) {
+                    escaped = false
+                } else if (ch == '\\') {
+                    escaped = true
+                } else if (ch == '"') {
+                    inString = false
+                }
+            } else {
+                when (ch) {
+                    '"' -> inString = true
+                    '{' -> depth++
+                    '}' -> {
+                        depth--
+                        if (depth == 0) {
+                            return raw.substring(start, i + 1)
+                        }
+                    }
+                }
+            }
+        }
+        return null
     }
     
     /**
@@ -149,7 +221,14 @@ object AliasMasterIO {
                 val prettyJson = jsonPretty.encodeToString(AliasMaster.serializer(), master)
                 
                 if (masterDoc != null) {
-                    wroteMasterSaf = AliasSafWriter.safeWriteTextToDocument(context, masterDoc, prettyJson)
+                    wroteMasterSaf = AliasSafWriter.safeWriteTextToDocument(
+                        context = context,
+                        doc = masterDoc,
+                        text = prettyJson,
+                        parentDir = assetsDir,
+                        fileName = MASTER_FILE,
+                        mimeType = "application/json"
+                    )
                     if (!wroteMasterSaf) {
                         Log.w(TAG, "writeMasterAndCbor: writing master.json to assets failed; will fallback to internal cache")
                     } else {
@@ -187,7 +266,14 @@ object AliasMasterIO {
             var wroteCborSaf = false
 
             if (cborDoc != null) {
-                wroteCborSaf = AliasSafWriter.safeWriteToDocument(context, cborDoc, gzipped)
+                wroteCborSaf = AliasSafWriter.safeWriteToDocument(
+                    context = context,
+                    doc = cborDoc,
+                    data = gzipped,
+                    parentDir = binariesDir,
+                    fileName = CBOR_FILE,
+                    mimeType = "application/octet-stream"
+                )
                 if (wroteCborSaf) {
                     Log.i(TAG, "writeMasterAndCbor: wrote $CBOR_FILE to ${cborDoc.uri} (${gzipped.size} bytes)")
                 } else {

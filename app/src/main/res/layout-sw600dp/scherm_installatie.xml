@@ -5,13 +5,14 @@
     android:layout_height="match_parent"
     android:fitsSystemWindows="true">
 
-    <!-- Achtergrondafbeelding settings -->
-    <ImageView
+    <!-- Adaptieve achtergrondafbeelding settings -->
+    <com.yvesds.vt5.core.ui.AdaptiveBackdropView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:scaleType="centerCrop"
-        android:src="@drawable/settings"
-        android:contentDescription="@null" />
+        android:contentDescription="@null"
+        app:backdropBlurRadius="24dp"
+        app:backdropDimAlpha="0.24"
+        app:backdropSrc="@drawable/settings" />
 
     <!-- Donkere sfeeroverlay voor optimale leesbaarheid -->
     <View

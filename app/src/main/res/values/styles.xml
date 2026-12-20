@@ -93,15 +93,62 @@
         <item name="strokeWidth">1dp</item>
     </style>
 
-    <!-- AlertDialog theme overlay for consistent dialog button colors (Material3) -->
-    <style name="ThemeOverlay.VT5.MaterialAlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
-        <item name="buttonBarPositiveButtonStyle">@style/Widget.VT5.AlertDialog.Button</item>
-        <item name="buttonBarNegativeButtonStyle">@style/Widget.VT5.AlertDialog.Button</item>
-        <item name="buttonBarNeutralButtonStyle">@style/Widget.VT5.AlertDialog.Button</item>
+    <!-- Globale VT5 Frosted Glass AlertDialog theme overlay -->
+    <style name="ThemeOverlay.VT5.GlassAlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="android:windowBackground">@drawable/bg_vt5_glass_dialog</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.55</item>
+        <item name="android:windowBlurBehindEnabled">true</item>
+        <item name="android:windowBlurBehindRadius">28dp</item>
+
+        <item name="colorPrimary">#38BDF8</item>
+        <item name="colorAccent">#38BDF8</item>
+        <item name="colorSurface">@color/vt5_glass_card_bg</item>
+        <item name="colorOnSurface">@color/vt5_glass_title_text</item>
+        <item name="colorOnSurfaceVariant">#DCE6EE</item>
+        <item name="android:textColorPrimary">@color/vt5_glass_title_text</item>
+        <item name="android:textColorSecondary">#DCE6EE</item>
+
+        <item name="android:windowTitleStyle">@style/TextAppearance.VT5.Dialog.Title</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.VT5.Dialog.Button.Positive</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.VT5.Dialog.Button.Outlined</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.VT5.Dialog.Button.Outlined</item>
     </style>
 
-    <style name="Widget.VT5.AlertDialog.Button" parent="Widget.Material3.Button.TextButton.Dialog">
-        <item name="android:textColor">@color/vt5_white</item>
+    <style name="TextAppearance.VT5.Dialog.Title" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:textColor">@color/vt5_glass_title_text</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
     </style>
+
+    <style name="Widget.VT5.Dialog.Button.Positive" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/vt5_glass_cyan_stroke</item>
+        <item name="android:textColor">@color/vt5_white</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textStyle">bold</item>
+        <item name="cornerRadius">10dp</item>
+        <item name="android:minHeight">42dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="rippleColor">#38BDF8</item>
+    </style>
+
+    <style name="Widget.VT5.Dialog.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="backgroundTint">@color/vt5_glass_subcard_bg</item>
+        <item name="strokeColor">@color/vt5_glass_cyan_stroke</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="android:textColor">#DCE6EE</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="cornerRadius">10dp</item>
+        <item name="android:minHeight">42dp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="rippleColor">#38BDF8</item>
+    </style>
+
+    <!-- Compatibiliteitsalias -->
+    <style name="ThemeOverlay.VT5.MaterialAlertDialog" parent="ThemeOverlay.VT5.GlassAlertDialog" />
 
 </resources>

@@ -811,6 +811,7 @@ class AnnotatieScherm : AppCompatActivity() {
             cleanupCompassDialog()
         }
 
+        com.yvesds.vt5.core.ui.PopupThemeHelper.configureGlassWindowOnly(dialog, useTransparentWindow = false)
         dialog.show()
 
         // Set dialog width to match parent with some margin
@@ -818,6 +819,7 @@ class AnnotatieScherm : AppCompatActivity() {
             (resources.displayMetrics.widthPixels * 0.95).toInt(),
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT
         )
+        com.yvesds.vt5.core.ui.PopupThemeHelper.animateGlassEntrance(dialog.window?.decorView)
     }
 
     /**

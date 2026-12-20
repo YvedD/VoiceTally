@@ -103,7 +103,10 @@ class TellingDialogHelper(
         val dialog = AddAliasDialog.newInstance(aliasCandidates, availableSpecies)
         
         dialog.listener = object : AddAliasDialog.AddAliasListener {
-            override fun onAliasAssigned(speciesId: String, aliasText: String) {
+            override fun onAliasesAssigned(speciesId: String, aliasTexts: List<String>) {
+                val cleanedTexts = aliasTexts.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                if (cleanedTexts.isEmpty()) return
+
                 lifecycleOwner.lifecycleScope.launch {
                     try {
                         val isDirection = speciesId == com.yvesds.vt5.features.alias.SPECIES_ID_DIR_RETURN
@@ -111,84 +114,153 @@ class TellingDialogHelper(
                         val canonical = if (isDirection) {
                             com.yvesds.vt5.features.alias.SPECIES_NAME_DIR_RETURN
                         } else {
-                            snapshot.speciesById[speciesId]?.soortnaam ?: aliasText
+                            snapshot.speciesById[speciesId]?.soortnaam ?: cleanedTexts.first()
                         }
                         val tilename = if (isDirection) "Terug" else snapshot.speciesById[speciesId]?.soortkey
 
-                        fun submit(replaceConflict: Boolean) {
-                            lifecycleOwner.lifecycleScope.launch {
-                                val result = AliasManager.addSingleUserAlias(
-                                    context = activity,
-                                    saf = safHelper,
-                                    speciesId = speciesId,
-                                    aliasText = aliasText.trim(),
-                                    canonical = canonical,
-                                    tilename = tilename,
-                                    replaceConflictIfUserOwned = replaceConflict
-                                )
-                                when (result) {
-                                    is AliasManager.SingleAliasResult.Added -> {
-                                        onAliasAdded(speciesId, canonical, count)
-                                    }
-                                    is AliasManager.SingleAliasResult.AlreadyExistsForSpecies -> {
-                                        android.widget.Toast.makeText(
-                                            activity,
-                                            activity.getString(R.string.alias_studio_already_exists, result.existingText),
-                                            android.widget.Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                    is AliasManager.SingleAliasResult.ConflictWithOtherSpecies -> {
-                                        if (result.ownerIsSeed) {
-                                            val conflictDlg = AlertDialog.Builder(activity)
-                                                .setTitle(R.string.alias_studio_conflict_dialog_title)
-                                                .setMessage(
-                                                    activity.getString(
-                                                        R.string.alias_studio_conflict_seed_message,
-                                                        result.existingText,
-                                                        result.ownerSpeciesName
-                                                    )
-                                                )
-                                                .setPositiveButton(R.string.sluiten, null)
-                                                .create()
-                                            conflictDlg.show()
-                                            DialogStyler.apply(conflictDlg)
-                                        } else {
-                                            val moveDlg = AlertDialog.Builder(activity)
-                                                .setTitle(R.string.alias_studio_conflict_dialog_title)
-                                                .setMessage(
-                                                    activity.getString(
-                                                        R.string.alias_studio_conflict_move_message,
-                                                        aliasText.trim(),
-                                                        result.ownerSpeciesName,
-                                                        canonical
-                                                    )
-                                                )
-                                                .setNegativeButton(R.string.annuleer, null)
-                                                .setPositiveButton(R.string.alias_studio_conflict_confirm_move) { _, _ ->
-                                                    submit(replaceConflict = true)
-                                                }
-                                                .create()
-                                            moveDlg.show()
-                                            DialogStyler.apply(moveDlg)
+                        if (cleanedTexts.size == 1) {
+                            val singleAlias = cleanedTexts.first()
+                            fun submitSingle(replaceConflict: Boolean) {
+                                lifecycleOwner.lifecycleScope.launch {
+                                    val result = AliasManager.addSingleUserAlias(
+                                        context = activity,
+                                        saf = safHelper,
+                                        speciesId = speciesId,
+                                        aliasText = singleAlias,
+                                        canonical = canonical,
+                                        tilename = tilename,
+                                        replaceConflictIfUserOwned = replaceConflict
+                                    )
+                                    when (result) {
+                                        is AliasManager.SingleAliasResult.Added -> {
+                                            onAliasAdded(speciesId, canonical, count)
                                         }
-                                    }
-                                    is AliasManager.SingleAliasResult.Invalid -> {
-                                        android.widget.Toast.makeText(activity, result.reason, android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                    is AliasManager.SingleAliasResult.Error -> {
-                                        android.widget.Toast.makeText(
-                                            activity,
-                                            activity.getString(R.string.alias_beheer_save_failed),
-                                            android.widget.Toast.LENGTH_LONG
-                                        ).show()
+                                        is AliasManager.SingleAliasResult.AlreadyExistsForSpecies -> {
+                                            android.widget.Toast.makeText(
+                                                activity,
+                                                activity.getString(R.string.alias_studio_already_exists, result.existingText),
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                        is AliasManager.SingleAliasResult.ConflictWithOtherSpecies -> {
+                                            if (result.ownerIsSeed) {
+                                                val conflictDlg = AlertDialog.Builder(activity)
+                                                    .setTitle(R.string.alias_studio_conflict_dialog_title)
+                                                    .setMessage(
+                                                        activity.getString(
+                                                            R.string.alias_studio_conflict_seed_message,
+                                                            result.existingText,
+                                                            result.ownerSpeciesName
+                                                        )
+                                                    )
+                                                    .setPositiveButton(R.string.sluiten, null)
+                                                    .create()
+                                                conflictDlg.show()
+                                                DialogStyler.apply(conflictDlg)
+                                            } else {
+                                                val moveDlg = AlertDialog.Builder(activity)
+                                                    .setTitle(R.string.alias_studio_conflict_dialog_title)
+                                                    .setMessage(
+                                                        activity.getString(
+                                                            R.string.alias_studio_conflict_move_message,
+                                                            singleAlias,
+                                                            result.ownerSpeciesName,
+                                                            canonical
+                                                        )
+                                                    )
+                                                    .setNegativeButton(R.string.annuleer, null)
+                                                    .setPositiveButton(R.string.alias_studio_conflict_confirm_move) { _, _ ->
+                                                        submitSingle(replaceConflict = true)
+                                                    }
+                                                    .create()
+                                                moveDlg.show()
+                                                DialogStyler.apply(moveDlg)
+                                            }
+                                        }
+                                        is AliasManager.SingleAliasResult.Invalid -> {
+                                            android.widget.Toast.makeText(activity, result.reason, android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                        is AliasManager.SingleAliasResult.Error -> {
+                                            android.widget.Toast.makeText(
+                                                activity,
+                                                activity.getString(R.string.alias_beheer_save_failed) + " (${result.message})",
+                                                android.widget.Toast.LENGTH_LONG
+                                            ).show()
+                                        }
                                     }
                                 }
                             }
+                            submitSingle(replaceConflict = false)
+                        } else {
+                            fun submitBatch(replaceConflict: Boolean) {
+                                lifecycleOwner.lifecycleScope.launch {
+                                    val result = AliasManager.addMultipleUserAliases(
+                                        context = activity,
+                                        saf = safHelper,
+                                        speciesId = speciesId,
+                                        aliasTexts = cleanedTexts,
+                                        canonical = canonical,
+                                        tilename = tilename,
+                                        replaceConflictIfUserOwned = replaceConflict
+                                    )
+                                    when (result) {
+                                        is AliasManager.BatchAddAliasesResult.Completed -> {
+                                            onAliasAdded(speciesId, canonical, count)
+                                            if (result.skippedUserConflicts.isNotEmpty() && !replaceConflict) {
+                                                val moveDlg = AlertDialog.Builder(activity)
+                                                    .setTitle(R.string.alias_studio_conflict_dialog_title)
+                                                    .setMessage(
+                                                        activity.getString(
+                                                            R.string.alias_studio_conflict_batch_move_message,
+                                                            result.skippedUserConflicts.joinToString("\n• ", prefix = "• "),
+                                                            canonical
+                                                        )
+                                                    )
+                                                    .setNegativeButton(R.string.annuleer, null)
+                                                    .setPositiveButton(R.string.alias_studio_conflict_confirm_move) { _, _ ->
+                                                        submitBatch(replaceConflict = true)
+                                                    }
+                                                    .create()
+                                                moveDlg.show()
+                                                DialogStyler.apply(moveDlg)
+                                            }
+                                        }
+                                        is AliasManager.BatchAddAliasesResult.NothingToAdd -> {
+                                            if (result.skippedUserConflicts.isNotEmpty() && !replaceConflict) {
+                                                val moveDlg = AlertDialog.Builder(activity)
+                                                    .setTitle(R.string.alias_studio_conflict_dialog_title)
+                                                    .setMessage(
+                                                        activity.getString(
+                                                            R.string.alias_studio_conflict_batch_move_message,
+                                                            result.skippedUserConflicts.joinToString("\n• ", prefix = "• "),
+                                                            canonical
+                                                        )
+                                                    )
+                                                    .setNegativeButton(R.string.annuleer, null)
+                                                    .setPositiveButton(R.string.alias_studio_conflict_confirm_move) { _, _ ->
+                                                        submitBatch(replaceConflict = true)
+                                                    }
+                                                    .create()
+                                                moveDlg.show()
+                                                DialogStyler.apply(moveDlg)
+                                            } else {
+                                                android.widget.Toast.makeText(activity, result.reason, android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                        is AliasManager.BatchAddAliasesResult.Error -> {
+                                            android.widget.Toast.makeText(
+                                                activity,
+                                                activity.getString(R.string.alias_beheer_save_failed) + " (${result.message})",
+                                                android.widget.Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    }
+                                }
+                            }
+                            submitBatch(replaceConflict = false)
                         }
-
-                        submit(replaceConflict = false)
                     } catch (ex: Exception) {
-                        Log.w(TAG, "Failed to add alias: ${ex.message}", ex)
+                        Log.w(TAG, "Failed to add alias(es): ${ex.message}", ex)
                     }
                 }
             }

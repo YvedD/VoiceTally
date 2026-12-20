@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="AdaptiveBackdropView">
+        <!-- Drawable resource die zonder vervorming of afsnijden wordt getoond -->
+        <attr name="backdropSrc" format="reference" />
+        <!-- Blur-straal voor de schermvullende sfeer-achtergrondlaag -->
+        <attr name="backdropBlurRadius" format="dimension" />
+        <!-- Subtiele verduistering (0.0 - 1.0) enkel op de geblurde randlaag -->
+        <attr name="backdropDimAlpha" format="float" />
+        <!-- Maximale langste zijde in pixels bij decodering (geheugenbegrenzing) -->
+        <attr name="backdropMaxEdgePx" format="integer" />
+    </declare-styleable>
+</resources>

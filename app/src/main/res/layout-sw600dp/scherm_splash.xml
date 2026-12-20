@@ -4,19 +4,21 @@
     Schermvullende opstartafbeelding geoptimaliseerd voor tablets.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:fitsSystemWindows="true"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/vt5_black">
 
-    <!-- Schermvullende Opstartafbeelding (Tablet) -->
-    <ImageView
+    <!-- Adaptieve schermvullende opstartafbeelding (Tablet: FIT_CENTER + RenderEffect blur-backdrop) -->
+    <com.yvesds.vt5.core.ui.AdaptiveBackdropView
         android:id="@+id/ivSplashLogo"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:contentDescription="@string/app_name"
-        android:scaleType="centerCrop"
-        android:src="@drawable/opstartscherm" />
+        app:backdropBlurRadius="28dp"
+        app:backdropDimAlpha="0.30"
+        app:backdropSrc="@drawable/opstartscherm" />
 
     <!-- AI Layer: BSI-powered oog dat de plaats inneemt bij BSI transitie -->
     <LinearLayout

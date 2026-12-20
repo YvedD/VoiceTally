@@ -86,6 +86,36 @@ object AliasManager {
         data class Error(val message: String) : RemoveAliasResult()
     }
 
+    sealed class BatchAddAliasesResult {
+        data class Completed(
+            val addedTexts: List<String>,
+            val movedFromSpecies: Map<String, String>,
+            val skippedAlreadyPresent: List<String>,
+            val skippedSeedConflicts: List<String>,
+            val skippedUserConflicts: List<String>,
+            val updatedMaster: AliasMaster
+        ) : BatchAddAliasesResult()
+
+        data class NothingToAdd(
+            val reason: String,
+            val skippedAlreadyPresent: List<String> = emptyList(),
+            val skippedSeedConflicts: List<String> = emptyList(),
+            val skippedUserConflicts: List<String> = emptyList()
+        ) : BatchAddAliasesResult()
+
+        data class Error(val message: String) : BatchAddAliasesResult()
+    }
+
+    sealed class BatchRemoveAliasesResult {
+        data class Removed(
+            val removedTexts: List<String>,
+            val updatedMaster: AliasMaster
+        ) : BatchRemoveAliasesResult()
+
+        data object NothingRemoved : BatchRemoveAliasesResult()
+        data class Error(val message: String) : BatchRemoveAliasesResult()
+    }
+
     /* INITIALIZATION: ensure SAF structure and optionally generate initial seed */
     suspend fun initialize(context: Context, saf: SaFStorageHelper): Boolean = withContext(Dispatchers.IO) {
         try {
@@ -298,9 +328,9 @@ object AliasManager {
 
                 // Atomair wegschrijven naar JSON + CBOR + BIN + interne cache
                 val writeResult = AliasMasterIO.writeMasterAndCbor(context, updatedMaster, vt5, saf)
-                if (writeResult == null) {
+                if (writeResult == null || !writeResult.wroteMasterSaf) {
                     AliasCborRebuilder.scheduleRebuild(context, saf, immediate = true)
-                    return@withContext SingleAliasResult.Error("Wegschrijven naar opslag mislukt")
+                    return@withContext SingleAliasResult.Error("Wegschrijven van alias_master.json naar SAF mislukt")
                 }
 
                 val updatedIndex = updatedMaster.toAliasIndex()
@@ -382,14 +412,18 @@ object AliasManager {
                 )
 
                 val writeResult = AliasMasterIO.writeMasterAndCbor(context, updatedMaster, vt5, saf)
-                if (writeResult == null) {
+                if (writeResult == null || !writeResult.wroteMasterSaf) {
                     AliasCborRebuilder.scheduleRebuild(context, saf, immediate = true)
-                    return@withContext RemoveAliasResult.Error("Wegschrijven na verwijderen mislukt")
+                    return@withContext RemoveAliasResult.Error("Wegschrijven van alias_master.json na verwijderen mislukt")
                 }
 
                 val updatedIndex = updatedMaster.toAliasIndex()
                 _indexFlow.value = updatedIndex
                 indexLoaded = true
+
+                if (!writeResult.wroteCborSaf || !writeResult.wroteBinSaf) {
+                    AliasCborRebuilder.scheduleRebuild(context, saf)
+                }
 
                 runCatching {
                     com.yvesds.vt5.features.speech.AliasMatcher.applyIndex(updatedIndex)
@@ -403,6 +437,237 @@ object AliasManager {
         } catch (ex: Exception) {
             Log.e(TAG, "removeSingleUserAlias failed: ${ex.message}", ex)
             RemoveAliasResult.Error(ex.message ?: "Onbekende fout")
+        }
+    }
+
+    /**
+     * Voegt meerdere user_field_training aliassen in één atomaire batch-schrijfoperatie toe
+     * aan [speciesId] (1× JSON + CBOR + BIN + interne cache + in-memory matcher).
+     */
+    suspend fun addMultipleUserAliases(
+        context: Context,
+        saf: SaFStorageHelper,
+        speciesId: String,
+        aliasTexts: List<String>,
+        canonical: String,
+        tilename: String?,
+        replaceConflictIfUserOwned: Boolean = false
+    ): BatchAddAliasesResult = withContext(Dispatchers.IO + NonCancellable) {
+        try {
+            val uniqueByNorm = linkedMapOf<String, String>()
+            for (raw in aliasTexts) {
+                val cleaned = raw.trim()
+                val norm = TextUtils.normalizeLowerNoDiacritics(cleaned)
+                if (cleaned.length >= 2 && norm.isNotBlank() && norm !in uniqueByNorm) {
+                    uniqueByNorm[norm] = cleaned
+                }
+            }
+            if (uniqueByNorm.isEmpty()) {
+                return@withContext BatchAddAliasesResult.NothingToAdd("Geen geldige aliassen geselecteerd")
+            }
+
+            masterWriteMutex.withLock {
+                val vt5 = saf.getVt5DirIfExists()
+                    ?: return@withContext BatchAddAliasesResult.Error("SAF VT5-map niet ingesteld")
+
+                val master = AliasMasterIO.readMasterFromAssets(context, vt5)
+                    ?: AliasMasterIO.readMasterFromBinaries(context, vt5)
+                    ?: return@withContext BatchAddAliasesResult.Error("Alias-master niet gevonden")
+
+                val speciesMap = master.species.associateBy { it.speciesId }.toMutableMap()
+                var targetEntry = speciesMap[speciesId] ?: SpeciesEntry(
+                    speciesId = speciesId,
+                    canonical = canonical.ifBlank { speciesId },
+                    tilename = tilename?.takeIf { it.isNotBlank() },
+                    aliases = emptyList()
+                ).also { speciesMap[speciesId] = it }
+
+                val addedTexts = mutableListOf<String>()
+                val movedFromSpecies = linkedMapOf<String, String>()
+                val skippedAlreadyPresent = mutableListOf<String>()
+                val skippedSeedConflicts = mutableListOf<String>()
+                val skippedUserConflicts = mutableListOf<String>()
+
+                for ((norm, cleanedText) in uniqueByNorm) {
+                    val existingSame = targetEntry.aliases.firstOrNull { it.norm == norm }
+                    if (existingSame != null) {
+                        skippedAlreadyPresent.add(existingSame.text)
+                        continue
+                    }
+
+                    var blockedByConflict = false
+                    var movedFromName: String? = null
+                    for ((otherId, otherEntry) in speciesMap.toMap()) {
+                        if (otherId == speciesId) continue
+                        val conflicting = otherEntry.aliases.firstOrNull { it.norm == norm } ?: continue
+                        val ownerIsSeed = conflicting.source != SOURCE_USER_TRAINING
+
+                        if (ownerIsSeed) {
+                            skippedSeedConflicts.add("${conflicting.text} (${otherEntry.canonical})")
+                            blockedByConflict = true
+                            break
+                        }
+                        if (!replaceConflictIfUserOwned) {
+                            skippedUserConflicts.add("${conflicting.text} (${otherEntry.canonical})")
+                            blockedByConflict = true
+                            break
+                        }
+
+                        val trimmedOther = otherEntry.aliases.filterNot {
+                            it.norm == norm && it.source == SOURCE_USER_TRAINING
+                        }
+                        speciesMap[otherId] = otherEntry.copy(aliases = trimmedOther)
+                        movedFromName = otherEntry.canonical
+                    }
+
+                    if (blockedByConflict) continue
+
+                    val newAlias = generateAliasData(cleanedText, source = SOURCE_USER_TRAINING)
+                    targetEntry = targetEntry.copy(aliases = targetEntry.aliases + newAlias)
+                    speciesMap[speciesId] = targetEntry
+                    addedTexts.add(newAlias.text)
+                    if (movedFromName != null) {
+                        movedFromSpecies[newAlias.text] = movedFromName
+                    }
+                }
+
+                if (addedTexts.isEmpty()) {
+                    val reason = when {
+                        skippedSeedConflicts.isNotEmpty() -> "Geselecteerde alias(sen) zijn beschermde standaardnamen"
+                        skippedUserConflicts.isNotEmpty() -> "Geselecteerde alias(sen) staan al bij een andere soort"
+                        skippedAlreadyPresent.isNotEmpty() -> "Geselecteerde alias(sen) staan al op deze soort"
+                        else -> "Geen wijzigingen om op te slaan"
+                    }
+                    return@withContext BatchAddAliasesResult.NothingToAdd(
+                        reason = reason,
+                        skippedAlreadyPresent = skippedAlreadyPresent,
+                        skippedSeedConflicts = skippedSeedConflicts,
+                        skippedUserConflicts = skippedUserConflicts
+                    )
+                }
+
+                val updatedMaster = master.copy(
+                    version = CURRENT_MASTER_VERSION,
+                    timestamp = Instant.now().toString(),
+                    species = speciesMap.values.sortedBy { it.speciesId }
+                )
+
+                val writeResult = AliasMasterIO.writeMasterAndCbor(context, updatedMaster, vt5, saf)
+                if (writeResult == null || !writeResult.wroteMasterSaf) {
+                    AliasCborRebuilder.scheduleRebuild(context, saf, immediate = true)
+                    return@withContext BatchAddAliasesResult.Error("Wegschrijven van alias_master.json naar SAF mislukt")
+                }
+
+                val updatedIndex = updatedMaster.toAliasIndex()
+                _indexFlow.value = updatedIndex
+                indexLoaded = true
+
+                if (!writeResult.wroteCborSaf || !writeResult.wroteBinSaf) {
+                    AliasCborRebuilder.scheduleRebuild(context, saf)
+                }
+
+                runCatching {
+                    com.yvesds.vt5.features.speech.AliasMatcher.applyIndex(updatedIndex)
+                }
+
+                BatchAddAliasesResult.Completed(
+                    addedTexts = addedTexts,
+                    movedFromSpecies = movedFromSpecies,
+                    skippedAlreadyPresent = skippedAlreadyPresent,
+                    skippedSeedConflicts = skippedSeedConflicts,
+                    skippedUserConflicts = skippedUserConflicts,
+                    updatedMaster = updatedMaster
+                )
+            }
+        } catch (ex: Exception) {
+            Log.e(TAG, "addMultipleUserAliases failed: ${ex.message}", ex)
+            BatchAddAliasesResult.Error(ex.message ?: "Onbekende fout")
+        }
+    }
+
+    /**
+     * Verwijdert meerdere user_field_training aliassen van [speciesId] in één atomaire batch-write.
+     * Seed-aliassen worden nooit verwijderd.
+     */
+    suspend fun removeMultipleUserAliases(
+        context: Context,
+        saf: SaFStorageHelper,
+        speciesId: String,
+        aliasTextsOrNorms: List<String>
+    ): BatchRemoveAliasesResult = withContext(Dispatchers.IO + NonCancellable) {
+        try {
+            val targetNorms = aliasTextsOrNorms
+                .map { TextUtils.normalizeLowerNoDiacritics(it.trim()) }
+                .filter { it.isNotBlank() }
+                .toSet()
+            val targetTextsLower = aliasTextsOrNorms
+                .map { it.trim().lowercase() }
+                .filter { it.isNotBlank() }
+                .toSet()
+            if (targetNorms.isEmpty() && targetTextsLower.isEmpty()) {
+                return@withContext BatchRemoveAliasesResult.NothingRemoved
+            }
+
+            masterWriteMutex.withLock {
+                val vt5 = saf.getVt5DirIfExists()
+                    ?: return@withContext BatchRemoveAliasesResult.Error("SAF VT5-map niet ingesteld")
+
+                val master = AliasMasterIO.readMasterFromAssets(context, vt5)
+                    ?: AliasMasterIO.readMasterFromBinaries(context, vt5)
+                    ?: return@withContext BatchRemoveAliasesResult.Error("Alias-master niet gevonden")
+
+                val speciesMap = master.species.associateBy { it.speciesId }.toMutableMap()
+                val entry = speciesMap[speciesId] ?: return@withContext BatchRemoveAliasesResult.NothingRemoved
+
+                val removedTexts = mutableListOf<String>()
+                val remaining = ArrayList<AliasData>(entry.aliases.size)
+                for (alias in entry.aliases) {
+                    val isUserAlias = alias.source == SOURCE_USER_TRAINING
+                    val matchesTarget = alias.norm in targetNorms || alias.text.trim().lowercase() in targetTextsLower
+                    if (isUserAlias && matchesTarget) {
+                        removedTexts.add(alias.text)
+                    } else {
+                        remaining.add(alias)
+                    }
+                }
+
+                if (removedTexts.isEmpty()) {
+                    return@withContext BatchRemoveAliasesResult.NothingRemoved
+                }
+
+                speciesMap[speciesId] = entry.copy(aliases = remaining)
+                val updatedMaster = master.copy(
+                    version = CURRENT_MASTER_VERSION,
+                    timestamp = Instant.now().toString(),
+                    species = speciesMap.values.sortedBy { it.speciesId }
+                )
+
+                val writeResult = AliasMasterIO.writeMasterAndCbor(context, updatedMaster, vt5, saf)
+                if (writeResult == null || !writeResult.wroteMasterSaf) {
+                    AliasCborRebuilder.scheduleRebuild(context, saf, immediate = true)
+                    return@withContext BatchRemoveAliasesResult.Error("Wegschrijven van alias_master.json na verwijderen mislukt")
+                }
+
+                val updatedIndex = updatedMaster.toAliasIndex()
+                _indexFlow.value = updatedIndex
+                indexLoaded = true
+
+                if (!writeResult.wroteCborSaf || !writeResult.wroteBinSaf) {
+                    AliasCborRebuilder.scheduleRebuild(context, saf)
+                }
+
+                runCatching {
+                    com.yvesds.vt5.features.speech.AliasMatcher.applyIndex(updatedIndex)
+                }
+
+                BatchRemoveAliasesResult.Removed(
+                    removedTexts = removedTexts,
+                    updatedMaster = updatedMaster
+                )
+            }
+        } catch (ex: Exception) {
+            Log.e(TAG, "removeMultipleUserAliases failed: ${ex.message}", ex)
+            BatchRemoveAliasesResult.Error(ex.message ?: "Onbekende fout")
         }
     }
 

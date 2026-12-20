@@ -78,7 +78,14 @@ object AliasVT5BinWriter {
                 return@withContext false
             }
 
-            val wrote = AliasSafWriter.safeWriteToDocument(context, binDoc, fullBytes)
+            val wrote = AliasSafWriter.safeWriteToDocument(
+                context = context,
+                doc = binDoc,
+                data = fullBytes,
+                parentDir = serverdataDir,
+                fileName = ALIAS_BIN_FILE,
+                mimeType = "application/octet-stream"
+            )
             if (wrote) {
                 Log.i(TAG, "writeToBinary: wrote $ALIAS_BIN_FILE (${fullBytes.size} bytes, ${index.json.size} records)")
             } else {

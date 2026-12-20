@@ -75,12 +75,11 @@ object TrektellenAuth {
             raw
         }
 
-    /** Netjes resources vrijgeven. */
+    /** Annuleer lopende requests en ruim idle verbindingen op zonder de singleton-executor te doden. */
     fun shutdown() {
         try {
-            client.dispatcher.executorService.shutdown()
+            client.dispatcher.cancelAll()
             client.connectionPool.evictAll()
-            client.cache?.close()
         } catch (_: Throwable) {
             // best-effort
         }

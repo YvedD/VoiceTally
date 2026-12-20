@@ -18,8 +18,9 @@
         <item name="materialButtonStyle">@style/Widget.VT5.Button</item>
         <item name="materialButtonOutlinedStyle">@style/Widget.VT5.Button.Outlined</item>
 
-        <!-- Globale AlertDialog styling (knopteksten wit, consistent) -->
-        <item name="materialAlertDialogTheme">@style/ThemeOverlay.VT5.MaterialAlertDialog</item>
+        <!-- Globale VT5 Frosted Glass AlertDialog styling (AppCompat + Material3) -->
+        <item name="alertDialogTheme">@style/ThemeOverlay.VT5.GlassAlertDialog</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.VT5.GlassAlertDialog</item>
     </style>
 
     <!-- Splash Screen thema - fullscreen zonder action bar -->

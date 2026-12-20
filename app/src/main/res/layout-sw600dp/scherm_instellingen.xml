@@ -5,12 +5,13 @@
     android:layout_height="match_parent"
     android:fitsSystemWindows="true">
 
-    <ImageView
+    <com.yvesds.vt5.core.ui.AdaptiveBackdropView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:scaleType="centerCrop"
-        android:src="@drawable/settings"
-        android:contentDescription="@null" />
+        android:contentDescription="@null"
+        app:backdropBlurRadius="24dp"
+        app:backdropDimAlpha="0.24"
+        app:backdropSrc="@drawable/settings" />
 
     <View
         android:layout_width="match_parent"
@@ -546,10 +547,6 @@
                                     android:paddingHorizontal="16dp"
                                     android:paddingBottom="16dp"
                                     android:visibility="gone">
-                                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/instellingen_bg_color_label" android:textColor="@color/vt5_on_surface" android:textSize="14sp" />
-                                    <Spinner android:id="@+id/spBackgroundColor" android:layout_width="match_parent" android:layout_height="48dp" android:background="@drawable/vt5_input_background" android:layout_marginBottom="8dp" />
-                                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/instellingen_text_color_label" android:textColor="@color/vt5_on_surface" android:textSize="14sp" />
-                                    <Spinner android:id="@+id/spTextColor" android:layout_width="match_parent" android:layout_height="48dp" android:background="@drawable/vt5_input_background" android:layout_marginBottom="12dp" />
                                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/instellingen_partials_text_color_label" android:textColor="@color/vt5_on_surface" android:textSize="14sp" />
                                     <Spinner android:id="@+id/spPartialsTextColor" android:layout_width="match_parent" android:layout_height="48dp" android:background="@drawable/vt5_input_background" android:layout_marginBottom="8dp" />
                                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/instellingen_unmatched_partials_text_color_label" android:textColor="@color/vt5_on_surface" android:textSize="14sp" />

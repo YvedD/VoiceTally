@@ -3,6 +3,7 @@ package com.yvesds.vt5.features.alias.helpers
 import android.content.Context
 import android.util.Log
 import androidx.core.content.edit
+import androidx.documentfile.provider.DocumentFile
 import com.yvesds.vt5.core.opslag.SaFStorageHelper
 import com.yvesds.vt5.features.alias.AliasManager
 import com.yvesds.vt5.features.speech.AliasMatcher
@@ -52,9 +53,23 @@ object AliasStartupInitializer {
             var source = "assets"
             var master = AliasMasterIO.readMasterFromAssets(appContext, vt5Root)
 
+            // Als assets/alias_master.json ontbreekt of onherstelbaar is, probeer eerst binaries/alias_master.json
+            // zodat gebruikersaliassen behouden blijven voordat een seed-reset ooit mag draaien.
+            if (master == null) {
+                val legacyMaster = AliasMasterIO.readMasterFromBinaries(appContext, vt5Root)
+                if (legacyMaster != null) {
+                    source = "binaries_legacy"
+                    master = legacyMaster
+                }
+            }
+
             // Forceer hergeneratie uit species.json als master ontbreekt of ouder is dan versie 2.2,
-            // maar behoud altijd bestaande user_field_training aliassen!
+            // maar behoud altijd bestaande user_field_training aliassen en maak een backup van een onleesbaar bestand!
             if (master == null || master.version != "2.2") {
+                if (master == null) {
+                    backupUnreadableMasterIfPresent(appContext, vt5Root)
+                }
+
                 val preservedUserAliases: Map<String, List<com.yvesds.vt5.features.alias.AliasData>> =
                     master?.species
                         ?.associate { sp ->
@@ -87,11 +102,6 @@ object AliasStartupInitializer {
                         species = mergedSpecies
                     )
                 }
-            }
-
-            if (master == null) {
-                source = "binaries_legacy"
-                master = AliasMasterIO.readMasterFromBinaries(appContext, vt5Root)
             }
 
             if (master == null) {
@@ -144,6 +154,34 @@ object AliasStartupInitializer {
                 aliasCount = writeResult.aliasCount,
                 builtAtIso = builtAt
             )
+        }
+    }
+
+    /**
+     * Maakt een veilige kopie van een onleesbare `assets/alias_master.json` voordat
+     * een seed-reset het bestand mag overschrijven, zodat gegevens nooit stilzwijgend verdwijnen.
+     */
+    private fun backupUnreadableMasterIfPresent(context: Context, vt5Root: DocumentFile) {
+        try {
+            val assetsDir = vt5Root.findFile("assets")?.takeIf { it.isDirectory } ?: return
+            val existing = assetsDir.findFile("alias_master.json")?.takeIf { it.isFile } ?: return
+            val rawBytes = context.contentResolver.openInputStream(existing.uri)?.use { it.readBytes() }
+            if (rawBytes == null || rawBytes.isEmpty()) return
+
+            val stamp = Instant.now().toString().replace(":", "-").replace(".", "-")
+            val backupName = "alias_master.corrupt_$stamp.json"
+            val backupDoc = assetsDir.createFile("application/json", backupName) ?: return
+            val saved = AliasSafWriter.safeWriteToDocument(
+                context = context,
+                doc = backupDoc,
+                data = rawBytes,
+                parentDir = assetsDir,
+                fileName = backupName,
+                mimeType = "application/json"
+            )
+            Log.w(TAG, "Onleesbare alias_master.json veiliggesteld als $backupName (saved=$saved, bytes=${rawBytes.size})")
+        } catch (ex: Exception) {
+            Log.w(TAG, "Backup van onleesbare alias_master.json mislukt: ${ex.message}", ex)
         }
     }
 }

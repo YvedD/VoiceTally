@@ -176,14 +176,18 @@ object ServerJsonDownloader {
 
     private fun writeText(cr: ContentResolver, uri: Uri, text: String): Boolean =
         try {
-            val stream = cr.openOutputStream(uri, "w") ?: return false
+            val stream = runCatching { cr.openOutputStream(uri, "wt") }.getOrNull()
+                ?: cr.openOutputStream(uri, "rwt")
+                ?: return false
             stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
             true
         } catch (_: Throwable) { false }
 
     private fun writeBin(cr: ContentResolver, uri: Uri, header: ByteBuffer, payload: ByteArray): Boolean =
         try {
-            val stream = cr.openOutputStream(uri, "w") ?: return false
+            val stream = runCatching { cr.openOutputStream(uri, "wt") }.getOrNull()
+                ?: cr.openOutputStream(uri, "rwt")
+                ?: return false
             stream.use { out ->
                 out.write(header.array(), 0, header.limit())
                 out.write(payload)
@@ -255,12 +259,11 @@ object ServerJsonDownloader {
         return baos.toByteArray()
     }
 
-    /** Netjes resources vrijgeven. */
+    /** Annuleer lopende requests en ruim idle verbindingen op zonder de singleton-executor te doden. */
     fun shutdown() {
         try {
-            client.dispatcher.executorService.shutdown()
+            client.dispatcher.cancelAll()
             client.connectionPool.evictAll()
-            client.cache?.close()
         } catch (_: Throwable) {
             // best-effort
         }

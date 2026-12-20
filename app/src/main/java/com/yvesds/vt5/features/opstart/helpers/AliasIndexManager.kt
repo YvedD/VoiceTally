@@ -276,7 +276,9 @@ class AliasIndexManager(
             
             val jsonText = jsonPretty.encodeToString(AliasMasterMeta.serializer(), meta)
             
-            context.contentResolver.openOutputStream(metaDoc.uri, "w")?.use { outputStream ->
+            val outStream = runCatching { context.contentResolver.openOutputStream(metaDoc.uri, "wt") }.getOrNull()
+                ?: context.contentResolver.openOutputStream(metaDoc.uri, "rwt")
+            outStream?.use { outputStream ->
                 outputStream.write(jsonText.toByteArray(Charsets.UTF_8))
                 outputStream.flush()
             }

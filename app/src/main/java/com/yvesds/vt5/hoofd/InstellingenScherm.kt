@@ -175,7 +175,6 @@ class InstellingenScherm : AppCompatActivity() {
             setupServerResponseLoggingToggle()
             setupDiagnosticLogsButton()
             setupAutoAnnotationButton()
-            setupColorSpinners()
             setupPartialsTextColorSpinner()
             setupUnmatchedPartialsTextColorSpinner()
             setupFinalsTextColorSpinner()
@@ -244,62 +243,6 @@ class InstellingenScherm : AppCompatActivity() {
         setupNP(R.id.npLettergroottePartials, PREF_PARTIALS_TEXT_SIZE_SP)
         setupNP(R.id.npLettergrootteFinals, PREF_FINALS_TEXT_SIZE_SP)
         setupNP(R.id.npLettergrootteTegels, PREF_LETTERGROOTTE_TEGELS_SP)
-    }
-
-    private fun setupColorSpinners() {
-        val spBg = findViewById<Spinner>(R.id.spBackgroundColor) ?: return
-        val spText = findViewById<Spinner>(R.id.spTextColor) ?: return
-
-        val bgOptions = UiColorPrefs.getBackgroundOptions(this)
-        val textOptions = UiColorPrefs.getTextOptions(this)
-
-        fun buildAdapter(items: List<UiColorPrefs.ColorOption>, getBg: () -> Int, getText: () -> Int): BaseAdapter {
-            return object : BaseAdapter() {
-                override fun getCount(): Int = items.size
-                override fun getItem(position: Int): Any = items[position]
-                override fun getItemId(position: Int): Long = position.toLong()
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                    val tv = (convertView as? TextView) ?: layoutInflater.inflate(R.layout.item_color_option, parent, false) as TextView
-                    val opt = items[position]
-                    tv.text = opt.label
-                    tv.setBackgroundColor(getBg())
-                    tv.setTextColor(getText())
-                    tv.setPadding(24, 18, 24, 18)
-                    return tv
-                }
-                override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View = getView(position, convertView, parent)
-            }
-        }
-
-        var selectedBg = UiColorPrefs.getBackgroundColor(this)
-        var selectedText = UiColorPrefs.getTextColor(this)
-
-        val bgAdapter = buildAdapter(bgOptions, { selectedBg }, { selectedText })
-        val textAdapter = buildAdapter(textOptions, { selectedBg }, { selectedText })
-
-        spBg.adapter = bgAdapter
-        spText.adapter = textAdapter
-
-        spBg.setSelection(bgOptions.indexOfFirst { it.argb == selectedBg }.coerceAtLeast(0))
-        spText.setSelection(textOptions.indexOfFirst { it.argb == selectedText }.coerceAtLeast(0))
-
-        spBg.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p0: AdapterView<*>?, p1: View?, position: Int, p3: Long) {
-                selectedBg = bgOptions[position].argb
-                UiColorPrefs.setBackgroundColor(this@InstellingenScherm, selectedBg)
-                bgAdapter.notifyDataSetChanged(); textAdapter.notifyDataSetChanged()
-            }
-            override fun onNothingSelected(p0: AdapterView<*>?) {}
-        }
-
-        spText.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p0: AdapterView<*>?, p1: View?, position: Int, p3: Long) {
-                selectedText = textOptions[position].argb
-                UiColorPrefs.setTextColor(this@InstellingenScherm, selectedText)
-                bgAdapter.notifyDataSetChanged(); textAdapter.notifyDataSetChanged()
-            }
-            override fun onNothingSelected(p0: AdapterView<*>?) {}
-        }
     }
 
     private fun setupDoubleTapIncrementButtons() {
