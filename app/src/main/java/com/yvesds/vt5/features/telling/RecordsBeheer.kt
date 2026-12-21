@@ -129,6 +129,9 @@ class RecordsBeheer(
                 }
                 val idLocal = DataUploader.getAndIncrementRecordId(context, tellingId)
                 val nowEpoch = (explicitTijdstipSeconds ?: (System.currentTimeMillis() / 1000L)).toString()
+                val isKrent = runCatching {
+                    com.yvesds.vt5.ai.ModelStore(context).getActiveKrentenSpeciesIds().contains(soortId)
+                }.getOrDefault(false)
 
                 val item = ServerTellingDataItem(
                     idLocal = idLocal,
@@ -143,7 +146,7 @@ class RecordsBeheer(
                     aantal_plus = "0",
                     aantalterug_plus = "0",
                     lokaal_plus = "0",
-                    markeren = "0",
+                    markeren = if (isKrent && amount > 0) "1" else "0",
                     markerenlokaal = "0",
                     geslacht = "",
                     leeftijd = "",

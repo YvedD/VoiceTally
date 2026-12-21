@@ -1,547 +1,751 @@
 package com.yvesds.vt5.features.soort.ui
 
+import android.content.Intent
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.Log
-import android.view.View
+import android.view.HapticFeedbackConstants
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.yvesds.vt5.R
+import com.yvesds.vt5.VT5App
+import com.yvesds.vt5.core.database.VoiceTallyDatabase
 import com.yvesds.vt5.core.opslag.SaFStorageHelper
 import com.yvesds.vt5.core.ui.ProgressDialogHelper
 import com.yvesds.vt5.databinding.SchermSoortSelectieBinding
-import com.yvesds.vt5.features.alias.AliasManager
 import com.yvesds.vt5.features.recent.SpeciesUsageScoreStore
+import com.yvesds.vt5.features.serverdata.helpers.LocalSiteSpeciesStore
 import com.yvesds.vt5.features.serverdata.model.DataSnapshot
 import com.yvesds.vt5.features.serverdata.model.ServerDataCache
 import com.yvesds.vt5.features.telling.TellingSessionManager
 import com.yvesds.vt5.hoofd.InstellingenScherm
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.Normalizer
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * Soort-voorselectie met geoptimaliseerde prestaties:
- * - Efficiënte caching en data-filtering
- * - Verbeterde zoekfunctionaliteit met normalisatie
- * - Geoptimaliseerde UI updates met DiffUtil en payloads
- * - Verminderde GC pressure door object pooling
- * - Sectioned adapter met "recente soorten" bovenaan
- * 
- * UPDATE: Gebruikt nu ALLE unieke soorten uit alias_master.json (via AliasManager)
- * in plaats van site-specifieke filtering. Dit zorgt voor een complete soortenlijst
- * die alle soorten uit site_species.json bevat, ongeacht telpost assignment.
+ * VT5 Glassmorfisch soortselectiescherm met 3-laags soortenbron:
+ * 1. Standaard (snel): soorten van de huidige telpost (`site_species.json` + lokaal gegroeide lijst).
+ * 2. Alle telposten: unie van alle toegewezen telposten + historisch getelde soorten uit Room DB.
+ * 3. Wereldlijst: volledige `species.json` via de gedebouncete zoekbalk (met "Wereldlijst"-badge).
+ *
+ * Alle zware data-voorbereiding, Room-queries en zoeknormalisatie draaien strikt off-Main
+ * (`Dispatchers.IO` / `Dispatchers.Default`).
  */
 class SoortSelectieScherm : AppCompatActivity() {
 
     private lateinit var binding: SchermSoortSelectieBinding
-    private val uiScope = CoroutineScope(Job() + Dispatchers.Main)
-
-    private var telpostId: String? = null
-    private var snapshot: DataSnapshot = DataSnapshot()
-    
-    // SAF helper for alias manager access
     private lateinit var saf: SaFStorageHelper
 
-    // Datamodels
+    private var telpostId: String? = null
+    private var fromTelling: Boolean = false
+    private var alreadyActiveIds: Set<String> = emptySet()
+
+    private var snapshot: DataSnapshot = DataSnapshot()
+    private var initialLoadCompleted: Boolean = false
+
     data class Row(val soortId: String, val naam: String) {
-        // Performance: Lazy cache voor genormaliseerde naam - alleen berekend bij eerste gebruik
-        // Vermijdt onnodige string normalisatie voor items die nooit gezocht worden
         val normalizedName: String by lazy { normalizeString(naam) }
     }
 
-    // Alfabetische basislijst (site-filter toegepast indien beschikbaar)
-    private var baseAlphaRows: List<Row> = emptyList()
-    // Wereldwijde soortenlijst (alle soorten uit species.json, voor uitgebreide zoekfunctie)
-    private var worldSpeciesRows: List<Row> = emptyList()
-    // Set van site species IDs voor snelle lookup
-    private var siteSpeciesIds: Set<String> = emptySet()
-    // Cache voor snelle lookup op ID (inclusief wereldwijde soorten)
-    private var rowsByIdCache = ConcurrentHashMap<String, Row>()
+    private enum class SpeciesScope {
+        TELPOST,
+        ALL_SITES,
+        SELECTED
+    }
 
-    // Recents (subset van baseAlphaRows, meest recent eerst)
-    private var recentRows: List<Row> = emptyList()
-    private val recentIds: Set<String> get() = recentRows.map { it.soortId }.toSet()
+    private data class LoadedSpeciesData(
+        val snapshot: DataSnapshot,
+        val telpostName: String?,
+        val telpostIds: Set<String>,
+        val telpostRows: List<Row>,
+        val allSitesIds: Set<String>,
+        val allSitesRows: List<Row>,
+        val worldRows: List<Row>,
+        val rowsById: Map<String, Row>,
+        val recentOrderedIds: List<String>
+    )
 
-    // Geselecteerde ids
-    private val selectedIds = mutableSetOf<String>()
+    private data class SuggestionResult(
+        val query: String,
+        val items: List<SoortSelectieAdapter.SuggestionRow>
+    )
+
+    // 3-laags soortenlijsten (immutable snapshots na loadData)
+    @Volatile private var telpostSpeciesIds: Set<String> = emptySet()
+    @Volatile private var telpostRows: List<Row> = emptyList()
+    @Volatile private var allSitesSpeciesIds: Set<String> = emptySet()
+    @Volatile private var allSitesRows: List<Row> = emptyList()
+    @Volatile private var worldSpeciesRows: List<Row> = emptyList()
+    @Volatile private var rowsByIdCache: Map<String, Row> = emptyMap()
+
+    // Recente soort-IDs in voorkeursvolgorde
+    private var recentOrderedIds: List<String> = emptyList()
+    // Recente rijen & O(1) lookup set voor de huidige scope
+    private var activeRecentRows: List<Row> = emptyList()
+    private var activeRecentIdsSet: Set<String> = emptySet()
+
+    // UI state
+    private var currentScope: SpeciesScope = SpeciesScope.TELPOST
+    private val selectedIds = LinkedHashSet<String>()
+    private var lastSearchQuery: String = ""
+    private val searchQueryFlow = MutableStateFlow("")
+
+    // Gecachede chip-kleuren
+    private var activeChipTextColor: Int = 0
+    private var inactiveChipTextColor: Int = 0
 
     // Adapters
     private lateinit var gridAdapter: SoortSelectieSectionedAdapter
     private lateinit var suggestAdapter: SoortSelectieAdapter
-
-    // Laatste zoekopdracht voor onResume restore
-    private var lastSearchQuery = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = SchermSoortSelectieBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // Initialize SAF helper for alias manager access
         saf = SaFStorageHelper(this)
+        activeChipTextColor = ContextCompat.getColor(this, R.color.vt5_glass_title_text)
+        inactiveChipTextColor = ContextCompat.getColor(this, R.color.vt5_glass_subtitle_text)
 
-        telpostId = intent.getStringExtra(EXTRA_TELPOST_ID)
+        telpostId = intent.getStringExtra(EXTRA_TELPOST_ID)?.trim()?.takeIf { it.isNotEmpty() }
+        fromTelling = intent.getBooleanExtra(EXTRA_FROM_TELLING, false)
+        alreadyActiveIds = intent.getStringArrayListExtra(EXTRA_ALREADY_ACTIVE_IDS)
+            ?.toHashSet()
+            ?: emptySet()
 
-        // Begin altijd met een lege selectie: alle checkboxes zijn standaard unchecked.
-        // Dit voorkomt dat grote aantallen site-specific soorten automatisch zijn aangevinkt
-        // bij het openen van het scherm. De gebruiker kan zelf items aanvinken.
+        // Start met een schone selectie zodat de gebruiker enkel gewenste soorten aanklikt
         selectedIds.clear()
 
         setupAdapters()
         setupListeners()
+        setupSearchPipeline()
+        updateHeaderAndActionControls()
         loadData()
     }
+
     private fun setupAdapters() {
-        // GRID: sectioned (recents header + items)
         gridAdapter = SoortSelectieSectionedAdapter(
             isSelected = { id -> id in selectedIds },
+            isAlreadyActive = { id -> id in alreadyActiveIds },
             onToggleSpecies = { id, checked, position ->
-                if (checked) selectedIds += id else selectedIds -= id
-                gridAdapter.notifyItemChanged(position, SoortSelectieSectionedAdapter.PAYLOAD_SELECTION)
-
-                // Update suggesties indien zichtbaar
+                if (checked) selectedIds.add(id) else selectedIds.remove(id)
+                if (currentScope == SpeciesScope.SELECTED) {
+                    rebuildGrid()
+                } else {
+                    gridAdapter.notifyItemChanged(position, SoortSelectieSectionedAdapter.PAYLOAD_SELECTION)
+                    updateHeaderState()
+                }
                 updateSuggestionsSelection()
-
-                // Header checkbox updaten (alle recents geselecteerd?)
-                updateHeaderState()
-
-                updateCounter()
+                updateHeaderAndActionControls()
             },
             onToggleAllRecents = { checked ->
                 if (checked) {
-                    selectedIds.addAll(recentIds)
+                    selectedIds.addAll(activeRecentIdsSet)
                 } else {
-                    selectedIds.removeAll(recentIds)
+                    selectedIds.removeAll(activeRecentIdsSet)
                 }
-
-                // Alleen recents-items refreshen + headerstate bijwerken
-                gridAdapter.notifyRecentsSelectionChanged(recentIds)
-
-                // Update suggesties indien zichtbaar
+                gridAdapter.notifySelectionChangedForIds(activeRecentIdsSet)
+                updateHeaderState()
                 updateSuggestionsSelection()
-
-                updateCounter()
+                updateHeaderAndActionControls()
             }
         )
 
-        // Optimalisatie: SpanSizeLookup voor header over volle breedte
         val spanCount = if (resources.configuration.smallestScreenWidthDp >= 600) 3 else 2
         val glm = GridLayoutManager(this, spanCount, RecyclerView.VERTICAL, false).apply {
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int): Int {
-                    return when {
-                        gridAdapter.isHeader(position) -> spanCount // Header over volle breedte
-                        gridAdapter.isFooter(position) -> spanCount // Footer over volle breedte
-                        else -> 1                           // Items in 2 kolommen
+                    return if (gridAdapter.isHeader(position) || gridAdapter.isFooter(position)) {
+                        spanCount
+                    } else {
+                        1
                     }
                 }
             }
         }
-        // Pool instellen voor view recycling
-        binding.rvSoorten?.setItemViewCacheSize(30)
-        binding.rvSoorten?.layoutManager = glm
-        binding.rvSoorten?.setHasFixedSize(true)
-        binding.rvSoorten?.adapter = gridAdapter
 
-        // SUGGESTIES: eenvoudige lijst (zelfde rijlayout)
+        binding.rvSoorten.apply {
+            setItemViewCacheSize(30)
+            layoutManager = glm
+            setHasFixedSize(true)
+            adapter = gridAdapter
+        }
+
         suggestAdapter = SoortSelectieAdapter(
             isSelected = { id -> id in selectedIds },
+            isAlreadyActive = { id -> id in alreadyActiveIds },
             onToggle = { id, checked, position ->
-                if (checked) selectedIds += id else selectedIds -= id
-
-                // Update het item in de suggestielijst
+                if (checked) selectedIds.add(id) else selectedIds.remove(id)
                 suggestAdapter.notifyItemChanged(position, SoortSelectieAdapter.PAYLOAD_SELECTION)
 
-                // Zoek en update het corresponderende item in de grid
-                val idx = gridAdapter.currentList.indexOfFirst {
-                    it is SoortSelectieSectionedAdapter.RowUi.Species && it.item.soortId == id
+                if (currentScope == SpeciesScope.SELECTED) {
+                    rebuildGrid()
+                } else {
+                    gridAdapter.notifySelectionChangedForIds(setOf(id))
+                    updateHeaderState()
                 }
-                if (idx >= 0) gridAdapter.notifyItemChanged(idx, SoortSelectieSectionedAdapter.PAYLOAD_SELECTION)
-
-                // Update header status
-                updateHeaderState()
-                updateCounter()
+                updateHeaderAndActionControls()
             }
         )
 
-        binding.rvSuggesties?.layoutManager = LinearLayoutManager(this)
-        binding.rvSuggesties?.setHasFixedSize(true)
-        binding.rvSuggesties?.adapter = suggestAdapter
-        showSuggestions(false)
+        binding.rvSuggesties.apply {
+            layoutManager = LinearLayoutManager(this@SoortSelectieScherm)
+            setHasFixedSize(false)
+            adapter = suggestAdapter
+        }
+        binding.cardSuggesties.isVisible = false
     }
 
     private fun setupListeners() {
-        binding.btnAnnuleer.setOnClickListener {
+        val cancelAction = {
             setResult(RESULT_CANCELED)
             finish()
         }
+        binding.btnTerug.setOnClickListener { cancelAction() }
+        binding.btnAnnuleer.setOnClickListener { cancelAction() }
 
         binding.btnOk.setOnClickListener {
-            // Pas bij bevestigen de keuze opslaan in de session manager
-            val chosen = ArrayList(selectedIds)
-            TellingSessionManager.setPreselectedSoorten(chosen)
-            val data = intent.apply { putExtra(EXTRA_SELECTED_SOORT_IDS, chosen) }
-            setResult(RESULT_OK, data)
-            finish()
+            confirmSelection()
         }
 
-        // Debounced zoekfunctie (optimalisatie)
-        val searchJob = arrayOfNulls<Job>(1)
+        binding.chipScopeTelpost.setOnClickListener {
+            selectScope(SpeciesScope.TELPOST)
+        }
+        binding.chipScopeAllSites.setOnClickListener {
+            selectScope(SpeciesScope.ALL_SITES)
+        }
+        binding.chipScopeSelected.setOnClickListener {
+            selectScope(SpeciesScope.SELECTED)
+        }
+
+        binding.btnClearSelection.setOnClickListener { view ->
+            if (selectedIds.isEmpty()) return@setOnClickListener
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            val cleared = selectedIds.toSet()
+            selectedIds.clear()
+            if (currentScope == SpeciesScope.SELECTED) {
+                rebuildGrid()
+            } else {
+                gridAdapter.notifySelectionChangedForIds(cleared)
+                updateHeaderState()
+            }
+            updateSuggestionsSelection()
+            updateHeaderAndActionControls()
+        }
+
         binding.etZoek.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) {
                 val query = s?.toString().orEmpty()
                 lastSearchQuery = query
-
-                // Cancel lopende zoekopdracht en start een nieuwe na kleine vertraging
-                searchJob[0]?.cancel()
-                searchJob[0] = uiScope.launch {
-                    updateSuggestions(query)
-                }
+                searchQueryFlow.value = query
             }
+
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
         })
+
+        binding.etZoek.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                hideKeyboard(v)
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    private fun setupSearchPipeline() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                searchQueryFlow
+                    .debounce(120.milliseconds)
+                    .distinctUntilChanged()
+                    .mapLatest { rawQuery ->
+                        val trimmed = rawQuery.trim()
+                        if (trimmed.isEmpty()) {
+                            SuggestionResult("", emptyList())
+                        } else {
+                            SuggestionResult(trimmed, computeSuggestionsOffMain(trimmed))
+                        }
+                    }
+                    .flowOn(Dispatchers.Default)
+                    .collectLatest { result ->
+                        applySuggestionResult(result)
+                    }
+            }
+        }
+    }
+
+    private fun confirmSelection() {
+        val chosen = ArrayList(selectedIds)
+
+        // Zelf-groeiende site_species.json wanneer gestart vanuit MetadataScherm (of niet-Telling).
+        // Vanuit TellingScherm regelt TellingSpeciesManager dit via WorldSpeciesAdder (incl. alias_master + logging).
+        val tid = telpostId
+        if (!fromTelling && !tid.isNullOrBlank() && chosen.isNotEmpty()) {
+            val newForTelpost = chosen.filter { it !in telpostSpeciesIds }
+            if (newForTelpost.isNotEmpty()) {
+                val appContext = applicationContext
+                val safHelper = saf
+                VT5App.appScope.launch(Dispatchers.IO) {
+                    withContext(NonCancellable) {
+                        for (sid in newForTelpost) {
+                            runCatching {
+                                LocalSiteSpeciesStore.addSpeciesForTelpost(appContext, safHelper, tid, sid)
+                            }.onFailure { ex ->
+                                Log.w(TAG, "LocalSiteSpeciesStore update mislukt voor $tid/$sid: ${ex.message}")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!fromTelling) {
+            TellingSessionManager.setPreselectedSoorten(chosen)
+        }
+
+        val data = Intent().apply {
+            putStringArrayListExtra(EXTRA_SELECTED_SOORT_IDS, chosen)
+        }
+        setResult(RESULT_OK, data)
+        finish()
+    }
+
+    private fun selectScope(scope: SpeciesScope) {
+        if (currentScope == scope) return
+        currentScope = scope
+        hideKeyboard(binding.etZoek)
+        updateScopeChipStyles()
+        rebuildGrid()
+        updateEmptyState()
     }
 
     private fun loadData() {
-        uiScope.launch {
+        lifecycleScope.launch {
+            val cached = ServerDataCache.getCachedOrNull()?.takeIf { it.hasSpeciesData() }
+            val dialog = if (cached == null) {
+                ProgressDialogHelper.show(this@SoortSelectieScherm, "Soorten laden…")
+            } else {
+                null
+            }
+
             try {
-                // Fast-path: check cache first without showing dialog
-                val cachedData = ServerDataCache.getCachedOrNull()
-                if (cachedData?.hasSpeciesData() == true) {
-                    // Cache hit - process immediately without dialog
-                    snapshot = cachedData
-                    
-                    // Process data synchronously (it's fast with cached data)
-                    baseAlphaRows = buildAlphaRowsForTelpost()
-                    
-                    // Build site species ID set for quick lookup
-                    siteSpeciesIds = baseAlphaRows.map { it.soortId }.toSet()
-                    
-                    // Build world species list (alle species.json soorten die NIET in site_species zitten)
-                    worldSpeciesRows = buildWorldSpeciesRows()
-                    
-                    // Build ID cache for O(1) lookups (inclusief wereldwijde soorten)
-                    rowsByIdCache.clear()
-                    baseAlphaRows.forEach { row -> rowsByIdCache[row.soortId] = row }
-                    worldSpeciesRows.forEach { row -> rowsByIdCache[row.soortId] = row }
-                    
-                    recentRows = computeRecents(baseAlphaRows)
-                    submitGrid(recents = recentRows, restAlpha = baseAlphaRows.filterNot { it.soortId in recentIds })
-                    updateCounter()
-                    
-                    return@launch
+                val loaded = withContext(Dispatchers.IO) {
+                    val snap = cached ?: ServerDataCache.getOrLoad(this@SoortSelectieScherm)
+                    val roomSpeciesIds = runCatching {
+                        VoiceTallyDatabase.getDatabase(this@SoortSelectieScherm)
+                            .tellingDao()
+                            .getAllUniqueSpeciesIds()
+                    }.getOrDefault(emptyList())
+
+                    val prefLimit = InstellingenScherm.getMaxFavorieten(this@SoortSelectieScherm)
+                    val recentIds = SpeciesUsageScoreStore.getTopSpeciesIds(
+                        this@SoortSelectieScherm,
+                        limit = if (prefLimit == InstellingenScherm.MAX_FAVORIETEN_ALL) 0 else prefLimit
+                    )
+
+                    withContext(Dispatchers.Default) {
+                        prepareSpeciesLayers(snap, telpostId, roomSpeciesIds, recentIds)
+                    }
                 }
 
-                // Slow-path: need to load from storage
-                val dialog = ProgressDialogHelper.show(this@SoortSelectieScherm, "Soorten laden...")
+                snapshot = loaded.snapshot
+                telpostSpeciesIds = loaded.telpostIds
+                telpostRows = loaded.telpostRows
+                allSitesSpeciesIds = loaded.allSitesIds
+                allSitesRows = loaded.allSitesRows
+                worldSpeciesRows = loaded.worldRows
+                rowsByIdCache = loaded.rowsById
+                recentOrderedIds = loaded.recentOrderedIds
 
-                try {
-                    snapshot = withContext(Dispatchers.IO) {
-                        ServerDataCache.getOrLoad(this@SoortSelectieScherm)
+                binding.tvSubtitle.text = loaded.telpostName
+                    ?.takeIf { it.isNotBlank() }
+                    ?: getString(R.string.soort_subtitel_default)
+
+                // Als de huidige telpost geen eigen site_species heeft, schakel automatisch naar Alle telposten
+                currentScope = if (telpostRows.isNotEmpty()) {
+                    SpeciesScope.TELPOST
+                } else {
+                    SpeciesScope.ALL_SITES
+                }
+
+                initialLoadCompleted = true
+                updateHeaderAndActionControls()
+                rebuildGrid()
+
+                if (lastSearchQuery.isNotBlank()) {
+                    val refreshed = withContext(Dispatchers.Default) {
+                        SuggestionResult(lastSearchQuery.trim(), computeSuggestionsOffMain(lastSearchQuery.trim()))
                     }
+                    applySuggestionResult(refreshed)
+                }
 
-                    // Basislijst opbouwen en sorteren
-                    baseAlphaRows = buildAlphaRowsForTelpost()
-                    
-                    // Build site species ID set for quick lookup
-                    siteSpeciesIds = baseAlphaRows.map { it.soortId }.toSet()
-                    
-                    // Build world species list (alle species.json soorten die NIET in site_species zitten)
-                    worldSpeciesRows = buildWorldSpeciesRows()
-
-                    // ID cache opbouwen voor snelle lookup (inclusief wereldwijde soorten)
-                    rowsByIdCache.clear()
-                    baseAlphaRows.forEach { row -> rowsByIdCache[row.soortId] = row }
-                    worldSpeciesRows.forEach { row -> rowsByIdCache[row.soortId] = row }
-
-                    // Recents berekenen
-                    recentRows = computeRecents(baseAlphaRows)
-
-                    // Submit naar grid
-                    submitGrid(recents = recentRows, restAlpha = baseAlphaRows.filterNot { it.soortId in recentIds })
-                    updateCounter()
-
-                    if (baseAlphaRows.isEmpty()) {
-                        Toast.makeText(this@SoortSelectieScherm, getString(R.string.soort_no_species_download), Toast.LENGTH_LONG).show()
-                    }
-                } finally {
-                    dialog.dismiss()
+                if (allSitesRows.isEmpty() && worldSpeciesRows.isEmpty()) {
+                    Toast.makeText(
+                        this@SoortSelectieScherm,
+                        getString(R.string.soort_no_species_download),
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Error loading data", e)
-                Toast.makeText(this@SoortSelectieScherm, getString(R.string.soort_error_loading, e.message ?: ""), Toast.LENGTH_LONG).show()
+                Log.e(TAG, "loadData failed: ${e.message}", e)
+                Toast.makeText(
+                    this@SoortSelectieScherm,
+                    getString(R.string.soort_error_loading, e.message ?: ""),
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                ProgressDialogHelper.dismissSafely(dialog)
             }
         }
     }
 
     /**
-     * Build alphabetically sorted species list.
-     * 
-     * NEW: Uses ALL unique species from alias_master.json (via AliasManager)
-     * instead of filtering by telpost. This provides the complete "truth list"
-     * of all species from site_species.json regardless of site assignment.
-     * 
-     * Performance: Runs synchronously but data is already loaded in memory
-     * by AliasManager (loaded during MetadataScherm background preload).
+     * Bouwt de 3 soortenlagen volledig off-Main op:
+     * 1. Huidige telpost (`siteSpeciesBySite[telpostId]`)
+     * 2. Alle telposten (unie van `siteSpeciesBySite.values` + historische Room-soorten)
+     * 3. Wereldlijst (resterende soorten uit `species.json`)
      */
-    private suspend fun buildAlphaRowsForTelpost(): List<Row> = withContext(Dispatchers.IO) {
-        // Try to get all species from alias index first (preferred source)
-        val aliasSpecies = try {
-            AliasManager.getAllSpeciesFromIndex(this@SoortSelectieScherm, saf)
-        } catch (ex: Exception) {
-            Log.w(TAG, "Failed to get species from alias index: ${ex.message}")
-            emptyMap()
+    private fun prepareSpeciesLayers(
+        snap: DataSnapshot,
+        currentTelpostId: String?,
+        roomSpeciesIds: List<String>,
+        recentIds: List<String>
+    ): LoadedSpeciesData {
+        val speciesById = snap.speciesById
+        val allRowsById = HashMap<String, Row>(speciesById.size)
+        speciesById.forEach { (id, sp) ->
+            allRowsById[id] = Row(id, sp.soortnaam)
         }
-        
-        // If alias index has species, use that as the source of truth
-        val base = if (aliasSpecies.isNotEmpty()) {
-            ArrayList<Row>(aliasSpecies.size).apply {
-                aliasSpecies.forEach { (sid, naam) ->
-                    add(Row(sid, naam))
+
+        // Laag 1: huidige telpost
+        val telpostIds = LinkedHashSet<String>()
+        if (!currentTelpostId.isNullOrBlank()) {
+            snap.siteSpeciesBySite[currentTelpostId]?.forEach { item ->
+                if (item.soortid in allRowsById) {
+                    telpostIds.add(item.soortid)
                 }
             }
+        }
+        val telpostList = telpostIds
+            .mapNotNull { allRowsById[it] }
+            .sortedBy { it.naam.lowercase(Locale.ROOT) }
+
+        // Laag 2: unie van alle telposten + historisch getelde Room-soorten
+        val allSiteIds = LinkedHashSet<String>(telpostIds.size + roomSpeciesIds.size + 64)
+        allSiteIds.addAll(telpostIds)
+        snap.siteSpeciesBySite.values.forEach { list ->
+            list.forEach { item ->
+                if (item.soortid in allRowsById) {
+                    allSiteIds.add(item.soortid)
+                }
+            }
+        }
+        roomSpeciesIds.forEach { sid ->
+            if (sid in allRowsById) {
+                allSiteIds.add(sid)
+            }
+        }
+
+        val allSitesList: List<Row>
+        val worldList: List<Row>
+        if (allSiteIds.isNotEmpty()) {
+            allSitesList = allSiteIds
+                .mapNotNull { allRowsById[it] }
+                .sortedBy { it.naam.lowercase(Locale.ROOT) }
+            worldList = allRowsById.values
+                .filter { it.soortId !in allSiteIds }
+                .sortedBy { it.naam.lowercase(Locale.ROOT) }
         } else {
-            // Fallback to snapshot.speciesById (all species, no filtering)
-            ArrayList<Row>(snapshot.speciesById.size).apply {
-                snapshot.speciesById.values.forEach { 
-                    add(Row(it.soortid, it.soortnaam)) 
-                }
-            }
+            // Veilige fallback wanneer er helemaal geen site_species of Room-historiek aanwezig is
+            allSitesList = allRowsById.values.sortedBy { it.naam.lowercase(Locale.ROOT) }
+            worldList = emptyList()
         }
 
-        // Sort by pre-computed lowercase to avoid repeated lowercase() calls
-        return@withContext base.sortedBy { it.naam.lowercase() }
-    }
+        val telpostName = currentTelpostId?.let { snap.sitesById[it]?.telpostnaam }
 
-    /**
-     * Build world species list from species.json (snapshot.speciesById).
-     * 
-     * Contains ONLY species that are NOT in the site species list (siteSpeciesIds).
-     * This allows the search function to extend beyond site-specific species
-     * when no match is found in the site species list.
-     * 
-     * Performance: O(n) filter but cached in memory for fast search.
-     */
-    private fun buildWorldSpeciesRows(): List<Row> {
-        // Filter species.json to exclude those already in site_species, map to Row and sort
-        return snapshot.speciesById.values
-            .filter { it.soortid !in siteSpeciesIds }
-            .map { Row(it.soortid, it.soortnaam) }
-            .sortedBy { it.naam.lowercase() }
-    }
-
-    /**
-     * Check if a row matches the normalized search query.
-     */
-    private fun matchesQuery(row: Row, normalizedQuery: String): Boolean {
-        return row.normalizedName.contains(normalizedQuery) || 
-               row.soortId.lowercase().contains(normalizedQuery)
-    }
-
-    private fun computeRecents(baseAlpha: List<Row>): List<Row> {
-        val prefLimit = InstellingenScherm.getMaxFavorieten(this)
-        val recentsOrderedIds = SpeciesUsageScoreStore.getTopSpeciesIds(
-            this,
-            limit = if (prefLimit == InstellingenScherm.MAX_FAVORIETEN_ALL) 0 else prefLimit
+        return LoadedSpeciesData(
+            snapshot = snap,
+            telpostName = telpostName,
+            telpostIds = telpostIds,
+            telpostRows = telpostList,
+            allSitesIds = allSiteIds,
+            allSitesRows = allSitesList,
+            worldRows = worldList,
+            rowsById = allRowsById,
+            recentOrderedIds = recentIds
         )
+    }
 
-        // Pre-allocate result list with expected size
-        val result = ArrayList<Row>(recentsOrderedIds.size.coerceAtMost(baseAlpha.size))
+    private fun computeSuggestionsOffMain(query: String): List<SoortSelectieAdapter.SuggestionRow> {
+        val normalizedQuery = normalizeString(query)
+        if (normalizedQuery.isEmpty()) return emptyList()
 
-        // Use the cached rowsByIdCache for O(1) lookups if available, otherwise build temporary map
-        if (rowsByIdCache.isNotEmpty()) {
-            recentsOrderedIds.forEach { id ->
-                rowsByIdCache[id]?.let { result.add(it) }
-            }
-        } else {
-            // Fallback: build temporary map (should rarely happen)
-            val byId = baseAlpha.associateBy { it.soortId }
-            recentsOrderedIds.forEach { id ->
-                byId[id]?.let { result.add(it) }
+        val maxResults = 16
+        val results = ArrayList<SoortSelectieAdapter.SuggestionRow>(maxResults)
+        val seenIds = HashSet<String>(maxResults * 2)
+
+        // 1. Eerst huidige telpost (hoogste relevantie)
+        for (row in telpostRows) {
+            if (matchesQuery(row, normalizedQuery) && seenIds.add(row.soortId)) {
+                results.add(SoortSelectieAdapter.SuggestionRow(row, isWorldSpecies = false))
+                if (results.size >= maxResults) return results
             }
         }
 
-        return result
+        // 2. Daarna overige telposten + Room-historiek
+        for (row in allSitesRows) {
+            if (row.soortId !in seenIds && matchesQuery(row, normalizedQuery) && seenIds.add(row.soortId)) {
+                results.add(SoortSelectieAdapter.SuggestionRow(row, isWorldSpecies = false))
+                if (results.size >= maxResults) return results
+            }
+        }
+
+        // 3. Tot slot volledige wereldlijst (species.json) met Wereldlijst-badge
+        for (row in worldSpeciesRows) {
+            if (row.soortId !in seenIds && matchesQuery(row, normalizedQuery) && seenIds.add(row.soortId)) {
+                results.add(SoortSelectieAdapter.SuggestionRow(row, isWorldSpecies = true))
+                if (results.size >= maxResults) return results
+            }
+        }
+
+        return results
     }
 
-    private fun submitGrid(recents: List<Row>, restAlpha: List<Row>) {
-        // Pre-allocate list with known capacity to avoid resizing
+    private fun applySuggestionResult(result: SuggestionResult) {
+        if (result.query.isEmpty()) {
+            suggestAdapter.submitList(emptyList())
+            binding.cardSuggesties.isVisible = false
+            updateEmptyState()
+            return
+        }
+
+        suggestAdapter.submitList(result.items)
+        binding.cardSuggesties.isVisible = result.items.isNotEmpty()
+        updateEmptyState(hasSearchQuery = true, searchHasResults = result.items.isNotEmpty())
+    }
+
+    private fun rebuildGrid() {
+        when (currentScope) {
+            SpeciesScope.SELECTED -> {
+                activeRecentRows = emptyList()
+                activeRecentIdsSet = emptySet()
+
+                val chosenRows = selectedIds
+                    .mapNotNull { rowsByIdCache[it] }
+                    .sortedBy { it.naam.lowercase(Locale.ROOT) }
+                val items = chosenRows.map { SoortSelectieSectionedAdapter.RowUi.Species(it) }
+                gridAdapter.submitList(items)
+            }
+
+            SpeciesScope.TELPOST, SpeciesScope.ALL_SITES -> {
+                val baseRows = if (currentScope == SpeciesScope.TELPOST) telpostRows else allSitesRows
+                val scopeIds = if (currentScope == SpeciesScope.TELPOST) {
+                    telpostSpeciesIds
+                } else {
+                    if (allSitesSpeciesIds.isNotEmpty()) allSitesSpeciesIds else rowsByIdCache.keys
+                }
+
+                val recents = ArrayList<Row>(recentOrderedIds.size.coerceAtMost(baseRows.size))
+                val recentsSet = HashSet<String>()
+                for (id in recentOrderedIds) {
+                    if (id in scopeIds) {
+                        val row = rowsByIdCache[id]
+                        if (row != null && recentsSet.add(id)) {
+                            recents.add(row)
+                        }
+                    }
+                }
+
+                activeRecentRows = recents
+                activeRecentIdsSet = recentsSet
+
+                val restAlpha = if (recentsSet.isEmpty()) {
+                    baseRows
+                } else {
+                    baseRows.filterNot { it.soortId in recentsSet }
+                }
+
+                submitSectionedGrid(recents, restAlpha)
+            }
+        }
+        updateEmptyState()
+    }
+
+    private fun submitSectionedGrid(recents: List<Row>, restAlpha: List<Row>) {
         val estimatedSize = if (recents.isNotEmpty()) {
-            recents.size + restAlpha.size + 2 // +2 for header and footer
+            recents.size + restAlpha.size + 2
         } else {
             restAlpha.size
         }
         val items = ArrayList<SoortSelectieSectionedAdapter.RowUi>(estimatedSize)
 
         if (recents.isNotEmpty()) {
-            // Check if all recents are selected (optimized with any { } short-circuit)
-            val allSel = !recents.any { !selectedIds.contains(it.soortId) }
-
-            // Header voor recente items
-            items.add(SoortSelectieSectionedAdapter.RowUi.RecentsHeader(recentsCount = recents.size, allSelected = allSel))
-
-            // Recente items als speciale visuele groep (direct add to avoid intermediate list)
+            val allSel = recents.all { it.soortId in selectedIds }
+            items.add(
+                SoortSelectieSectionedAdapter.RowUi.RecentsHeader(
+                    recentsCount = recents.size,
+                    allSelected = allSel
+                )
+            )
             recents.forEach { items.add(SoortSelectieSectionedAdapter.RowUi.RecenteSpecies(it)) }
-
-            // Footer divider voor afsluiting van recente groep
-            items.add(SoortSelectieSectionedAdapter.RowUi.RecentsFooter)
+            items.add(SoortSelectieSectionedAdapter.RowUi.RecentsFooter(remainingCount = restAlpha.size))
         }
 
-        // Rest van de items zoals gewoonlijk (direct add to avoid intermediate list)
         restAlpha.forEach { items.add(SoortSelectieSectionedAdapter.RowUi.Species(it)) }
-
         gridAdapter.submitList(items)
     }
-    /**
-     * Normaliseert een string voor insensitive zoeken
-     * - lowercase
-     * - diacritics verwijderen
-     * - trim en extra spaces verwijderen
-     */
-    private fun updateSuggestions(q: String) {
-        val text = q.trim()
-        if (text.isEmpty()) {
-            suggestAdapter.submitList(emptyList())
-            showSuggestions(false)
-            // rebuild grid (recents + rest) zodat header-state klopt
-            // Optimize: avoid creating intermediate filtered list
-            val restAlpha = if (recentIds.isEmpty()) {
-                baseAlphaRows
-            } else {
-                baseAlphaRows.filterNot { it.soortId in recentIds }
-            }
-            submitGrid(recentRows, restAlpha)
-            updateCounter()
-            return
-        }
 
-        // Normaliseren voor case-insensitive en diacritiek-insensitive zoeken
-        val normalizedQuery = normalizeString(text)
-
-        val max = 12
-        // Pre-allocate result list to avoid resizing
-        val filtered = ArrayList<Row>(max)
-        
-        // Eerst zoeken in site_species (baseAlphaRows)
-        for (row in baseAlphaRows) {
-            if (matchesQuery(row, normalizedQuery)) {
-                filtered.add(row)
-                if (filtered.size >= max) break
-            }
+    private fun updateHeaderState() {
+        val idx = gridAdapter.currentList.indexOfFirst {
+            it is SoortSelectieSectionedAdapter.RowUi.RecentsHeader
         }
-        
-        // Als er niet genoeg resultaten zijn, ook zoeken in de wereldlijst (species.json)
-        if (filtered.size < max) {
-            for (row in worldSpeciesRows) {
-                if (matchesQuery(row, normalizedQuery)) {
-                    filtered.add(row)
-                    if (filtered.size >= max) break
-                }
-            }
-        }
+        if (idx < 0) return
 
-        suggestAdapter.submitList(filtered)
-        showSuggestions(filtered.isNotEmpty())
-        updateCounter()
+        val current = gridAdapter.currentList[idx] as? SoortSelectieSectionedAdapter.RowUi.RecentsHeader
+            ?: return
+        val allRecentsSelected = activeRecentIdsSet.isNotEmpty() && activeRecentIdsSet.all { it in selectedIds }
+
+        if (current.allSelected != allRecentsSelected) {
+            val updatedList = gridAdapter.currentList.toMutableList().apply {
+                set(idx, current.copy(allSelected = allRecentsSelected))
+            }
+            gridAdapter.submitList(updatedList)
+        }
     }
 
-    /**
-     * Update de selectiestatus in suggesties (indien zichtbaar)
-     */
     private fun updateSuggestionsSelection() {
-        if (binding.rvSuggesties.isVisible) {
+        if (binding.cardSuggesties.isVisible) {
             for (i in 0 until suggestAdapter.itemCount) {
                 suggestAdapter.notifyItemChanged(i, SoortSelectieAdapter.PAYLOAD_SELECTION)
             }
         }
     }
 
-    /**
-     * Update de header checkbox status op basis van selecties
-     */
-    private fun updateHeaderState() {
-        val idx = gridAdapter.currentList.indexOfFirst { it is SoortSelectieSectionedAdapter.RowUi.RecentsHeader }
-        if (idx >= 0) {
-            val allRecentsSelected = recentIds.isNotEmpty() && recentIds.all { it in selectedIds }
-            val header = (gridAdapter.currentList[idx] as? SoortSelectieSectionedAdapter.RowUi.RecentsHeader)?.copy(allSelected = allRecentsSelected)
-                ?: return
+    private fun updateHeaderAndActionControls() {
+        val selCount = selectedIds.size
+        binding.tvTeller.text = getString(R.string.soort_teller_badge, selCount)
 
-            // Update alleen als status veranderd is
-            val current = gridAdapter.currentList[idx] as? SoortSelectieSectionedAdapter.RowUi.RecentsHeader
-            if (current?.allSelected != header.allSelected) {
-                val updatedList = gridAdapter.currentList.toMutableList().apply {
-                    set(idx, header)
-                }
-                gridAdapter.submitList(updatedList)
-                gridAdapter.notifyItemChanged(idx, SoortSelectieSectionedAdapter.PAYLOAD_HEADER_STATE)
+        binding.chipScopeTelpost.isVisible = telpostRows.isNotEmpty()
+        binding.chipScopeTelpost.text = getString(R.string.soort_scope_telpost, telpostRows.size)
+        binding.chipScopeAllSites.text = getString(R.string.soort_scope_all_sites, allSitesRows.size)
+        binding.chipScopeSelected.text = getString(R.string.soort_scope_selected, selCount)
+        binding.btnClearSelection.isVisible = selCount > 0
+
+        updateScopeChipStyles()
+
+        binding.btnOk.text = when {
+            fromTelling && selCount > 0 -> getString(R.string.soort_btn_add_count, selCount)
+            fromTelling -> getString(R.string.soort_btn_add)
+            selCount > 0 -> getString(R.string.soort_btn_start_count, selCount)
+            else -> getString(R.string.verder)
+        }
+    }
+
+    private fun updateScopeChipStyles() {
+        applyChipStyle(binding.chipScopeTelpost, currentScope == SpeciesScope.TELPOST)
+        applyChipStyle(binding.chipScopeAllSites, currentScope == SpeciesScope.ALL_SITES)
+        applyChipStyle(binding.chipScopeSelected, currentScope == SpeciesScope.SELECTED)
+    }
+
+    private fun applyChipStyle(chip: TextView, active: Boolean) {
+        chip.setBackgroundResource(
+            if (active) R.drawable.bg_vt5_glass_chip_active else R.drawable.bg_vt5_glass_chip_inactive
+        )
+        chip.setTextColor(if (active) activeChipTextColor else inactiveChipTextColor)
+    }
+
+    private fun updateEmptyState(
+        hasSearchQuery: Boolean = lastSearchQuery.isNotBlank(),
+        searchHasResults: Boolean = suggestAdapter.itemCount > 0
+    ) {
+        when {
+            hasSearchQuery && !searchHasResults -> {
+                binding.tvEmptyState.setText(R.string.soort_empty_search)
+                binding.tvEmptyState.isVisible = true
+            }
+            !hasSearchQuery && currentScope == SpeciesScope.SELECTED && selectedIds.isEmpty() -> {
+                binding.tvEmptyState.setText(R.string.soort_empty_selected)
+                binding.tvEmptyState.isVisible = true
+            }
+            else -> {
+                binding.tvEmptyState.isVisible = false
             }
         }
     }
 
-    private fun showSuggestions(visible: Boolean) {
-        binding.rvSuggesties?.visibility = if (visible) View.VISIBLE else View.GONE
-        binding.dividerTop?.visibility = if (visible) View.VISIBLE else View.GONE
-        binding.dividerBottom?.visibility = if (visible) View.VISIBLE else View.GONE
+    private fun matchesQuery(row: Row, normalizedQuery: String): Boolean {
+        return row.normalizedName.contains(normalizedQuery) ||
+            row.soortId.lowercase(Locale.ROOT).contains(normalizedQuery)
+    }
+
+    private fun hideKeyboard(view: android.view.View) {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(view.windowToken, 0)
     }
 
     override fun onResume() {
         super.onResume()
+        if (!initialLoadCompleted || lastSearchQuery.isNotBlank()) return
 
-        // Alleen refreshen wanneer er geen zoekfilter actief is
-        if (lastSearchQuery.isEmpty() && this::gridAdapter.isInitialized) {
-            // baseAlphaRows en recentRows horen al in memory te staan; we berekenen recents opnieuw
-            uiScope.launch {
-                // Recente items ophalen en bijwerken
-                recentRows = computeRecents(baseAlphaRows)
-                
-                // Performance: avoid filtering when no recents, use Set lookup for O(1) instead of O(n)
-                val restAlpha = if (recentIds.isEmpty()) {
-                    baseAlphaRows
-                } else {
-                    baseAlphaRows.filterNot { it.soortId in recentIds }
-                }
-                
-                submitGrid(recents = recentRows, restAlpha = restAlpha)
-                updateCounter()
+        lifecycleScope.launch {
+            val refreshedRecents = withContext(Dispatchers.IO) {
+                val prefLimit = InstellingenScherm.getMaxFavorieten(this@SoortSelectieScherm)
+                SpeciesUsageScoreStore.getTopSpeciesIds(
+                    this@SoortSelectieScherm,
+                    limit = if (prefLimit == InstellingenScherm.MAX_FAVORIETEN_ALL) 0 else prefLimit
+                )
+            }
+            if (refreshedRecents != recentOrderedIds) {
+                recentOrderedIds = refreshedRecents
+                rebuildGrid()
             }
         }
     }
 
-    private fun updateCounter() {
-        val totaal = gridAdapter.currentList.count { it is SoortSelectieSectionedAdapter.RowUi.Species }
-        val sel = selectedIds.size
-        binding.tvTeller.text = getString(R.string.soort_selection_info, totaal, sel)
-    }
-
     companion object {
-        /**
-         * Normaliseert een string voor zoekdoeleinden
-         * - lowercase
-         * - diacritical marks verwijderen
-         * - spaties normaliseren
-         */
         private const val TAG = "SoortSelectieScherm"
         const val EXTRA_TELPOST_ID = "extra_telpost_id"
         const val EXTRA_SELECTED_SOORT_IDS = "extra_selected_soort_ids"
+        const val EXTRA_ALREADY_ACTIVE_IDS = "extra_already_active_ids"
+        const val EXTRA_FROM_TELLING = "extra_from_telling"
+
+        private val COMBINING_DIACRITICS_REGEX = "\\p{InCombiningDiacriticalMarks}+".toRegex()
+        private val WHITESPACE_REGEX = "\\s+".toRegex()
 
         fun normalizeString(text: String): String {
             return Normalizer.normalize(text, Normalizer.Form.NFD)
-                .replace("\\p{InCombiningDiacriticalMarks}+".toRegex(), "")
+                .replace(COMBINING_DIACRITICS_REGEX, "")
                 .lowercase(Locale.getDefault())
                 .trim()
-                .replace("\\s+".toRegex(), " ")
+                .replace(WHITESPACE_REGEX, " ")
         }
     }
 }

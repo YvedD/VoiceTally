@@ -43,6 +43,7 @@ class TellingUiManager(
     var onTileDoubleTapCallback: ((Int) -> Unit)? = null
     var onTileLongPressCallback: ((Int) -> Unit)? = null
     var onAddSoortenCallback: (() -> Unit)? = null
+    var onOpenAliasStudioCallback: (() -> Unit)? = null
     var onAfrondenCallback: (() -> Unit)? = null
     var onSaveCloseCallback: ((List<TellingScherm.SoortRow>) -> Unit)? = null
     var onOpenSettingsCallback: (() -> Unit)? = null
@@ -50,6 +51,7 @@ class TellingUiManager(
     var onMasterClientConnectionCallback: (() -> Unit)? = null
     var onShowMasterQrCallback: (() -> Unit)? = null
     var onBirdNetCallback: (() -> Unit)? = null
+    var onInfoTellingCallback: (() -> Unit)? = null
 
     /**
      * Setup partials RecyclerView with tap handling.
@@ -189,7 +191,7 @@ class TellingUiManager(
     fun setBirdNetDetectionsVisible(visible: Boolean) {
         val visibility = if (visible) android.view.View.VISIBLE else android.view.View.GONE
         binding.cardBirdNetDetections.visibility = visibility
-        binding.labelBirdNet?.visibility = visibility
+        binding.labelBirdNet.visibility = visibility
     }
 
     /**
@@ -198,6 +200,10 @@ class TellingUiManager(
     fun setupButtons() {
         binding.btnAddSoorten.setOnClickListener {
             onAddSoortenCallback?.invoke()
+        }
+
+        binding.btnAliasStudio.setOnClickListener {
+            onOpenAliasStudioCallback?.invoke()
         }
 
         binding.btnAfronden.setOnClickListener {
@@ -209,24 +215,28 @@ class TellingUiManager(
             onSaveCloseCallback?.invoke(current)
         }
 
-        binding.btnOpenSettings?.setOnClickListener {
+        binding.btnOpenSettings.setOnClickListener {
             onOpenSettingsCallback?.invoke()
         }
 
-        binding.btnToggleAlarm?.setOnClickListener {
+        binding.btnToggleAlarm.setOnClickListener {
             onToggleAlarmCallback?.invoke()
         }
 
-        binding.btnMasterClientConnection?.setOnClickListener {
+        binding.btnMasterClientConnection.setOnClickListener {
             onMasterClientConnectionCallback?.invoke()
         }
 
-        binding.btnShowMasterQr?.setOnClickListener {
+        binding.btnShowMasterQr.setOnClickListener {
             onShowMasterQrCallback?.invoke()
         }
 
-        binding.btnBirdNet?.setOnClickListener {
+        binding.btnBirdNet.setOnClickListener {
             onBirdNetCallback?.invoke()
+        }
+
+        binding.btnInfoTelling.setOnClickListener {
+            onInfoTellingCallback?.invoke()
         }
     }
 

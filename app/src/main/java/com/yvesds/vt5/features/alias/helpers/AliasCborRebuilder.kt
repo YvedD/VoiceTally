@@ -210,6 +210,12 @@ object AliasCborRebuilder {
             } catch (ex: Exception) {
                 Log.w(TAG, "Failed to update internal cache after rebuildCborCache: ${ex.message}")
             }
+
+            runCatching {
+                com.yvesds.vt5.features.alias.AliasManager.publishIndex(index)
+            }.onFailure {
+                Log.w(TAG, "Failed to publish rebuilt index to AliasManager: ${it.message}")
+            }
             
             Log.i(TAG, "Rebuilt CBOR+BIN cache: ${index.json.size} records, ${gzipped.size} bytes compressed (safCbor=$wroteSaf, safBin=$wroteBin)")
         } catch (ex: Exception) {

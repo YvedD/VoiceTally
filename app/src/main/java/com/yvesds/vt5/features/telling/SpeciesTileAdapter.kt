@@ -1,8 +1,10 @@
 package com.yvesds.vt5.features.telling
 
+import android.annotation.SuppressLint
 import android.graphics.Color
 import android.util.TypedValue
 import android.view.GestureDetector
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.ViewGroup
@@ -18,7 +20,8 @@ import com.yvesds.vt5.hoofd.InstellingenScherm
  * - Efficiënt DiffUtil met payloads voor alleen aantal-wijzigingen
  * - ViewHolder pattern met bindingadapter pattern
  * - Stabiele IDs voor betere animaties
- * - Lettergrootte is nu configureerbaar via InstellingenScherm (gecached voor performance)
+ * - Herstelde ripple-feedback en haptiek zonder dubbele performClick()
+ * - Optionele uitschakeling van double-tap voor 0ms single-tap latency tijdens piektrek
  */
 class SpeciesTileAdapter(
     private val onTileSingleTap: (position: Int) -> Unit,
@@ -35,15 +38,19 @@ class SpeciesTileAdapter(
     init {
         setHasStableIds(true)
     }
-    
-    // Gecachede lettergrootte en themakleuren voor betere performance
+
+    // Gecachede lettergrootte, double-tap modus en themakleuren voor betere performance
     private var textSizeLoaded: Boolean = false
     private var cachedTextSizeSp: Float = InstellingenScherm.DEFAULT_LETTERGROOTTE_SP.toFloat()
+    private var doubleTapEnabled: Boolean = true
     private var colorsLoaded: Boolean = false
     private var pendingColor: Int = 0
     private val defaultNameColor: Int = Color.WHITE
     private var defaultMainColor: Int = 0
     private var defaultReturnColor: Int = 0
+    private var defaultStrokeColor: Int = 0
+    private var defaultCardBgColor: Int = 0
+    private var pendingCardBgColor: Int = 0
 
     object Diff : DiffUtil.ItemCallback<TellingScherm.SoortRow>() {
         override fun areItemsTheSame(
@@ -55,23 +62,23 @@ class SpeciesTileAdapter(
             oldItem: TellingScherm.SoortRow,
             newItem: TellingScherm.SoortRow
         ): Boolean = oldItem.soortId == newItem.soortId &&
-                oldItem.naam == newItem.naam &&
-                oldItem.countMain == newItem.countMain &&
-                oldItem.countReturn == newItem.countReturn &&
-                oldItem.pendingMainCount == newItem.pendingMainCount
+            oldItem.naam == newItem.naam &&
+            oldItem.countMain == newItem.countMain &&
+            oldItem.countReturn == newItem.countReturn &&
+            oldItem.pendingMainCount == newItem.pendingMainCount
 
         override fun getChangePayload(
             oldItem: TellingScherm.SoortRow,
             newItem: TellingScherm.SoortRow
         ): Any? {
-            // Als alleen de aantallen zijn veranderd, geef dan de nieuwe counts terug
             if (oldItem.soortId == newItem.soortId &&
                 oldItem.naam == newItem.naam &&
                 (
                     oldItem.countMain != newItem.countMain ||
                         oldItem.countReturn != newItem.countReturn ||
                         oldItem.pendingMainCount != newItem.pendingMainCount
-                    )) {
+                    )
+            ) {
                 return CountPayload(newItem.countMain, newItem.countReturn, newItem.pendingMainCount)
             }
             return null
@@ -79,7 +86,7 @@ class SpeciesTileAdapter(
     }
 
     class VH(val vb: ItemSpeciesTileBinding) : RecyclerView.ViewHolder(vb.root)
-    
+
     /**
      * Update de gecachede lettergrootte. Roep dit aan bij onResume van de Activity.
      */
@@ -93,6 +100,14 @@ class SpeciesTileAdapter(
         }
     }
 
+    /**
+     * Schakelt dubbeltik in/uit. Wanneer uitgeschakeld vuurt single-tap direct op onSingleTapUp (0ms vertraging).
+     */
+    fun updateDoubleTapEnabled(enabled: Boolean) {
+        doubleTapEnabled = enabled
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val context = parent.context
         if (!textSizeLoaded) {
@@ -102,30 +117,46 @@ class SpeciesTileAdapter(
         if (!colorsLoaded) {
             pendingColor = context.getColor(R.color.vt5_orange)
             defaultMainColor = context.getColor(R.color.vt5_green)
-            defaultReturnColor = context.getColor(R.color.vt5_light_blue)
+            defaultReturnColor = context.getColor(R.color.vt5_glass_cyan_bright)
+            defaultStrokeColor = context.getColor(R.color.vt5_glass_cyan_stroke)
+            defaultCardBgColor = context.getColor(R.color.vt5_glass_tile_bg)
+            pendingCardBgColor = context.getColor(R.color.vt5_glass_tile_pending_bg)
             colorsLoaded = true
         }
 
         val vb = ItemSpeciesTileBinding.inflate(LayoutInflater.from(context), parent, false)
         val holder = VH(vb)
+        // Houd een kliklistener actief zodat ripple-feedback en toegankelijkheid behouden blijven.
         vb.tileRoot.setOnClickListener { }
 
         val gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean = true
 
-            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+            override fun onSingleTapUp(e: MotionEvent): Boolean {
+                if (doubleTapEnabled) return false
                 val pos = holder.bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION) {
-                    vb.tileRoot.performClick()
+                    vb.tileRoot.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onTileSingleTap(pos)
+                }
+                return true
+            }
+
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (!doubleTapEnabled) return false
+                val pos = holder.bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION) {
+                    vb.tileRoot.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     onTileSingleTap(pos)
                 }
                 return true
             }
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (!doubleTapEnabled) return false
                 val pos = holder.bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION) {
-                    vb.tileRoot.performClick()
+                    vb.tileRoot.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                     onTileDoubleTap(pos)
                 }
                 return true
@@ -134,18 +165,16 @@ class SpeciesTileAdapter(
             override fun onLongPress(e: MotionEvent) {
                 val pos = holder.bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION) {
-                    vb.tileRoot.performClick()
+                    vb.tileRoot.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                     onTileLongPress(pos)
                 }
             }
         })
 
-        vb.tileRoot.setOnTouchListener { view, event ->
+        // Retourneer false zodat MaterialCardView het touch-event blijft verwerken voor de ripple-animatie.
+        vb.tileRoot.setOnTouchListener { _, event ->
             gestureDetector.onTouchEvent(event)
-            if (event.actionMasked == MotionEvent.ACTION_UP) {
-                view.performClick()
-            }
-            true
+            false
         }
         return holder
     }
@@ -158,21 +187,26 @@ class SpeciesTileAdapter(
         holder.vb.tvName.text = row.naam
         holder.vb.tvCountMain.text = row.countMain.toString()
         holder.vb.tvCountReturn.text = row.countReturn.toString()
-        
-        // Pas gecachede lettergrootte toe
+
         holder.vb.tvName.setTextSize(TypedValue.COMPLEX_UNIT_SP, cachedTextSizeSp)
         holder.vb.tvCountMain.setTextSize(TypedValue.COMPLEX_UNIT_SP, cachedTextSizeSp)
+        holder.vb.tvCountSeparator.setTextSize(
+            TypedValue.COMPLEX_UNIT_SP,
+            (cachedTextSizeSp * 0.85f).coerceAtLeast(10f)
+        )
         holder.vb.tvCountReturn.setTextSize(TypedValue.COMPLEX_UNIT_SP, cachedTextSizeSp)
 
         applyPendingState(holder, row.pendingMainCount > 0)
     }
 
     private fun applyPendingState(holder: VH, hasPending: Boolean) {
-        val strokeColor = if (hasPending) pendingColor else defaultReturnColor
+        val strokeColor = if (hasPending) pendingColor else defaultStrokeColor
+        val cardBgColor = if (hasPending) pendingCardBgColor else defaultCardBgColor
 
         holder.vb.tvName.setTextColor(if (hasPending) pendingColor else defaultNameColor)
         holder.vb.tvCountMain.setTextColor(if (hasPending) pendingColor else defaultMainColor)
         holder.vb.tvCountReturn.setTextColor(defaultReturnColor)
+        holder.vb.tileRoot.setCardBackgroundColor(cardBgColor)
         holder.vb.tileRoot.strokeColor = strokeColor
     }
 
@@ -187,12 +221,10 @@ class SpeciesTileAdapter(
             }
         }
 
-        // Anders doe een volledige binding
         super.onBindViewHolder(holder, position, payloads)
     }
 
     override fun getItemId(position: Int): Long {
-        // stabiel ID op basis van soortId
         return getItem(position).soortId.hashCode().toLong()
     }
 }

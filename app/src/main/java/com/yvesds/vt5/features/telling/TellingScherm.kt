@@ -10,6 +10,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.widget.EditText
@@ -34,6 +35,7 @@ import com.yvesds.vt5.core.database.VoiceTallyDatabase
 import com.yvesds.vt5.core.database.repository.HybridTellingRepository
 import com.yvesds.vt5.core.database.toServerEnvelope
 import com.yvesds.vt5.core.database.toServerItem
+import com.yvesds.vt5.core.opslag.AppDataStore
 import com.yvesds.vt5.core.opslag.FileLogger
 import com.yvesds.vt5.core.opslag.SaFStorageHelper
 import com.yvesds.vt5.core.ui.ProgressDialogHelper
@@ -52,6 +54,8 @@ import com.yvesds.vt5.features.masterClient.McRuntimePermissions
 import com.yvesds.vt5.features.masterClient.PairingManager
 import com.yvesds.vt5.features.masterClient.protocol.TileSyncItem
 import com.yvesds.vt5.features.recent.RecentSpeciesStore
+import com.yvesds.vt5.features.serverdata.model.ServerDataCache
+import com.yvesds.vt5.features.speech.SpeechRecognitionManager
 import com.yvesds.vt5.net.ServerTellingDataItem
 import com.yvesds.vt5.net.ServerTellingEnvelope
 import com.yvesds.vt5.features.metadata.ui.MetadataScherm
@@ -71,16 +75,20 @@ import kotlin.jvm.Volatile
 import kotlin.time.Duration.Companion.milliseconds
 import com.yvesds.vt5.R
 import com.yvesds.vt5.core.ui.DialogStyler
+import com.yvesds.vt5.core.ui.FloatingInfoDialog
 import com.yvesds.vt5.features.birdnet.BirdNetConfig
 import com.yvesds.vt5.features.birdnet.BirdNetDiscovery
 import com.yvesds.vt5.features.birdnet.BirdNetPendingDetection
 import com.yvesds.vt5.features.birdnet.BirdNetSpeciesResolver
 import com.yvesds.vt5.features.birdnet.BirdNetSseClient
 import com.yvesds.vt5.features.speech.Candidate
+import com.yvesds.vt5.features.speech.ObservationMode
 import com.yvesds.vt5.hoofd.InstellingenScherm
 import com.yvesds.vt5.hoofd.HoofdActiviteit
 import com.yvesds.vt5.utils.TelpostDirectionLabelProvider
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 
 /**
@@ -129,6 +137,7 @@ class TellingScherm : AppCompatActivity() {
     private var birdNetPendingTickerHoldUntilMs: Long = 0L
     private var pendingBirdNetTickerText: String? = null
     private var isBirdNetEnabled: Boolean = true
+    private var birdNetIntegrationEnabled: Boolean = false
     @Volatile
     private var cachedBirdNetConfig: BirdNetConfig? = null
 
@@ -169,7 +178,7 @@ class TellingScherm : AppCompatActivity() {
     private var lastNoMatchUtteranceId: String? = null
     private var lastNoMatchHypothesis: String? = null
     private val parseJobsByUtteranceId = linkedMapOf<String, Job>()
-    private val committedSpeechMatchesByUtteranceId = linkedMapOf<String, MutableSet<String>>()
+    private val committedSpeechUtteranceIds = LinkedHashSet<String>()
     private val MAX_TRACKED_UTTERANCE_MATCHES = 128
 
     // Local pendingRecords (legacy) — we mirror to ViewModel for persistence but keep this for compatibility
@@ -185,6 +194,7 @@ class TellingScherm : AppCompatActivity() {
 
     // Restore guard to avoid applying restore multiple times
     private var restoredFromSavedEnvelope = false
+    private var suppressRestorePromptOnce = false
     private var historicalReopenSession = false
 
     // Diff guard so PhoneticIndex / selected species map only rebuilds when species IDs change
@@ -203,6 +213,11 @@ class TellingScherm : AppCompatActivity() {
     private var tileSortDebounceJob: Job? = null
     private val tileSortDebounceMs = 2_500L
     private var hasPendingTileSort = false
+
+    // Gecachede double-tap instelling & live spraakstatus-pill timer
+    @Volatile
+    private var cachedDoubleTapIncrement: Int = InstellingenScherm.DEFAULT_TILE_DOUBLE_TAP_INCREMENT
+    private var speechStatusResetJob: Job? = null
 
     // Master-client state
     private var mcPairingManager: PairingManager? = null
@@ -231,6 +246,16 @@ class TellingScherm : AppCompatActivity() {
 
         promptForClientIdentity {
             handleClientQrPayload(payload)
+        }
+    }
+
+    private val aliasStudioLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (!isDestroyed && ::speciesManager.isInitialized && ::speechHandler.isInitialized) {
+            speciesManager.refreshAliasesRuntimeAsync(speechHandler) { context ->
+                speechHandler.updateCachedMatchContext(context)
+            }
         }
     }
 
@@ -358,6 +383,7 @@ class TellingScherm : AppCompatActivity() {
         // Setup UI using UiManager
         setupUiWithManager()
         initializeBirdNetToggle()
+        observeBirdNetIntegrationPreference()
         startHotPathCachesAndObservers()
         observeUploadedObservationState()
         restoreMasterClientRuntimeFromStore()
@@ -575,8 +601,20 @@ class TellingScherm : AppCompatActivity() {
             return
         }
 
+        val previousManager = if (::tileTapAggregationManager.isInitialized) {
+            tileTapAggregationManager
+        } else {
+            null
+        }
         currentTileTapGroupWindowMs = configuredWindowMs
         tileTapAggregationManager = createTileTapAggregationManager(configuredWindowMs)
+        if (previousManager != null) {
+            VT5App.appScope.launch(Dispatchers.IO) {
+                withContext(NonCancellable) {
+                    previousManager.flushAllAndAwait()
+                }
+            }
+        }
     }
 
     /**
@@ -604,33 +642,61 @@ class TellingScherm : AppCompatActivity() {
         speechHandler.onListeningStarted = {
             addLog("Luisteren...", "systeem")
         }
+        speechHandler.onListeningStateChanged = { state ->
+            runOnUiThread {
+                if (!isDestroyed) {
+                    renderSpeechStatusUi(state = state, triggerHaptic = state == SpeechRecognitionManager.ListeningState.READY)
+                }
+            }
+        }
+        speechHandler.onSpeechError = { _, message ->
+            runOnUiThread {
+                if (!isDestroyed) {
+                    renderSpeechStatusUi(
+                        state = SpeechRecognitionManager.ListeningState.IDLE,
+                        errorMessage = message,
+                        triggerHaptic = true
+                    )
+                }
+            }
+        }
 
         // Match result handler callbacks
-        matchResultHandler.onAutoAccept = { utteranceId, candidate, amount, isReturn ->
-            handleRecognizedCandidateOnce(utteranceId, candidate, amount, isReturn)
+        matchResultHandler.onAutoAccept = { utteranceId, candidate, amount, mode ->
+            if (claimSpeechUtteranceOnce(utteranceId)) {
+                handleRecognizedCandidate(utteranceId, candidate, amount, mode)
+            }
         }
-        matchResultHandler.onAutoAcceptWithPopup = { utteranceId, candidate, amount, isReturn ->
-            handleRecognizedCandidateOnce(utteranceId, candidate, amount, isReturn)
+        matchResultHandler.onAutoAcceptWithPopup = { utteranceId, candidate, amount, mode ->
+            if (claimSpeechUtteranceOnce(utteranceId)) {
+                handleRecognizedCandidate(utteranceId, candidate, amount, mode)
+            }
         }
         matchResultHandler.onMultiMatch = { utteranceId, matches, unmatchedFragments ->
-            matches
-                .distinctBy { speechMatchSignature(it.candidate.speciesId, it.amount, it.isReturn) }
-                .forEach { match ->
-                    handleRecognizedCandidateOnce(utteranceId, match.candidate, match.amount, match.isReturn)
+            if (claimSpeechUtteranceOnce(utteranceId)) {
+                matches.forEach { match ->
+                    handleRecognizedCandidate(utteranceId, match.candidate, match.amount, match.mode)
                 }
-            unmatchedFragments
-                .map(String::trim)
-                .filter(String::isNotBlank)
-                .takeIf { it.isNotEmpty() }
-                ?.let { fragments ->
-                    upsertSpeechPartialLog(utteranceId, fragments.joinToString(" | "), isError = true)
-                }
+                unmatchedFragments
+                    .map(String::trim)
+                    .filter(String::isNotBlank)
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { fragments ->
+                        upsertSpeechPartialLog(utteranceId, fragments.joinToString(" | "), isError = true)
+                    }
+            }
         }
-        matchResultHandler.onSuggestionList = { utteranceId, hypothesis, candidates, count ->
-            showSuggestionBottomSheet(candidates, count, rawHypothesis = hypothesis, utteranceId = utteranceId)
+        matchResultHandler.onSuggestionList = { utteranceId, hypothesis, candidates, count, mode ->
+            showSuggestionBottomSheet(
+                candidates = candidates,
+                count = count,
+                mode = mode,
+                rawHypothesis = hypothesis,
+                utteranceId = utteranceId
+            )
         }
         matchResultHandler.onNoMatch = { utteranceId, hypothesis ->
-            if (hypothesis.isNotBlank()) {
+            if (!isSpeechUtteranceCommitted(utteranceId) && hypothesis.isNotBlank()) {
                 val now = System.currentTimeMillis()
                 val isDuplicateBurst = (now - lastPartialUiUpdateMs < PARTIAL_UI_DEBOUNCE_MS) &&
                     (
@@ -657,7 +723,7 @@ class TellingScherm : AppCompatActivity() {
             
             if (AutoAnnotationConfigManager.isAutoAnnotate(item.soortid)) {
                 val displayName = resolveSpeciesName(item.soortid)
-                val countDisplay = if ((item.aantalterug.toIntOrNull() ?: 0) > 0) "+${item.aantalterug} (terug)" else "+${item.aantal}"
+                val countDisplay = formatAutoAnnotationCount(item)
                 annotationHandler.enqueueAutoAnnotation(item.idLocal, "$displayName $countDisplay")
             }
             
@@ -776,22 +842,33 @@ class TellingScherm : AppCompatActivity() {
             refreshTileRows(tegelBeheer.getTiles())
         }
 
+        cachedDoubleTapIncrement = InstellingenScherm.getTileDoubleTapIncrement(this)
+        tilesAdapter.updateDoubleTapEnabled(cachedDoubleTapIncrement > 0)
+
+        binding.cardSpeechStatusPill.setOnClickListener {
+            speechHandler.startListening()
+        }
+
         // Setup callbacks for UI manager
         uiManager.onPartialTapCallback = { pos, row -> handlePartialTap(pos, row) }
         uiManager.onFinalTapCallback = { pos, row -> handleFinalTap(pos, row) }
         uiManager.onTileSingleTapCallback = { pos: Int -> handleTileTapIncrement(pos, 1) }
         uiManager.onTileDoubleTapCallback = { pos: Int ->
-            handleTileTapIncrement(pos, InstellingenScherm.getTileDoubleTapIncrement(this))
+            if (cachedDoubleTapIncrement > 0) {
+                handleTileTapIncrement(pos, cachedDoubleTapIncrement)
+            }
         }
         uiManager.onTileLongPressCallback = { pos: Int ->
-            lifecycleScope.launch {
-                tilesAdapter.currentList.getOrNull(pos)?.let { row ->
-                    tileTapAggregationManager.flushSpeciesAndAwait(row.soortId)
+            val soortId = tilesAdapter.currentList.getOrNull(pos)?.soortId
+            if (soortId != null) {
+                lifecycleScope.launch {
+                    tileTapAggregationManager.flushSpeciesAndAwait(soortId)
+                    showNumberInputDialog(soortId)
                 }
-                showNumberInputDialog(pos)
             }
         }
         uiManager.onAddSoortenCallback = { openSoortSelectieForAdd() }
+        uiManager.onOpenAliasStudioCallback = { openAliasStudio() }
         uiManager.onAfrondenCallback = { handleAfrondenWithConfirmation() }
         uiManager.onSaveCloseCallback = { tiles -> handleSaveClose(tiles) }
         uiManager.onOpenSettingsCallback = { openInstellingenScherm() }
@@ -799,12 +876,18 @@ class TellingScherm : AppCompatActivity() {
         uiManager.onMasterClientConnectionCallback = { handleMasterClientPressed() }
         uiManager.onShowMasterQrCallback = { handleShowMasterQrPressed() }
         uiManager.onBirdNetCallback = { handleBirdNetPressed() }
+        uiManager.onInfoTellingCallback = { showTellingInfoDialog() }
 
         // Setup buttons
         uiManager.setupButtons()
     }
 
     private fun startBirdNetPendingTickerIfNeeded() {
+        if (!birdNetIntegrationEnabled) {
+            stopBirdNetPendingTicker()
+            uiManager.setBirdNetDetectionsVisible(false)
+            return
+        }
         if (!isBirdNetEnabled) {
             renderBirdNetDisabledState()
             return
@@ -841,7 +924,7 @@ class TellingScherm : AppCompatActivity() {
             }
 
             // Stap 2: Start de gesplitste SSE-pijplijn over één HTTP-verbinding
-            while (isActive && isBirdNetEnabled) {
+            while (isActive && birdNetIntegrationEnabled && isBirdNetEnabled) {
                 runOnUiThread {
                     setBirdNetTickerStatus(
                         getString(
@@ -850,7 +933,7 @@ class TellingScherm : AppCompatActivity() {
                         )
                     )
                     // Als er al detecties in het geheugen/adapter zitten, houd cardBirdNetDetections zichtbaar
-                    if (birdNetDetectionAdapter.itemCount > 0) {
+                    if (birdNetIntegrationEnabled && isBirdNetEnabled && birdNetDetectionAdapter.itemCount > 0) {
                         uiManager.setBirdNetDetectionsVisible(true)
                     }
                 }
@@ -867,6 +950,7 @@ class TellingScherm : AppCompatActivity() {
                                     receivedConnectedEvent = true
                                     Log.i(TAG, "Verbonden met BirdNET-GO SSE!")
                                     withContext(Dispatchers.Main) {
+                                        if (!birdNetIntegrationEnabled || !isBirdNetEnabled) return@withContext
                                         setBirdNetTickerStatus(getString(R.string.telling_birdnet_pending_waiting))
                                         uiManager.setBirdNetDetectionsVisible(true)
                                     }
@@ -883,6 +967,7 @@ class TellingScherm : AppCompatActivity() {
                         onPending = { detections ->
                             val text = formatBirdNetPendingTickerText(detections)
                             withContext(Dispatchers.Main) {
+                                if (!birdNetIntegrationEnabled || !isBirdNetEnabled) return@withContext
                                 scheduleBirdNetPendingTickerUpdate(text)
                             }
                         },
@@ -894,6 +979,7 @@ class TellingScherm : AppCompatActivity() {
                             if (pct >= currentConfig.minConfidencePct) {
                                 Log.d(TAG, "Live detectie ontvangen: ${detection.commonName} ($pct% >= ${currentConfig.minConfidencePct}%)")
                                 withContext(Dispatchers.Main) {
+                                    if (!birdNetIntegrationEnabled || !isBirdNetEnabled) return@withContext
                                     birdNetDetectionAdapter.addDetection(detection) {
                                         uiManager.scrollBirdNetToBottom()
                                     }
@@ -907,16 +993,17 @@ class TellingScherm : AppCompatActivity() {
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (ex: Exception) {
-                    if (!isActive || !isBirdNetEnabled) {
+                    if (!isActive || !birdNetIntegrationEnabled || !isBirdNetEnabled) {
                         Log.d(TAG, "Ticker job gecanceld.")
                         break
                     }
                     Log.w(TAG, "BirdNET stream onderbroken: ${ex.message}. Herverbinden over enkele seconden...")
                 }
 
-                if (!isActive || !isBirdNetEnabled) break
+                if (!isActive || !birdNetIntegrationEnabled || !isBirdNetEnabled) break
 
                 runOnUiThread {
+                    if (!birdNetIntegrationEnabled || !isBirdNetEnabled) return@runOnUiThread
                     setBirdNetTickerStatus(getString(R.string.telling_birdnet_pending_reconnecting))
                     if (birdNetDetectionAdapter.itemCount > 0) {
                         uiManager.setBirdNetDetectionsVisible(true)
@@ -929,38 +1016,30 @@ class TellingScherm : AppCompatActivity() {
         }
     }
 
-    private fun handleRecognizedCandidateOnce(
-        utteranceId: String?,
-        candidate: Candidate,
-        count: Int,
-        isReturn: Boolean = false
-    ) {
-        val signature = speechMatchSignature(candidate.speciesId, count, isReturn)
-        if (isSpeechMatchAlreadyCommitted(utteranceId, signature)) {
-            Log.d(TAG, "Skipping duplicate speech final for utteranceId=$utteranceId signature=$signature")
-            return
+    private fun claimSpeechUtteranceOnce(utteranceId: String?): Boolean {
+        if (utteranceId.isNullOrBlank()) return true
+        synchronized(committedSpeechUtteranceIds) {
+            if (committedSpeechUtteranceIds.contains(utteranceId)) {
+                Log.d(TAG, "Skipping duplicate speech final for utteranceId=$utteranceId")
+                return false
+            }
+            committedSpeechUtteranceIds.add(utteranceId)
+            pruneCommittedSpeechUtterancesLocked()
+            return true
         }
-        handleRecognizedCandidate(utteranceId, candidate, count, isReturn)
     }
 
-    private fun isSpeechMatchAlreadyCommitted(utteranceId: String?, signature: String): Boolean {
+    private fun isSpeechUtteranceCommitted(utteranceId: String?): Boolean {
         if (utteranceId.isNullOrBlank()) return false
-        synchronized(committedSpeechMatchesByUtteranceId) {
-            val signatures = committedSpeechMatchesByUtteranceId.getOrPut(utteranceId) { linkedSetOf() }
-            val added = signatures.add(signature)
-            pruneCommittedSpeechMatchesLocked()
-            return !added
+        synchronized(committedSpeechUtteranceIds) {
+            return committedSpeechUtteranceIds.contains(utteranceId)
         }
     }
 
-    private fun speechMatchSignature(speciesId: String, amount: Int, isReturn: Boolean): String {
-        return "$speciesId|$amount|$isReturn"
-    }
-
-    private fun pruneCommittedSpeechMatchesLocked() {
-        while (committedSpeechMatchesByUtteranceId.size > MAX_TRACKED_UTTERANCE_MATCHES) {
-            val oldestKey = committedSpeechMatchesByUtteranceId.entries.iterator().next().key
-            committedSpeechMatchesByUtteranceId.remove(oldestKey)
+    private fun pruneCommittedSpeechUtterancesLocked() {
+        while (committedSpeechUtteranceIds.size > MAX_TRACKED_UTTERANCE_MATCHES) {
+            val oldestKey = committedSpeechUtteranceIds.iterator().next()
+            committedSpeechUtteranceIds.remove(oldestKey)
         }
     }
 
@@ -1164,6 +1243,19 @@ class TellingScherm : AppCompatActivity() {
         }
     }
 
+    private fun openAliasStudio() {
+        lifecycleScope.launch {
+            tileTapAggregationManager.flushAllAndAwait()
+            if (::speechHandler.isInitialized) {
+                speechHandler.flushMatchLogs()
+            }
+            suppressRestorePromptOnce = true
+            aliasStudioLauncher.launch(
+                Intent(this@TellingScherm, com.yvesds.vt5.features.alias.ui.AliasBeheerScherm::class.java)
+            )
+        }
+    }
+
     private fun toggleHourlyAlarm() {
         val currentlyEnabled = HourlyAlarmManager.isEnabled(this)
         HourlyAlarmManager.setEnabled(this, !currentlyEnabled)
@@ -1180,22 +1272,105 @@ class TellingScherm : AppCompatActivity() {
         )
     }
 
+    private fun renderSpeechStatusUi(
+        state: SpeechRecognitionManager.ListeningState,
+        errorMessage: String? = null,
+        triggerHaptic: Boolean = false
+    ) {
+        if (!::binding.isInitialized) return
+        speechStatusResetJob?.cancel()
+        speechStatusResetJob = null
+
+        if (errorMessage != null) {
+            val errorColor = ContextCompat.getColor(this, R.color.vt5_red)
+            binding.tvSpeechStatusPill.text = errorMessage.ifBlank { getString(R.string.telling_speech_status_error) }
+            binding.tvSpeechStatusPill.setTextColor(errorColor)
+            binding.cardSpeechStatusPill.strokeColor = errorColor
+            binding.cardSpeechPartials.strokeColor = errorColor
+            if (triggerHaptic) {
+                binding.cardSpeechStatusPill.performHapticFeedback(HapticFeedbackConstants.REJECT)
+            }
+            speechStatusResetJob = lifecycleScope.launch {
+                delay(2_500.milliseconds)
+                if (!isDestroyed && ::binding.isInitialized) {
+                    renderSpeechStatusUi(SpeechRecognitionManager.ListeningState.IDLE)
+                }
+            }
+            return
+        }
+
+        val (labelRes, strokeRes, textRes) = when (state) {
+            SpeechRecognitionManager.ListeningState.IDLE -> Triple(
+                R.string.telling_speech_status_ready,
+                R.color.vt5_glass_cyan_stroke,
+                R.color.vt5_glass_title_text
+            )
+            SpeechRecognitionManager.ListeningState.READY -> Triple(
+                R.string.telling_speech_status_listening,
+                R.color.vt5_glass_cyan_bright,
+                R.color.vt5_glass_cyan_bright
+            )
+            SpeechRecognitionManager.ListeningState.SPEAKING -> Triple(
+                R.string.telling_speech_status_speaking,
+                R.color.vt5_green,
+                R.color.vt5_green
+            )
+            SpeechRecognitionManager.ListeningState.PROCESSING -> Triple(
+                R.string.telling_speech_status_processing,
+                R.color.vt5_orange,
+                R.color.vt5_orange
+            )
+        }
+        val strokeColor = ContextCompat.getColor(this, strokeRes)
+        val textColor = ContextCompat.getColor(this, textRes)
+        binding.tvSpeechStatusPill.text = getString(labelRes)
+        binding.tvSpeechStatusPill.setTextColor(textColor)
+        binding.cardSpeechStatusPill.strokeColor = strokeColor
+        binding.cardSpeechPartials.strokeColor = strokeColor
+
+        if (triggerHaptic && state == SpeechRecognitionManager.ListeningState.READY) {
+            binding.cardSpeechStatusPill.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+
     private fun startHotPathCachesAndObservers() {
-        // Eenmalige IO warm-up voor dagtotalen, rangorde-counts, krenten-IDs en richtingslabels
+        // Eenmalige IO warm-up voor dagtotalen, rangorde-counts, krenten-IDs, uploadmarkers, telposttitel en richtingslabels
         lifecycleScope.launch(Dispatchers.IO) {
-            val telpostId = TellingSessionManager.preselectState.value.telpostId
+            val activeTellingId = prefs.getString("pref_telling_id", null).orEmpty()
+            val telpostId = resolveCurrentTelpostId(activeTellingId)
+            if (!telpostId.isNullOrBlank() && TellingSessionManager.preselectState.value.telpostId.isNullOrBlank()) {
+                TellingSessionManager.setTelpost(telpostId)
+            }
             DailyDirectionTotalsStore.warmUp(this@TellingScherm, telpostId)
             DailySpeciesObservationRankStore.warmUp(this@TellingScherm)
             RecentSpeciesStore.warmUp(this@TellingScherm)
+            UploadedObservationStateStore.warmUp(this@TellingScherm, activeTellingId)
             speciesManager.warmUpKrentenCache()
             BirdNetSpeciesResolver.ensureInitialized(this@TellingScherm)
+            val resolvedTelpostName = resolveTelpostNameById(telpostId)
             cachedDirectionLabels = runCatching {
                 TelpostDirectionLabelProvider.getForCurrentSession(this@TellingScherm)
             }.getOrNull()
 
             withContext(Dispatchers.Main) {
+                if (::binding.isInitialized) {
+                    binding.tvHeaderTitle.text = resolvedTelpostName ?: getString(R.string.telling_header_default_title)
+                }
                 renderDailyTotals(DailyDirectionTotalsStore.todayTotalsFlow.value)
                 refreshDailyObservationOrdering(immediate = true)
+                refreshFinalObservationUploadMarkers()
+            }
+        }
+
+        // Reactief de telposttitel en richtingslabels bijwerken zodra de sessie-telpost wijzigt (bv. hervatten / heropenen)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                TellingSessionManager.preselectState
+                    .map { it.telpostId }
+                    .distinctUntilChanged()
+                    .collect { sessionTelpostId ->
+                        refreshHeaderTelpostTitle(sessionTelpostId)
+                    }
             }
         }
 
@@ -1207,6 +1382,139 @@ class TellingScherm : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private suspend fun resolveCurrentTelpostId(activeTellingId: String): String? {
+        TellingSessionManager.preselectState.value.telpostId
+            ?.takeIf { it.isNotBlank() }
+            ?.let { return it }
+
+        if (::viewModel.isInitialized) {
+            runCatching { viewModel.activeEnvelope.value?.telpostid }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?.let { return it }
+        }
+
+        runCatching {
+            val savedEnvelopeJson = prefs.getString("pref_saved_envelope_json", null)
+            if (!savedEnvelopeJson.isNullOrBlank()) {
+                VT5App.json.decodeFromString(
+                    ListSerializer(ServerTellingEnvelope.serializer()),
+                    savedEnvelopeJson
+                ).firstOrNull()?.telpostid
+            } else {
+                null
+            }
+        }.getOrNull()?.takeIf { it.isNotBlank() }?.let { return it }
+
+        if (activeTellingId.isNotBlank()) {
+            runCatching {
+                VoiceTallyDatabase.getDatabase(applicationContext)
+                    .tellingDao()
+                    .getHeader(activeTellingId)
+                    ?.telpostid
+            }.getOrNull()?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+
+        return runCatching {
+            AppDataStore.getEffectiveTelpostForToday(applicationContext)
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    private suspend fun resolveTelpostNameById(telpostId: String?): String? {
+        val siteId = telpostId?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching {
+            ServerDataCache.getOrLoad(this@TellingScherm).sitesById[siteId]?.telpostnaam
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    private fun refreshHeaderTelpostTitle(explicitTelpostId: String?) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val activeTellingId = prefs.getString("pref_telling_id", null).orEmpty()
+            val telpostId = explicitTelpostId?.takeIf { it.isNotBlank() }
+                ?: resolveCurrentTelpostId(activeTellingId)
+            val resolvedName = resolveTelpostNameById(telpostId)
+            val refreshedLabels = if (!telpostId.isNullOrBlank()) {
+                runCatching {
+                    TelpostDirectionLabelProvider.getForCurrentSession(this@TellingScherm)
+                }.getOrNull()
+            } else {
+                null
+            }
+            if (refreshedLabels != null) {
+                cachedDirectionLabels = refreshedLabels
+            }
+            withContext(Dispatchers.Main) {
+                if (::binding.isInitialized && !isDestroyed) {
+                    binding.tvHeaderTitle.text = resolvedName ?: getString(R.string.telling_header_default_title)
+                    if (refreshedLabels != null) {
+                        renderDailyTotals(DailyDirectionTotalsStore.todayTotalsFlow.value)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showTellingInfoDialog() {
+        val rawBody = buildString {
+            append(getString(R.string.telling_info_body_base))
+            if (birdNetIntegrationEnabled) {
+                append("\n\n")
+                append(getString(R.string.telling_info_body_birdnet))
+            }
+        }
+        val iconTokens = buildMap {
+            put("[ICON_MIC]", R.drawable.ic_telling_mic_red)
+            put("[ICON_ALARM]", android.R.drawable.ic_lock_idle_alarm)
+            put("[ICON_MC]", R.drawable.ic_mc_wifi)
+            put("[ICON_QR]", R.drawable.ic_qr_code)
+            put("[ICON_SETTINGS]", R.drawable.ic_gear)
+            put("[ICON_SUM]", R.drawable.ic_action_sum)
+            put("[ICON_ADD]", R.drawable.ic_action_add)
+            put("[ICON_ALIAS]", R.drawable.ic_alias_studio_header)
+            put("[ICON_UPLOAD]", R.drawable.ic_action_upload)
+            put("[ICON_COMPASS]", R.drawable.ic_compass)
+            if (birdNetIntegrationEnabled) {
+                put("[ICON_BIRDNET]", R.drawable.ic_birdnet_go)
+            }
+        }
+        val sectionHeadings = buildList {
+            add("De knoppen in het tellingscherm:")
+            add("Spraakinvoer & [+ Volume]-knop")
+            add("Uurlijks belsignaal")
+            add("Samen tellen (Master-Client)")
+            add("QR-code")
+            add("Instellingen")
+            add("Huidige stand van zaken")
+            add("Soort toevoegen")
+            add("Alias Studio")
+            add("Afronden & uploaden")
+            add("Tellen met je stem (trekkend, tegenrichting & lokaal):")
+            add("Wat gebeurt er als je ergens op tikt?")
+            add("Soort-tegel aantikken:")
+            add("Partials-tekstregel aantikken (bovenste logvak):")
+            add("Finals-tekstregel aantikken (onderste logvak):")
+            add("Slimme functies onder de motorkap:")
+            add("Ingebouwd live kompas:")
+            if (birdNetIntegrationEnabled) {
+                add("BirdNET-GO (live geluidsdetectie):")
+            }
+        }
+        val styledBody = FloatingInfoDialog.buildBodyWithInlineIcons(
+            context = this,
+            rawText = rawBody,
+            iconTokens = iconTokens,
+            sectionHeadings = sectionHeadings
+        )
+        FloatingInfoDialog.show(
+            context = this,
+            title = getString(R.string.telling_info_title),
+            bodyText = styledBody,
+            iconResId = R.drawable.ic_info_circle_exclamation,
+            headerDrawableResId = R.drawable.kraanvogels_bckgrnd,
+            closeButtonText = getString(R.string.sluiten)
+        )
     }
 
     private fun renderDailyTotals(totals: DailyDirectionTotalsStore.Totals) {
@@ -1337,7 +1645,7 @@ class TellingScherm : AppCompatActivity() {
                                 speechHandler.updateCachedMatchContext(context)
                             }
                             
-                            if (count > 0 && speciesId != com.yvesds.vt5.features.alias.SPECIES_ID_DIR_RETURN) {
+                            if (count > 0 && !com.yvesds.vt5.features.alias.isReservedDirectionSpecies(speciesId)) {
                                 lifecycleScope.launch {
                                     // Add species to tiles (creates tile if not present, or increases count)
                                     speciesManager.addSpeciesToTilesIfNeeded(speciesId, canonical, count)
@@ -1458,18 +1766,43 @@ class TellingScherm : AppCompatActivity() {
     }
 
     /**
-     * Handle Save/Close button - show current status screen.
+     * Handle Save/Close button - show current status screen (incl. local counts from pendingRecords).
      */
     private fun handleSaveClose(tiles: List<SoortRow>) {
+        val localBySpecies = LinkedHashMap<String, Int>()
+        synchronized(pendingRecords) {
+            for (record in pendingRecords) {
+                val localCount = record.lokaal.toIntOrNull() ?: 0
+                if (localCount > 0 && record.soortid.isNotBlank()) {
+                    localBySpecies[record.soortid] = (localBySpecies[record.soortid] ?: 0) + localCount
+                }
+            }
+        }
+
         val ids = ArrayList<String>(tiles.size)
         val names = ArrayList<String>(tiles.size)
         val countsMain = ArrayList<String>(tiles.size)
         val countsReturn = ArrayList<String>(tiles.size)
+        val countsLocal = ArrayList<String>(tiles.size)
+        val seenIds = HashSet<String>(tiles.size)
         for (row in tiles) {
             ids.add(row.soortId)
             names.add(row.naam)
             countsMain.add(row.countMain.toString())
             countsReturn.add(row.countReturn.toString())
+            countsLocal.add((localBySpecies[row.soortId] ?: 0).toString())
+            seenIds.add(row.soortId)
+        }
+
+        // Edge-case: lokale records waarvan geen tegel aanwezig is toch meenemen in het overzicht
+        for ((soortId, localCount) in localBySpecies) {
+            if (soortId !in seenIds && localCount > 0) {
+                ids.add(soortId)
+                names.add(resolveSpeciesName(soortId))
+                countsMain.add("0")
+                countsReturn.add("0")
+                countsLocal.add(localCount.toString())
+            }
         }
 
         // Get the telling begintijd (epoch seconds) for correct season determination
@@ -1480,6 +1813,7 @@ class TellingScherm : AppCompatActivity() {
             putStringArrayListExtra(HuidigeStandScherm.EXTRA_SOORT_NAMEN, names)
             putStringArrayListExtra(HuidigeStandScherm.EXTRA_SOORT_AANTALLEN_MAIN, countsMain)
             putStringArrayListExtra(HuidigeStandScherm.EXTRA_SOORT_AANTALLEN_RETURN, countsReturn)
+            putStringArrayListExtra(HuidigeStandScherm.EXTRA_SOORT_AANTALLEN_LOCAL, countsLocal)
             if (begintijdEpoch > 0) {
                 putExtra(HuidigeStandScherm.EXTRA_TELLING_BEGINTIJD_EPOCH, begintijdEpoch)
             }
@@ -1555,6 +1889,9 @@ class TellingScherm : AppCompatActivity() {
     
     override fun onResume() {
         super.onResume()
+        if (::speechHandler.isInitialized) {
+            speechHandler.onHostResume()
+        }
         // Start alarm monitoring when the screen is visible
         if (::alarmHandler.isInitialized) {
             alarmHandler.startMonitoring()
@@ -1563,19 +1900,30 @@ class TellingScherm : AppCompatActivity() {
         updateAlarmToggleUi()
         ensurePendingTellingPromptOnRestore()
 
-        // Refresh log text size/color from settings
+        // Refresh log text size/color from settings (batch-update triggers at most 1 redraw per adapter)
         val partialsSize = InstellingenScherm.getPartialsTextSizeSp(this)
         val finalsSize = InstellingenScherm.getFinalsTextSizeSp(this)
         val partialsColor = InstellingenScherm.getPartialsTextColor(this)
         val unmatchedPartialsColor = InstellingenScherm.getUnmatchedPartialsTextColor(this)
         val finalsColor = InstellingenScherm.getFinalsTextColor(this)
-        partialsAdapter.updatePartialsTextSize(partialsSize)
-        finalsAdapter.updateFinalsTextSize(finalsSize)
-        partialsAdapter.updatePartialsTextColor(partialsColor)
-        partialsAdapter.updateUnmatchedPartialsTextColor(unmatchedPartialsColor)
-        finalsAdapter.updateFinalsTextColor(finalsColor)
+        partialsAdapter.applyStyleSettings(
+            partialsTextSizeSp = partialsSize,
+            finalsTextSizeSp = finalsSize,
+            partialsTextColor = partialsColor,
+            unmatchedPartialsTextColor = unmatchedPartialsColor,
+            finalsTextColor = finalsColor
+        )
+        finalsAdapter.applyStyleSettings(
+            partialsTextSizeSp = partialsSize,
+            finalsTextSizeSp = finalsSize,
+            partialsTextColor = partialsColor,
+            unmatchedPartialsTextColor = unmatchedPartialsColor,
+            finalsTextColor = finalsColor
+        )
 
         val tilesSize = InstellingenScherm.getLettergroottTegelsSp(this)
+        cachedDoubleTapIncrement = InstellingenScherm.getTileDoubleTapIncrement(this)
+        tilesAdapter.updateDoubleTapEnabled(cachedDoubleTapIncrement > 0)
         refreshTileTapAggregationWindowFromSettings()
         if (::speciesManager.isInitialized) {
             speciesManager.refreshMaxRecentsFromSettings()
@@ -1590,19 +1938,80 @@ class TellingScherm : AppCompatActivity() {
         refreshDailyTotalsUi()
         applyTileSortingPreference()
         refreshDailyObservationOrdering(immediate = true)
+        lifecycleScope.launch(Dispatchers.IO) {
+            speciesManager.warmUpKrentenCache(forceRefresh = true)
+        }
 
-        // Herstel BirdNET detectiekaart & sessie-data bij terugkeer naar dit scherm
+        // Herstel BirdNET detectiekaart & sessie-data enkel wanneer de integratie actief is
+        if (birdNetIntegrationEnabled) {
+            val latestConfig = BirdNetConfig.load()
+            val configChanged = cachedBirdNetConfig != latestConfig
+            cachedBirdNetConfig = latestConfig
+            if (::birdNetDetectionAdapter.isInitialized) {
+                birdNetDetectionAdapter.restoreFromSession {
+                    if (birdNetIntegrationEnabled && isBirdNetEnabled && birdNetDetectionAdapter.itemCount > 0) {
+                        uiManager.setBirdNetDetectionsVisible(true)
+                        uiManager.scrollBirdNetToBottom()
+                    }
+                }
+            }
+            if (isBirdNetEnabled) {
+                if (configChanged || birdNetPendingTickerJob?.isActive != true) {
+                    startBirdNetPendingTickerIfNeeded()
+                }
+            } else {
+                renderBirdNetDisabledState()
+            }
+        } else {
+            stopBirdNetPendingTicker()
+            uiManager.setBirdNetDetectionsVisible(false)
+        }
+    }
+
+    private fun observeBirdNetIntegrationPreference() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                AppDataStore.isBirdNetIntegrationEnabledFlow(applicationContext)
+                    .distinctUntilChanged()
+                    .collect { enabled ->
+                        applyBirdNetIntegrationState(enabled)
+                    }
+            }
+        }
+    }
+
+    private fun applyBirdNetIntegrationState(enabled: Boolean) {
+        if (!::binding.isInitialized) return
+        birdNetIntegrationEnabled = enabled
+
+        if (!enabled) {
+            binding.cardBirdNetHeader.visibility = View.GONE
+            binding.dividerBirdNet.visibility = View.GONE
+            binding.btnBirdNet.visibility = View.GONE
+            stopBirdNetPendingTicker()
+            uiManager.setBirdNetDetectionsVisible(false)
+            return
+        }
+
+        binding.cardBirdNetHeader.visibility = View.VISIBLE
+        binding.dividerBirdNet.visibility = View.VISIBLE
+        binding.btnBirdNet.visibility = View.VISIBLE
+        binding.swBirdNetEnabled.isChecked = isBirdNetEnabled
         cachedBirdNetConfig = BirdNetConfig.load()
+
         if (::birdNetDetectionAdapter.isInitialized) {
             birdNetDetectionAdapter.restoreFromSession {
-                if (birdNetDetectionAdapter.itemCount > 0) {
+                if (birdNetIntegrationEnabled && isBirdNetEnabled && birdNetDetectionAdapter.itemCount > 0) {
                     uiManager.setBirdNetDetectionsVisible(true)
                     uiManager.scrollBirdNetToBottom()
                 }
             }
         }
+
         if (isBirdNetEnabled) {
-            startBirdNetPendingTickerIfNeeded()
+            if (birdNetPendingTickerJob?.isActive != true) {
+                startBirdNetPendingTickerIfNeeded()
+            }
         } else {
             renderBirdNetDisabledState()
         }
@@ -1611,9 +2020,8 @@ class TellingScherm : AppCompatActivity() {
     private fun initializeBirdNetToggle() {
         binding.swBirdNetEnabled.setOnCheckedChangeListener(null)
         binding.swBirdNetEnabled.isChecked = isBirdNetEnabled
-        binding.swBirdNetEnabled.visibility = View.VISIBLE
-        binding.birdnetContainer.visibility = View.VISIBLE
         binding.swBirdNetEnabled.setOnCheckedChangeListener { _, checked ->
+            if (!birdNetIntegrationEnabled) return@setOnCheckedChangeListener
             if (checked == isBirdNetEnabled) return@setOnCheckedChangeListener
             isBirdNetEnabled = checked
             if (checked) {
@@ -1624,7 +2032,7 @@ class TellingScherm : AppCompatActivity() {
             }
         }
 
-        if (!isBirdNetEnabled) {
+        if (birdNetIntegrationEnabled && !isBirdNetEnabled) {
             renderBirdNetDisabledState()
         }
     }
@@ -1692,6 +2100,10 @@ class TellingScherm : AppCompatActivity() {
     }
 
     private fun ensurePendingTellingPromptOnRestore() {
+        if (suppressRestorePromptOnce) {
+            suppressRestorePromptOnce = false
+            return
+        }
         if (intent?.getBooleanExtra(EXTRA_RESTORE_PENDING_TELLING, false) == true) return
         if (restoredFromSavedEnvelope) return
         if (pendingRecords.isNotEmpty()) return
@@ -1852,6 +2264,9 @@ class TellingScherm : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (::speechHandler.isInitialized) {
+            speechHandler.onHostPause()
+        }
         stopBirdNetPendingTicker()
         if (::alarmHandler.isInitialized) {
             alarmHandler.stopMonitoring()
@@ -1893,10 +2308,12 @@ class TellingScherm : AppCompatActivity() {
         tileSortDebounceJob?.cancel()
         tileSortDebounceJob = null
         hasPendingTileSort = false
+        speechStatusResetJob?.cancel()
+        speechStatusResetJob = null
         stopBirdNetPendingTicker()
         dismissMasterPairingDialog()
-        synchronized(committedSpeechMatchesByUtteranceId) {
-            committedSpeechMatchesByUtteranceId.clear()
+        synchronized(committedSpeechUtteranceIds) {
+            committedSpeechUtteranceIds.clear()
         }
         try {
             unregisterReceiver(aliasReloadReceiver)
@@ -1931,24 +2348,28 @@ class TellingScherm : AppCompatActivity() {
     }
 
     /* ---------- TILE click dialog (adds to existing count) ---------- */
-    private fun showNumberInputDialog(position: Int) {
-        val current = tilesAdapter.currentList
-        dialogHelper.showNumberInputDialog(position, current) { soortId, mainDelta, returnDelta ->
+    private fun showNumberInputDialog(soortId: String) {
+        val row = tilesAdapter.currentList.firstOrNull { it.soortId == soortId }
+            ?: tegelBeheer.getTiles().firstOrNull { it.soortId == soortId }?.let { tile ->
+                SoortRow(tile.soortId, tile.naam, tile.countMain, tile.countReturn)
+            }
+            ?: return
+        dialogHelper.showNumberInputDialog(row) { targetSoortId, mainDelta, returnDelta ->
             lifecycleScope.launch {
                 // Use tegelBeheer to update tile counts
-                val naam = tegelBeheer.findNaamBySoortId(soortId) ?: "Unknown"
+                val naam = tegelBeheer.findNaamBySoortId(targetSoortId) ?: "Unknown"
                 if (mainDelta > 0) {
-                    tegelBeheer.verhoogSoortAantal(soortId, mainDelta)
-                    speciesManager.collectFinalAsRecord(soortId, mainDelta)
+                    tegelBeheer.verhoogSoortAantal(targetSoortId, mainDelta)
+                    speciesManager.collectFinalAsRecord(targetSoortId, mainDelta)
                 }
                 if (returnDelta > 0) {
-                    tegelBeheer.verhoogSoortAantalReturn(soortId, returnDelta)
-                    speciesManager.collectFinalAsRecord(soortId, 0, returnDelta)
+                    tegelBeheer.verhoogSoortAantalReturn(targetSoortId, returnDelta)
+                    speciesManager.collectFinalAsRecord(targetSoortId, 0, returnDelta)
                 }
 
                 RecentSpeciesStore.recordUse(
                     this@TellingScherm,
-                    soortId,
+                    targetSoortId,
                     maxEntries = speciesManager.getCachedMaxRecents()
                 )
             }
@@ -2027,38 +2448,66 @@ class TellingScherm : AppCompatActivity() {
 
 
     /**
-     * Record a species count (update count, collect record).
+     * Record a species count (update tile counters for migration only, collect record).
      */
-    private fun recordSpeciesCount(utteranceId: String?, speciesId: String, displayName: String, count: Int, isReturn: Boolean = false) {
+    private fun recordSpeciesCount(
+        utteranceId: String?,
+        speciesId: String,
+        displayName: String,
+        count: Int,
+        mode: ObservationMode = ObservationMode.MAIN
+    ) {
+        if (count <= 0) return
         lifecycleScope.launch {
             tileTapAggregationManager.flushSpeciesAndAwait(speciesId)
-            if (isReturn) {
-                speciesManager.updateSoortCountReturnInternal(speciesId, count)
-                speciesManager.collectFinalAsRecord(speciesId, 0, count)
-            } else {
-                speciesManager.updateSoortCountInternal(speciesId, count)
-                speciesManager.collectFinalAsRecord(speciesId, count)
+            when (mode) {
+                ObservationMode.MAIN -> {
+                    speciesManager.updateSoortCountInternal(speciesId, count)
+                    speciesManager.collectFinalAsRecord(speciesId, count, 0, 0)
+                }
+                ObservationMode.RETURN -> {
+                    speciesManager.updateSoortCountReturnInternal(speciesId, count)
+                    speciesManager.collectFinalAsRecord(speciesId, 0, count, 0)
+                }
+                ObservationMode.LOCAL -> {
+                    // Lokale vogels verschijnen bewust niet in de aantallen op de soorttegels
+                    speciesManager.registerLocalSpeciesUse(speciesId)
+                    speciesManager.collectFinalAsRecord(speciesId, 0, 0, count)
+                }
             }
         }
     }
 
-    private fun handleRecognizedCandidate(utteranceId: String?, candidate: Candidate, count: Int, isReturn: Boolean = false) {
+    private fun handleRecognizedCandidate(
+        utteranceId: String?,
+        candidate: Candidate,
+        count: Int,
+        mode: ObservationMode = ObservationMode.MAIN
+    ) {
         clearSpeechPartialLog(utteranceId)
+        if (count <= 0) return
         when {
-            candidate.isInTiles -> recordSpeciesCount(utteranceId, candidate.speciesId, candidate.displayName, count, isReturn)
-            candidate.autoAddToTiles -> autoAddRecognizedSpecies(utteranceId, candidate.speciesId, candidate.displayName, count, isReturn)
-            else -> showAddSpeciesConfirmationDialog(utteranceId, candidate.speciesId, candidate.displayName, count, isReturn)
+            candidate.isInTiles -> recordSpeciesCount(utteranceId, candidate.speciesId, candidate.displayName, count, mode)
+            candidate.autoAddToTiles -> autoAddRecognizedSpecies(utteranceId, candidate.speciesId, candidate.displayName, count, mode)
+            else -> showAddSpeciesConfirmationDialog(utteranceId, candidate.speciesId, candidate.displayName, count, mode)
         }
     }
 
-    private fun autoAddRecognizedSpecies(utteranceId: String?, speciesId: String, displayName: String, count: Int, isReturn: Boolean = false) {
+    private fun autoAddRecognizedSpecies(
+        utteranceId: String?,
+        speciesId: String,
+        displayName: String,
+        count: Int,
+        mode: ObservationMode = ObservationMode.MAIN
+    ) {
+        if (count <= 0) return
         lifecycleScope.launch {
             tileTapAggregationManager.flushSpeciesAndAwait(speciesId)
-            speciesManager.addSpeciesToTiles(speciesId, displayName, count, isReturn)
-            if (isReturn) {
-                speciesManager.collectFinalAsRecord(speciesId, 0, count)
-            } else {
-                speciesManager.collectFinalAsRecord(speciesId, count)
+            speciesManager.addSpeciesToTiles(speciesId, displayName, count, mode)
+            when (mode) {
+                ObservationMode.MAIN -> speciesManager.collectFinalAsRecord(speciesId, count, 0, 0)
+                ObservationMode.RETURN -> speciesManager.collectFinalAsRecord(speciesId, 0, count, 0)
+                ObservationMode.LOCAL -> speciesManager.collectFinalAsRecord(speciesId, 0, 0, count)
             }
         }
     }
@@ -2066,18 +2515,64 @@ class TellingScherm : AppCompatActivity() {
     /**
      * Show confirmation dialog for adding a new species to tiles.
      */
-    private fun showAddSpeciesConfirmationDialog(utteranceId: String?, speciesId: String, displayName: String, count: Int, isReturn: Boolean = false) {
-        val msg = "Soort \"$displayName\" herkend met aantal $count${if (isReturn) " (terug)" else ""}.\n\nToevoegen?"
+    private fun showAddSpeciesConfirmationDialog(
+        utteranceId: String?,
+        speciesId: String,
+        displayName: String,
+        count: Int,
+        mode: ObservationMode = ObservationMode.MAIN
+    ) {
+        if (count <= 0) return
+        val modeSuffix = when (mode) {
+            ObservationMode.MAIN -> ""
+            ObservationMode.RETURN -> " (terug)"
+            ObservationMode.LOCAL -> " (lokaal)"
+        }
+        val cachedMc = if (::speechHandler.isInitialized) speechHandler.getCachedMatchContext() else null
+        val isOutsideSite = cachedMc != null &&
+            cachedMc.siteAllowedIds.isNotEmpty() &&
+            speciesId !in cachedMc.siteAllowedIds
+        val msg = if (isOutsideSite) {
+            "Soort \"$displayName\" herkend met aantal $count$modeSuffix.\n\nToevoegen aan je tegels en bewaren voor deze telpost?"
+        } else {
+            "Soort \"$displayName\" herkend met aantal $count$modeSuffix.\n\nToevoegen?"
+        }
         val dlg = AlertDialog.Builder(this)
             .setTitle(getString(R.string.dialog_add_species))
             .setMessage(msg)
             .setPositiveButton("Ja") { _, _ ->
                 lifecycleScope.launch {
-                    speciesManager.addSpeciesToTiles(speciesId, displayName, count, isReturn)
-                    if (isReturn) {
-                        speciesManager.collectFinalAsRecord(speciesId, 0, count)
-                    } else {
-                        speciesManager.collectFinalAsRecord(speciesId, count)
+                    speciesManager.addSpeciesToTiles(speciesId, displayName, count, mode)
+                    when (mode) {
+                        ObservationMode.MAIN -> speciesManager.collectFinalAsRecord(speciesId, count, 0, 0)
+                        ObservationMode.RETURN -> speciesManager.collectFinalAsRecord(speciesId, 0, count, 0)
+                        ObservationMode.LOCAL -> speciesManager.collectFinalAsRecord(speciesId, 0, 0, count)
+                    }
+                }
+                if (isOutsideSite) {
+                    val appContext = applicationContext
+                    val activeTid = prefs.getString("pref_telling_id", null).orEmpty()
+                    VT5App.appScope.launch(Dispatchers.IO) {
+                        withContext(NonCancellable) {
+                            val telpostId = resolveCurrentTelpostId(activeTid)
+                            com.yvesds.vt5.features.serverdata.helpers.LocalSiteSpeciesStore.addSpeciesForTelpost(
+                                context = appContext,
+                                saf = safHelper,
+                                telpostId = telpostId,
+                                soortId = speciesId
+                            )
+                        }
+                    }
+                    if (::speechHandler.isInitialized) {
+                        val currentMc = speechHandler.getCachedMatchContext()
+                        if (currentMc != null && speciesId !in currentMc.siteAllowedIds) {
+                            speechHandler.updateCachedMatchContext(
+                                currentMc.copy(
+                                    tilesSpeciesIds = currentMc.tilesSpeciesIds + speciesId,
+                                    siteAllowedIds = currentMc.siteAllowedIds + speciesId
+                                )
+                            )
+                        }
                     }
                 }
             }
@@ -2239,16 +2734,23 @@ class TellingScherm : AppCompatActivity() {
     private fun showSuggestionBottomSheet(
         candidates: List<Candidate>,
         count: Int,
+        mode: ObservationMode = ObservationMode.MAIN,
         rawHypothesis: String? = null,
         utteranceId: String? = null
     ) {
         val items = candidates.map { "${it.displayName} (score: ${"%.2f".format(it.score)})" }.toTypedArray()
+        val title = when (mode) {
+            ObservationMode.MAIN -> "Kies soort"
+            ObservationMode.RETURN -> "Kies soort ($count terug)"
+            ObservationMode.LOCAL -> "Kies soort ($count lokaal)"
+        }
 
         val dlgList = AlertDialog.Builder(this)
-            .setTitle("Kies soort")
+            .setTitle(title)
             .setItems(items) { _, which ->
+                if (!claimSpeechUtteranceOnce(utteranceId)) return@setItems
                 val chosen = candidates[which]
-                handleRecognizedCandidate(utteranceId, chosen, count)
+                handleRecognizedCandidate(utteranceId, chosen, count, mode)
             }
             .setNegativeButton("Annuleer", null)
             .show()
@@ -3646,6 +4148,7 @@ class TellingScherm : AppCompatActivity() {
         val name = resolveSpeciesName(item.soortid)
         val main = item.aantal.toIntOrNull() ?: 0
         val ret = item.aantalterug.toIntOrNull() ?: 0
+        val local = item.lokaal.toIntOrNull() ?: 0
         val normalizedPrefix = clientLogPrefix?.trim().orEmpty().ifBlank {
             if (isClientOrigin) getString(R.string.mc_log_client_prefix).trim().removePrefix("[").removeSuffix("]") else ""
         }
@@ -3658,9 +4161,18 @@ class TellingScherm : AppCompatActivity() {
         }
         val annotationSuffix = if (hasAnnotationData(item)) " 📝" else ""
         val display = when {
-            main > 0 && ret <= 0 -> "$prefix$name -> +$main$annotationSuffix$statusSuffix"
-            main <= 0 && ret > 0 -> "$prefix$name (tegenrichting) -> +$ret$annotationSuffix$statusSuffix"
-            else -> "$prefix$name -> +$main / +$ret$annotationSuffix$statusSuffix"
+            main > 0 && ret <= 0 && local <= 0 -> "$prefix$name -> +$main$annotationSuffix$statusSuffix"
+            main <= 0 && ret > 0 && local <= 0 -> "$prefix$name (tegenrichting) -> +$ret$annotationSuffix$statusSuffix"
+            main <= 0 && ret <= 0 && local > 0 -> "$prefix$name (lokaal) -> +$local$annotationSuffix$statusSuffix"
+            else -> {
+                val parts = buildList {
+                    if (main > 0) add("+$main")
+                    if (ret > 0) add("+$ret terug")
+                    if (local > 0) add("+$local lokaal")
+                }
+                val summary = if (parts.isNotEmpty()) parts.joinToString(" / ") else "+$main / +$ret"
+                "$prefix$name -> $summary$annotationSuffix$statusSuffix"
+            }
         }
         val isUploadedToServer = UploadedObservationStateStore.isCurrentRecordUploaded(
             context = this,
@@ -3678,6 +4190,22 @@ class TellingScherm : AppCompatActivity() {
             isClientOrigin = normalizedPrefix.isNotBlank() || isClientOrigin,
             isUploadedToServer = isUploadedToServer
         )
+    }
+
+    private fun formatAutoAnnotationCount(item: ServerTellingDataItem): String {
+        val main = item.aantal.toIntOrNull() ?: 0
+        val ret = item.aantalterug.toIntOrNull() ?: 0
+        val local = item.lokaal.toIntOrNull() ?: 0
+        return when {
+            local > 0 && main <= 0 && ret <= 0 -> "+$local (lokaal)"
+            ret > 0 && main <= 0 && local <= 0 -> "+$ret (terug)"
+            main > 0 && ret <= 0 && local <= 0 -> "+$main"
+            else -> buildList {
+                if (main > 0) add("+$main")
+                if (ret > 0) add("+$ret terug")
+                if (local > 0) add("+$local lokaal")
+            }.joinToString(" / ").ifBlank { "+$main" }
+        }
     }
 
     private fun hasAnnotationData(item: ServerTellingDataItem): Boolean {
@@ -4065,7 +4593,7 @@ class TellingScherm : AppCompatActivity() {
             
             if (AutoAnnotationConfigManager.isAutoAnnotate(record.soortid)) {
                 val displayName = resolveSpeciesName(record.soortid)
-                val countDisplay = if ((record.aantalterug.toIntOrNull() ?: 0) > 0) "+${record.aantalterug} (terug)" else "+${record.aantal}"
+                val countDisplay = formatAutoAnnotationCount(record)
                 annotationHandler.enqueueAutoAnnotation(record.idLocal, "$displayName $countDisplay")
             }
             

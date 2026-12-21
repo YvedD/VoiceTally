@@ -1,11 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/vt5_black"
-    android:fitsSystemWindows="true"
-    android:orientation="vertical">
+    android:fitsSystemWindows="true">
+
+    <com.yvesds.vt5.core.ui.AdaptiveBackdropView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        app:backdropBlurRadius="20dp"
+        app:backdropDimAlpha="0.22"
+        app:backdropSrc="@drawable/settings" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/vt5_glass_overlay_bg_strong" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
     <!-- Top Header -->
     <LinearLayout
@@ -262,9 +278,10 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginBottom="10dp"
-                            app:cardBackgroundColor="#1B2632"
-                            app:cardCornerRadius="12dp"
-                            app:strokeColor="@color/vt5_light_blue"
+                            app:cardBackgroundColor="@color/vt5_glass_card_bg"
+                            app:cardCornerRadius="14dp"
+                            app:cardElevation="2dp"
+                            app:strokeColor="@color/vt5_glass_cyan_stroke"
                             app:strokeWidth="1.2dp">
 
                             <LinearLayout
@@ -314,9 +331,10 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginBottom="10dp"
-                            app:cardBackgroundColor="#16202A"
-                            app:cardCornerRadius="12dp"
-                            app:strokeColor="#3DDC84"
+                            app:cardBackgroundColor="@color/vt5_glass_card_bg"
+                            app:cardCornerRadius="14dp"
+                            app:cardElevation="2dp"
+                            app:strokeColor="@color/vt5_green"
                             app:strokeWidth="1.2dp">
 
                             <LinearLayout
@@ -412,7 +430,7 @@
                                     android:layout_height="1dp"
                                     android:layout_marginTop="12dp"
                                     android:layout_marginBottom="10dp"
-                                    android:background="#28FFFFFF" />
+                                    android:background="@color/vt5_glass_divider" />
 
                                 <!-- Compacte handmatige fallback -->
                                 <LinearLayout
@@ -455,10 +473,11 @@
                         <com.google.android.material.card.MaterialCardView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            app:cardBackgroundColor="#181F27"
-                            app:cardCornerRadius="12dp"
-                            app:strokeColor="@color/vt5_light_gray"
-                            app:strokeWidth="1dp">
+                            app:cardBackgroundColor="@color/vt5_glass_card_bg"
+                            app:cardCornerRadius="14dp"
+                            app:cardElevation="2dp"
+                            app:strokeColor="@color/vt5_glass_cyan_stroke"
+                            app:strokeWidth="1.2dp">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -531,13 +550,13 @@
                                     android:layout_height="1dp"
                                     android:layout_marginTop="12dp"
                                     android:layout_marginBottom="10dp"
-                                    android:background="#22FFFFFF" />
+                                    android:background="@color/vt5_glass_divider" />
 
                                 <TextView
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:text="@string/alias_beheer_seed_aliases"
-                                    android:textColor="#B8D4E8"
+                                    android:textColor="@color/vt5_glass_cyan_bright"
                                     android:textSize="12.5sp"
                                     android:textStyle="bold" />
 
@@ -598,4 +617,5 @@
         </LinearLayout>
     </FrameLayout>
 
-</LinearLayout>
+    </LinearLayout>
+</FrameLayout>

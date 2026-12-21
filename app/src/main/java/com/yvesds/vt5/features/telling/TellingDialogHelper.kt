@@ -41,8 +41,14 @@ class TellingDialogHelper(
         currentTiles: List<TellingScherm.SoortRow>,
         onCountUpdated: (String, Int, Int) -> Unit
     ) {
-        if (position < 0 || position >= currentTiles.size) return
-        val row = currentTiles[position]
+        val row = currentTiles.getOrNull(position) ?: return
+        showNumberInputDialog(row, onCountUpdated)
+    }
+
+    fun showNumberInputDialog(
+        row: TellingScherm.SoortRow,
+        onCountUpdated: (String, Int, Int) -> Unit
+    ) {
 
         val inflater = activity.layoutInflater
         val view = inflater.inflate(R.layout.dialog_number_input_dual, null)
@@ -104,19 +110,39 @@ class TellingDialogHelper(
         
         dialog.listener = object : AddAliasDialog.AddAliasListener {
             override fun onAliasesAssigned(speciesId: String, aliasTexts: List<String>) {
-                val cleanedTexts = aliasTexts.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                val rawCleanedTexts = aliasTexts.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                if (rawCleanedTexts.isEmpty()) return
+
+                val isReturnDir = speciesId == com.yvesds.vt5.features.alias.SPECIES_ID_DIR_RETURN
+                val isLocalDir = speciesId == com.yvesds.vt5.features.alias.SPECIES_ID_DIR_LOCAL
+                val cleanedTexts = if (isLocalDir) {
+                    val forbidden = rawCleanedTexts.filter { com.yvesds.vt5.features.alias.isForbiddenLocalAlias(it) }
+                    if (forbidden.isNotEmpty()) {
+                        android.widget.Toast.makeText(
+                            activity,
+                            activity.getString(R.string.alias_local_forbidden_short_error),
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    rawCleanedTexts.filterNot { com.yvesds.vt5.features.alias.isForbiddenLocalAlias(it) }
+                } else {
+                    rawCleanedTexts
+                }
                 if (cleanedTexts.isEmpty()) return
 
                 lifecycleOwner.lifecycleScope.launch {
                     try {
-                        val isDirection = speciesId == com.yvesds.vt5.features.alias.SPECIES_ID_DIR_RETURN
                         val snapshot = ServerDataCache.getOrLoad(activity)
-                        val canonical = if (isDirection) {
-                            com.yvesds.vt5.features.alias.SPECIES_NAME_DIR_RETURN
-                        } else {
-                            snapshot.speciesById[speciesId]?.soortnaam ?: cleanedTexts.first()
+                        val canonical = when {
+                            isReturnDir -> com.yvesds.vt5.features.alias.SPECIES_NAME_DIR_RETURN
+                            isLocalDir -> com.yvesds.vt5.features.alias.SPECIES_NAME_DIR_LOCAL
+                            else -> snapshot.speciesById[speciesId]?.soortnaam ?: cleanedTexts.first()
                         }
-                        val tilename = if (isDirection) "Terug" else snapshot.speciesById[speciesId]?.soortkey
+                        val tilename = when {
+                            isReturnDir -> "Terug"
+                            isLocalDir -> "Lokaal"
+                            else -> snapshot.speciesById[speciesId]?.soortkey
+                        }
 
                         if (cleanedTexts.size == 1) {
                             val singleAlias = cleanedTexts.first()

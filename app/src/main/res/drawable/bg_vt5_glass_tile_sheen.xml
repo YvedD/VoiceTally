@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Subtiele frosted-glass glans van boven naar beneden -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:centerColor="#0AFFFFFF"
+                android:centerY="0.45"
+                android:endColor="#00000000"
+                android:startColor="#24FFFFFF"
+                android:type="linear" />
+        </shape>
+    </item>
+
+    <!-- Heldere cyaan glas-glanslijn langs de bovenrand -->
+    <item
+        android:height="2dp"
+        android:gravity="top">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="0"
+                android:centerColor="#B338BDF8"
+                android:endColor="#0038BDF8"
+                android:startColor="#0038BDF8"
+                android:type="linear" />
+        </shape>
+    </item>
+</layer-list>

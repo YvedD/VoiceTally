@@ -10,17 +10,21 @@
         android:id="@+id/tvLabel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:alpha="0.6"
-        android:textColor="@color/vt5_on_surface"
-        android:textSize="11sp" />
+        android:letterSpacing="0.04"
+        android:textColor="@color/vt5_glass_cyan_bright"
+        android:textSize="11sp"
+        android:textStyle="bold" />
 
     <EditText
         android:id="@+id/etValue"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:backgroundTint="@color/vt5_light_blue"
-        android:paddingVertical="4dp"
+        android:layout_marginTop="4dp"
+        android:background="@drawable/vt5_input_background"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="8dp"
         android:singleLine="true"
-        android:textColor="@color/vt5_on_surface"
+        android:textColor="@color/vt5_glass_title_text"
+        android:textColorHint="@color/vt5_glass_subtitle_text"
         android:textSize="14sp" />
 </LinearLayout>

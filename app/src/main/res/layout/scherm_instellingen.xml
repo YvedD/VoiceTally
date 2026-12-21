@@ -399,12 +399,21 @@
                                 android:textSize="14sp"
                                 android:textStyle="bold" />
 
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:alpha="0.8"
+                                android:text="@string/instellingen_double_tap_subtitle"
+                                android:textColor="@color/vt5_on_surface"
+                                android:textSize="12sp" />
+
                             <GridLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:columnCount="4"
+                                android:columnCount="5"
                                 android:layout_marginTop="6dp"
                                 android:layout_marginBottom="12dp">
+                                <com.google.android.material.button.MaterialButton android:id="@+id/btnDoubleTapOff" style="@style/Widget.VT5.Button.Outlined.Compact" android:layout_width="0dp" android:layout_height="38dp" android:layout_columnWeight="1" android:layout_margin="2dp" android:textSize="12sp" android:checkable="true" android:text="@string/instellingen_double_tap_off" />
                                 <com.google.android.material.button.MaterialButton android:id="@+id/btnDoubleTap5" style="@style/Widget.VT5.Button.Outlined.Compact" android:layout_width="0dp" android:layout_height="38dp" android:layout_columnWeight="1" android:layout_margin="2dp" android:textSize="12sp" android:checkable="true" android:text="@string/instellingen_double_tap_5" />
                                 <com.google.android.material.button.MaterialButton android:id="@+id/btnDoubleTap10" style="@style/Widget.VT5.Button.Outlined.Compact" android:layout_width="0dp" android:layout_height="38dp" android:layout_columnWeight="1" android:layout_margin="2dp" android:textSize="12sp" android:checkable="true" android:text="@string/instellingen_double_tap_10" />
                                 <com.google.android.material.button.MaterialButton android:id="@+id/btnDoubleTap50" style="@style/Widget.VT5.Button.Outlined.Compact" android:layout_width="0dp" android:layout_height="38dp" android:layout_columnWeight="1" android:layout_margin="2dp" android:textSize="12sp" android:checkable="true" android:text="@string/instellingen_double_tap_50" />
@@ -1250,7 +1259,93 @@
                         </LinearLayout>
                     </LinearLayout>
 
-                    <!-- 9. Meer en beheer -->
+                    <!-- 9. BirdNET-GO -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:id="@+id/headerBirdNet"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:padding="16dp">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/instellingen_birdnet_section_title"
+                                    android:textColor="@color/vt5_white"
+                                    android:textSize="16sp"
+                                    android:textStyle="bold" />
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/instellingen_birdnet_section_subtitle"
+                                    android:textColor="#B0FFFFFF"
+                                    android:textSize="13sp" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="▼"
+                                android:textColor="@color/vt5_light_blue"
+                                android:textSize="16sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/contentBirdNet"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:paddingHorizontal="16dp"
+                            android:paddingBottom="16dp"
+                            android:visibility="gone">
+
+                            <com.google.android.material.switchmaterial.SwitchMaterial
+                                android:id="@+id/swBirdNetIntegrate"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:checked="false"
+                                android:text="@string/instellingen_birdnet_integrate"
+                                android:textColor="@color/vt5_white"
+                                android:textSize="15sp"
+                                android:textStyle="bold"
+                                app:thumbTint="@color/vt5_white"
+                                app:trackTint="@color/vt5_green"
+                                app:useMaterialThemeColors="false" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:layout_marginBottom="12dp"
+                                android:text="@string/instellingen_birdnet_integrate_subtitle"
+                                android:textColor="#B0FFFFFF"
+                                android:textSize="12sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnOpenBirdNetConfig"
+                                style="@style/Widget.VT5.Button.Outlined"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="BirdNET configuratie"
+                                android:visibility="gone" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- 10. Meer en beheer -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -1303,15 +1398,7 @@
                                 style="@style/Widget.VT5.Button.Outlined"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginBottom="8dp"
                                 android:text="Database spiegelen naar SAF" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnOpenBirdNetConfig"
-                                style="@style/Widget.VT5.Button.Outlined"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:text="BirdNET configuratie" />
                         </LinearLayout>
                     </LinearLayout>
 

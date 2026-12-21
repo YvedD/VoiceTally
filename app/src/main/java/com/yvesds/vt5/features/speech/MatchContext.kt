@@ -1,6 +1,7 @@
 @file:OptIn(kotlinx.serialization.InternalSerializationApi::class)
 package com.yvesds.vt5.features.speech
 
+import com.yvesds.vt5.utils.TextUtils
 import kotlinx.serialization.Serializable
 
 /**
@@ -42,6 +43,23 @@ data class MatchContext(
      */
     val speciesById: Map<String, Pair<String, String?>>
 ) {
+    /**
+     * O(1) lookup index from normalized canonical species name to matching species IDs.
+     */
+    val canonicalByNorm: Map<String, List<String>> by lazy { buildCanonicalByNorm() }
+
+    private fun buildCanonicalByNorm(): Map<String, List<String>> {
+        if (speciesById.isEmpty()) return emptyMap()
+        val index = HashMap<String, MutableList<String>>(speciesById.size)
+        for ((speciesId, info) in speciesById) {
+            val norm = TextUtils.normalizeLowerNoDiacritics(info.first)
+            if (norm.isNotBlank()) {
+                index.getOrPut(norm) { ArrayList(1) }.add(speciesId)
+            }
+        }
+        return index.mapValues { it.value.toList() }
+    }
+
     companion object {
         /**
          * Create empty context (for tests or fallback scenarios).

@@ -2,10 +2,11 @@ package com.yvesds.vt5.features.telling
 
 import android.app.Activity
 import android.content.SharedPreferences
+import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.lifecycleScope
 import com.yvesds.vt5.core.opslag.SaFStorageHelper
 import com.yvesds.vt5.features.speech.AliasSpeechParser
 import com.yvesds.vt5.features.speech.MatchContext
@@ -13,7 +14,6 @@ import com.yvesds.vt5.features.speech.MatchResult
 import com.yvesds.vt5.features.speech.SpeechRecognitionManager
 import com.yvesds.vt5.features.speech.VolumeKeyHandler
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
@@ -37,6 +37,7 @@ class TellingSpeechHandler(
         private const val TAG = "TellingSpeechHandler"
         private const val PREF_ASR_SILENCE_MS = "pref_asr_silence_ms"
         private const val DEFAULT_SILENCE_MS = 1500
+        private const val VOLUME_KEY_DEBOUNCE_MS = 300L
     }
 
     // Speech components
@@ -54,8 +55,12 @@ class TellingSpeechHandler(
     var onPendingMatchResult: ((String, MatchResult) -> Unit)? = null
     var onRawResult: ((String) -> Unit)? = null
     var onListeningStarted: (() -> Unit)? = null
+    var onListeningStateChanged: ((SpeechRecognitionManager.ListeningState) -> Unit)? = null
+    var onSpeechError: ((Int, String) -> Unit)? = null
 
     private val utteranceSequence = AtomicLong(0)
+    @Volatile
+    private var lastVolumeKeyTriggerAtMs: Long = 0L
 
     /**
      * Initialize speech recognition system.
@@ -63,6 +68,25 @@ class TellingSpeechHandler(
     fun initialize() {
         try {
             speechRecognitionManager = SpeechRecognitionManager(activity)
+
+            // Stel listeners in VÓÓR initialize() zodat ongebruikte PhoneticIndex / AliasRepository-loads overgeslagen worden
+            speechRecognitionManager.setOnHypothesesListener { hypotheses, partials ->
+                val utteranceId = buildUtteranceId()
+                onHypothesesReceived?.invoke(utteranceId, hypotheses, partials)
+            }
+
+            speechRecognitionManager.setOnRawResultListener { rawText ->
+                onRawResult?.invoke(rawText)
+            }
+
+            speechRecognitionManager.setOnListeningStateListener { state ->
+                onListeningStateChanged?.invoke(state)
+            }
+
+            speechRecognitionManager.setOnErrorListener { errorCode, message ->
+                onSpeechError?.invoke(errorCode, message)
+            }
+
             speechRecognitionManager.initialize()
 
             val savedMs = prefs.getInt(PREF_ASR_SILENCE_MS, DEFAULT_SILENCE_MS)
@@ -76,25 +100,6 @@ class TellingSpeechHandler(
             }
             aliasParser.setPendingResultListener { utteranceId, result ->
                 onPendingMatchResult?.invoke(utteranceId, result)
-            }
-
-            // Load alias internals for ASR engine
-            lifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                try {
-                    speechRecognitionManager.loadAliases()
-                } catch (ex: Exception) {
-                    Log.w(TAG, "speechRecognitionManager.loadAliases failed: ${ex.message}", ex)
-                }
-            }
-
-            // Set up listeners
-            speechRecognitionManager.setOnHypothesesListener { hypotheses, partials ->
-                val utteranceId = buildUtteranceId()
-                onHypothesesReceived?.invoke(utteranceId, hypotheses, partials)
-            }
-
-            speechRecognitionManager.setOnRawResultListener { rawText ->
-                onRawResult?.invoke(rawText)
             }
 
             speechInitialized = true
@@ -113,31 +118,59 @@ class TellingSpeechHandler(
             volumeKeyHandler.setOnVolumeUpListener {
                 startListening()
             }
-            volumeKeyHandler.register()
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                volumeKeyHandler.register()
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Error initializing volume key handler", e)
         }
     }
 
+    fun onHostResume() {
+        if (::volumeKeyHandler.isInitialized) {
+            volumeKeyHandler.register()
+        }
+    }
+
+    fun onHostPause() {
+        if (::volumeKeyHandler.isInitialized) {
+            volumeKeyHandler.unregister()
+        }
+        if (speechInitialized && ::speechRecognitionManager.isInitialized) {
+            speechRecognitionManager.stopListening()
+        }
+    }
+
     /**
      * Start listening for speech input.
+     * Als SpeechRecognizer nog bezet/vastgelopen is, forceren we eerst forceStopNow() als escape.
      */
     fun startListening() {
-        if (speechInitialized && !speechRecognitionManager.isCurrentlyListening()) {
-            speechRecognitionManager.startListening()
-            onListeningStarted?.invoke()
+        if (!speechInitialized || !::speechRecognitionManager.isInitialized) return
+        if (speechRecognitionManager.isCurrentlyListening()) {
+            speechRecognitionManager.forceStopNow()
         }
+        speechRecognitionManager.startListening()
+        onListeningStarted?.invoke()
     }
 
     /**
      * Handle key down events for volume key detection.
      */
     fun handleKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (::volumeKeyHandler.isInitialized && volumeKeyHandler.isVolumeUpEvent(keyCode)) {
-            startListening()
+        if (!::volumeKeyHandler.isInitialized || !volumeKeyHandler.isVolumeUpEvent(keyCode)) {
+            return false
+        }
+        if ((event?.repeatCount ?: 0) > 0) {
             return true
         }
-        return false
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastVolumeKeyTriggerAtMs < VOLUME_KEY_DEBOUNCE_MS) {
+            return true
+        }
+        lastVolumeKeyTriggerAtMs = now
+        startListening()
+        return true
     }
 
     /**

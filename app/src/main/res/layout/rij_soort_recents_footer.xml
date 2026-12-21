@@ -1,16 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingTop="4dp"
-    android:paddingBottom="8dp">
+    android:paddingHorizontal="4dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="4dp">
 
     <View
-        android:id="@+id/dividerBottom"
         android:layout_width="match_parent"
-        android:layout_height="4dp"
-        android:background="?android:attr/listDivider"
-        android:backgroundTint="@color/vt5_light_blue" />
+        android:layout_height="1dp"
+        android:layout_marginBottom="8dp"
+        android:background="@color/vt5_glass_divider" />
+
+    <TextView
+        android:id="@+id/tvAllSpeciesTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:letterSpacing="0.06"
+        android:text="@string/soort_section_all"
+        android:textColor="@color/vt5_glass_subtitle_text"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        tools:text="ALLE SOORTEN (184)" />
 
 </LinearLayout>

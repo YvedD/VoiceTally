@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="45dp"
-    android:layout_marginBottom="60dp"
     android:fillViewport="true"
     android:padding="16dp">
 
@@ -15,75 +14,100 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingBottom="8dp"
+            android:paddingBottom="6dp"
             android:text="@string/mc_qr_dialog_title"
-            android:textColor="@color/vt5_on_surface"
+            android:textColor="@color/vt5_glass_title_text"
             android:textSize="18sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:alpha="0.85"
             android:paddingBottom="12dp"
             android:text="@string/mc_pairing_master_qr_required"
-            android:textColor="@color/vt5_on_surface"
+            android:textColor="@color/vt5_glass_subtitle_text"
             android:textSize="13sp" />
-
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingBottom="4dp"
+            android:letterSpacing="0.06"
+            android:paddingBottom="6dp"
             android:text="@string/mc_pairing_qr_label"
-            android:textColor="@color/vt5_on_surface"
-            android:textSize="13sp"
+            android:textColor="@color/vt5_glass_cyan_bright"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
-        <ImageView
-            android:id="@+id/ivPairingQr"
-            android:layout_width="350dp"
-            android:layout_height="350dp"
+        <FrameLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
-            android:adjustViewBounds="true"
-            android:background="#1A1A2E"
-            android:contentDescription="@string/mc_pairing_qr_label" />
+            android:background="@drawable/bg_vt5_glass_subpanel"
+            android:padding="10dp">
+
+            <ImageView
+                android:id="@+id/ivPairingQr"
+                android:layout_width="320dp"
+                android:layout_height="320dp"
+                android:adjustViewBounds="true"
+                android:background="#FFFFFF"
+                android:contentDescription="@string/mc_pairing_qr_label"
+                android:padding="6dp" />
+        </FrameLayout>
 
         <TextView
             android:id="@+id/tvPairingQrInfo"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:alpha="0.8"
             android:gravity="center_horizontal"
-            android:paddingTop="6dp"
-            android:paddingBottom="12dp"
-            android:textColor="@color/vt5_on_surface"
+            android:paddingTop="8dp"
+            android:paddingBottom="10dp"
+            android:textColor="@color/vt5_glass_subtitle_text"
             android:textSize="12sp" />
 
         <TextView
             android:id="@+id/tvConnectedClients"
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_vt5_glass_badge"
             android:gravity="center_horizontal"
-            android:paddingBottom="12dp"
-            android:textColor="@color/vt5_on_surface"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="4dp"
+            android:textColor="@color/vt5_glass_cyan_bright"
             android:textSize="12sp"
             android:textStyle="bold" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnRefreshQr"
-            style="@style/Widget.VT5.Button.Outlined"
+            style="@style/Widget.Material3.Button"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
-            android:text="@string/mc_pairing_new_qr" />
+            android:background="@drawable/vt5_btn_glass_primary"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minHeight="48dp"
+            android:text="@string/mc_pairing_new_qr"
+            android:textAllCaps="false"
+            android:textColor="@color/vt5_white"
+            android:textStyle="bold"
+            app:backgroundTint="@null" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnClose"
-            style="@style/Widget.VT5.Button.Outlined"
+            style="@style/Widget.Material3.Button"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/mc_pairing_close" />
+            android:background="@drawable/vt5_btn_glass_secondary"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minHeight="48dp"
+            android:text="@string/mc_pairing_close"
+            android:textAllCaps="false"
+            android:textColor="@color/vt5_white"
+            android:textStyle="bold"
+            app:backgroundTint="@null" />
     </LinearLayout>
 </ScrollView>
-

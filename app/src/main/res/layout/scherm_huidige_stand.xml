@@ -1,52 +1,111 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:fitsSystemWindows="true"
-    android:id="@+id/root_huidige_stand"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:paddingLeft="12dp"
-    android:paddingTop="30dp"
-    android:paddingRight="12dp"
-    android:paddingBottom="40dp">
+    android:fitsSystemWindows="true">
 
-    <TextView
-        android:id="@+id/tv_title_huidige_stand"
+    <com.yvesds.vt5.core.ui.AdaptiveBackdropView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingBottom="8dp"
-        android:text="@string/huidige_stand_title"
-        android:textSize="18sp"
-        android:textStyle="bold" />
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        app:backdropBlurRadius="20dp"
+        app:backdropDimAlpha="0.22"
+        app:backdropSrc="@drawable/telling_bg" />
 
-    <ScrollView
-        android:id="@+id/scroll_huidige_stand"
+    <View
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_height="match_parent"
+        android:background="@color/vt5_glass_overlay_bg_strong" />
 
-        <TableLayout
-            android:id="@+id/table_soorten"
+    <LinearLayout
+        android:id="@+id/root_huidige_stand"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingHorizontal="14dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="16dp">
+
+        <TextView
+            android:id="@+id/tv_title_huidige_stand"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:stretchColumns="0,1,2,3" />
-    </ScrollView>
+            android:gravity="center"
+            android:paddingBottom="12dp"
+            android:text="@string/huidige_stand_title"
+            android:textColor="@color/vt5_glass_title_text"
+            android:textSize="20sp"
+            android:textStyle="bold" />
 
-    <!-- Totals row -->
-    <TextView
-        android:id="@+id/tv_totals"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
-        android:text="@string/huidige_stand_totals"
-        android:textStyle="bold" />
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            app:cardBackgroundColor="@color/vt5_glass_card_bg"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="2dp"
+            app:strokeColor="@color/vt5_glass_cyan_stroke"
+            app:strokeWidth="1.5dp">
 
-    <Button
-        android:id="@+id/btn_ok_huidige_stand"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="40dp"
-        android:text="@string/huidige_stand_ok" />
-</LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="2dp"
+                    android:background="@drawable/bg_vt5_glass_top_highlight" />
+
+                <ScrollView
+                    android:id="@+id/scroll_huidige_stand"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:padding="12dp">
+
+                    <TableLayout
+                        android:id="@+id/table_soorten"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:shrinkColumns="0"
+                        android:stretchColumns="0" />
+                </ScrollView>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Totals row -->
+        <TextView
+            android:id="@+id/tv_totals"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/bg_vt5_glass_subpanel"
+            android:gravity="center"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="10dp"
+            android:text="@string/huidige_stand_totals_dynamic_with_local"
+            android:textColor="@color/vt5_glass_cyan_bright"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_ok_huidige_stand"
+            style="@style/Widget.Material3.Button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/vt5_btn_glass_primary"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minHeight="50dp"
+            android:text="@string/huidige_stand_ok"
+            android:textAllCaps="false"
+            android:textColor="@color/vt5_white"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            app:backgroundTint="@null"
+            app:rippleColor="#40D97A" />
+    </LinearLayout>
+</FrameLayout>

@@ -1,120 +1,153 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/vt5_black"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:fitsSystemWindows="true">
 
-    <!-- Header Toolbar -->
-    <LinearLayout
+    <com.yvesds.vt5.core.ui.AdaptiveBackdropView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingBottom="8dp">
-
-        <ImageButton
-            android:id="@+id/btnBack"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Terug"
-            android:src="@drawable/ic_action_back"
-            app:tint="@android:color/white" />
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:text="Diagnose &amp; Systeem Logs"
-            android:textColor="@android:color/white"
-            android:textSize="18sp"
-            android:textStyle="bold" />
-
-        <ImageButton
-            android:id="@+id/btnRefresh"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Vernieuwen"
-            android:src="@drawable/ic_action_refresh"
-            app:tint="@android:color/white" />
-    </LinearLayout>
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        app:backdropBlurRadius="20dp"
+        app:backdropDimAlpha="0.22"
+        app:backdropSrc="@drawable/settings" />
 
     <View
         android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/vt5_outline" />
+        android:layout_height="match_parent"
+        android:background="@color/vt5_glass_overlay_bg_strong" />
 
-    <!-- File Selector Dropdown -->
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="Geselecteerd logbestand:"
-        android:textColor="#AAAAAA"
-        android:textSize="12sp" />
-
-    <Spinner
-        android:id="@+id/spinnerLogFiles"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginTop="4dp"
-        android:background="#222222"
-        android:paddingHorizontal="8dp" />
-
-    <TextView
-        android:id="@+id/tvLogFilePath"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:textColor="@color/vt5_light_blue"
-        android:textSize="11sp" />
-
-    <!-- Log Content View -->
-    <androidx.cardview.widget.CardView
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="8dp"
-        android:layout_weight="1"
-        app:cardBackgroundColor="#111111"
-        app:cardCornerRadius="8dp"
-        app:strokeColor="@color/vt5_outline"
-        app:strokeWidth="1dp">
-
-        <ScrollView
-            android:id="@+id/scrollViewLog"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:padding="8dp">
-
-            <TextView
-                android:id="@+id/tvLogContent"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:text="Geen loggegevens beschikbaar"
-                android:textColor="#DDDDDD"
-                android:textSize="12sp" />
-        </ScrollView>
-    </androidx.cardview.widget.CardView>
-
-    <!-- Bottom Action Bar -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:orientation="horizontal">
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="12dp">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnShareLog"
-            style="@style/Widget.MaterialComponents.Button"
+        <!-- Header Toolbar -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Exporteer / Delen Logbestand"
-            app:icon="@drawable/ic_action_upload" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingBottom="8dp">
+
+            <ImageButton
+                android:id="@+id/btnBack"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/vt5_btn_selector"
+                android:contentDescription="Terug"
+                android:padding="10dp"
+                android:src="@drawable/ic_action_back"
+                app:tint="@color/vt5_glass_title_text" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="12dp"
+                android:layout_weight="1"
+                android:text="Diagnose &amp; Systeem Logs"
+                android:textColor="@color/vt5_glass_title_text"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/btnRefresh"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/vt5_btn_selector"
+                android:contentDescription="Vernieuwen"
+                android:padding="10dp"
+                android:src="@drawable/ic_action_refresh"
+                app:tint="@color/vt5_glass_cyan_bright" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/vt5_glass_divider" />
+
+        <!-- File Selector Dropdown -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:letterSpacing="0.06"
+            android:text="GESELECTEERD LOGBESTAND"
+            android:textColor="@color/vt5_glass_cyan_bright"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+
+        <Spinner
+            android:id="@+id/spinnerLogFiles"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/vt5_input_background"
+            android:paddingHorizontal="10dp"
+            android:popupBackground="@drawable/bg_vt5_glass_dropdown" />
+
+        <TextView
+            android:id="@+id/tvLogFilePath"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/vt5_glass_subtitle_text"
+            android:textSize="11.5sp" />
+
+        <!-- Log Content View -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="10dp"
+            android:layout_weight="1"
+            app:cardBackgroundColor="@color/vt5_glass_card_bg"
+            app:cardCornerRadius="14dp"
+            app:cardElevation="2dp"
+            app:strokeColor="@color/vt5_glass_cyan_stroke"
+            app:strokeWidth="1.2dp">
+
+            <ScrollView
+                android:id="@+id/scrollViewLog"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:padding="10dp">
+
+                <TextView
+                    android:id="@+id/tvLogContent"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:text="Geen loggegevens beschikbaar"
+                    android:textColor="@color/vt5_glass_title_text"
+                    android:textSize="12sp" />
+            </ScrollView>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Bottom Action Bar -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnShareLog"
+                style="@style/Widget.Material3.Button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/vt5_btn_glass_primary"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="48dp"
+                android:text="Exporteer / Delen Logbestand"
+                android:textAllCaps="false"
+                android:textColor="@color/vt5_white"
+                android:textStyle="bold"
+                app:backgroundTint="@null"
+                app:icon="@drawable/ic_action_upload"
+                app:iconTint="@color/vt5_white" />
+        </LinearLayout>
     </LinearLayout>
-</LinearLayout>
+</FrameLayout>

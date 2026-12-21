@@ -15,6 +15,8 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import com.yvesds.vt5.core.opslag.AppDataStore
+import com.yvesds.vt5.features.serverdata.helpers.LocalSiteSpeciesStore
 import com.yvesds.vt5.features.serverdata.model.ServerDataCache
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -87,8 +89,19 @@ object ServerJsonDownloader {
                     versie = versie
                 )
 
+                val effectiveBody = if (name == "site_species") {
+                    val localPairs = AppDataStore.getLocalSiteSpeciesPairs(context)
+                    if (localPairs.isNotEmpty()) {
+                        LocalSiteSpeciesStore.mergeLocalPairsIntoJson(bodyRaw, localPairs).first
+                    } else {
+                        bodyRaw
+                    }
+                } else {
+                    bodyRaw
+                }
+
                 // JSON parse → pretty string (leesbaar)
-                val parsed: JsonElement = parseJsonOrThrow(bodyRaw)
+                val parsed: JsonElement = parseJsonOrThrow(effectiveBody)
                 val pretty: String = jsonPretty.encodeToString(JsonElement.serializer(), parsed)
 
                 // 1) .json altijd overschrijven
@@ -100,7 +113,7 @@ object ServerJsonDownloader {
                 if (binDir != null) {
                     val binFile = getOrCreateFile(binDir, "$name.bin", "application/octet-stream")
                     if (binFile != null) {
-                        val jsonBytes = bodyRaw.toByteArray(Charsets.UTF_8)
+                        val jsonBytes = effectiveBody.toByteArray(Charsets.UTF_8)
                         val gzBytes = gzip(jsonBytes)
                         val header = makeVt5BinHeader(
                             datasetKind = datasetKindFor(name),

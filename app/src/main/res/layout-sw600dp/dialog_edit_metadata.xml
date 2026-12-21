@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:layout_marginHorizontal="24dp"
-    android:layout_marginTop="45dp"
-    android:layout_marginBottom="60dp"
+    android:layout_marginHorizontal="28dp"
+    android:layout_marginVertical="32dp"
     app:cardBackgroundColor="@color/vt5_glass_card_bg"
     app:cardCornerRadius="20dp"
     app:cardElevation="16dp"
+    app:cardUseCompatPadding="false"
     app:strokeColor="@color/vt5_glass_cyan_stroke"
     app:strokeWidth="1.5dp">
 
@@ -16,252 +17,553 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
-        <androidx.core.widget.NestedScrollView
-            android:id="@+id/rootScroll"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:fillViewport="true"
-            app:layout_constraintBottom_toTopOf="@+id/bottomBar"
-            app:layout_constraintTop_toTopOf="parent">
+        <!-- Subtiele cyaan toplicht-lijn (identiek aan MetadataScherm-kaarten) -->
+        <View
+            android:id="@+id/topHighlight"
+            android:layout_width="0dp"
+            android:layout_height="2dp"
+            android:background="@drawable/bg_vt5_glass_top_highlight"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
 
-            <LinearLayout
+        <!-- Glasmorfische dialoogheader -->
+        <LinearLayout
+            android:id="@+id/headerBar"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:background="@color/vt5_glass_subcard_bg"
+            android:gravity="center_vertical"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="14dp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/topHighlight">
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="32dp">
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/meta_titel_basis"
+                android:textColor="@color/vt5_glass_title_text"
+                android:textSize="21sp"
+                android:textStyle="bold"
+                tools:text="Basisgegevens telling (#12345)" />
+        </LinearLayout>
 
-                <com.google.android.material.textview.MaterialTextView
-                    android:id="@+id/tvTitle"
-                    android:layout_width="match_parent"
+        <View
+            android:id="@+id/headerDivider"
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:background="@color/vt5_glass_divider"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/headerBar" />
+
+        <!-- Scrollbare 2-koloms tablet inhoud (analoog aan layout-sw600dp/scherm_metadata.xml) -->
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/rootScroll"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            app:layout_constraintBottom_toTopOf="@+id/bottomDivider"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/headerDivider">
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/content"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="20dp"
+                android:paddingVertical="18dp">
+
+                <!-- LINKER KOLOM: TELLING & TELPOST -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardTellingBasis"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="24dp"
-                    android:background="@color/vt5_light_blue"
-                    android:gravity="center"
-                    android:padding="12dp"
-                    android:text="@string/meta_titel_basis"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleLarge"
-                    android:textColor="@android:color/white" />
+                    android:layout_marginEnd="8dp"
+                    app:cardBackgroundColor="@color/vt5_glass_tile_bg"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:layout_constraintEnd_toStartOf="@id/cardWeer"
+                    app:layout_constraintHorizontal_weight="1"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:strokeColor="@color/vt5_glass_cyan_stroke"
+                    app:strokeWidth="1.2dp">
 
-                <!-- Grid voor basis metadata -->
-                <GridLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="24dp"
-                    android:columnCount="2">
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/tilDatum"
-                        android:layout_width="0dp"
-                        android:layout_columnWeight="1"
-                        android:layout_marginEnd="8dp"
-                        android:hint="@string/meta_datum"
-                        app:boxBackgroundMode="outline">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/etDatum"
-                            android:layout_width="match_parent"
-                            android:layout_height="60dp"
-                            android:clickable="true"
-                            android:focusable="false"
-                            android:textSize="16sp" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/tilTijd"
-                        android:layout_width="0dp"
-                        android:layout_columnWeight="1"
-                        android:layout_marginStart="8dp"
-                        android:hint="@string/meta_tijd"
-                        app:boxBackgroundMode="outline">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/etTijd"
-                            android:layout_width="match_parent"
-                            android:layout_height="60dp"
-                            android:clickable="true"
-                            android:focusable="false"
-                            android:textSize="16sp" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/tilTelpost"
-                        android:layout_width="0dp"
-                        android:layout_columnWeight="1"
-                        android:layout_marginTop="12dp"
-                        android:layout_marginEnd="8dp"
-                        android:hint="@string/meta_telpost"
-                        app:boxBackgroundMode="outline"
-                        app:endIconMode="dropdown_menu">
-
-                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                            android:id="@+id/acTelpost"
-                            android:layout_width="match_parent"
-                            android:layout_height="60dp"
-                            android:textSize="16sp" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/tilTypeTelling"
-                        android:layout_width="0dp"
-                        android:layout_columnWeight="1"
-                        android:layout_marginStart="8dp"
-                        android:layout_marginTop="12dp"
-                        android:hint="@string/meta_typetelling"
-                        app:boxBackgroundMode="outline"
-                        app:endIconMode="dropdown_menu">
-
-                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                            android:id="@+id/acTypeTelling"
-                            android:layout_width="match_parent"
-                            android:layout_height="60dp"
-                            android:textSize="16sp" />
-                    </com.google.android.material.textfield.TextInputLayout>
-                </GridLayout>
-
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/tilTellers"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="24dp"
-                    android:hint="@string/meta_tellers"
-                    app:boxBackgroundMode="outline">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/etTellers"
+                    <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="60dp"
-                        android:textSize="16sp" />
-                </com.google.android.material.textfield.TextInputLayout>
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
 
-                <TextView
-                    android:layout_width="match_parent"
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="10dp"
+                            android:letterSpacing="0.08"
+                            android:text="@string/meta_sectie_telling"
+                            android:textColor="@color/vt5_glass_cyan_bright"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                            <!-- Rij 1: Datum | Tijd -->
+                            <LinearLayout
+                                android:id="@+id/dateTimeRow"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:baselineAligned="false"
+                                android:orientation="horizontal">
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    android:id="@+id/tilDatum"
+                                    style="@style/Widget.VT5.TextInputLayout.Glass"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="6dp"
+                                    android:layout_weight="1"
+                                    android:hint="@string/meta_datum">
+
+                                    <com.google.android.material.textfield.TextInputEditText
+                                        android:id="@+id/etDatum"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:clickable="true"
+                                        android:cursorVisible="false"
+                                        android:focusable="false"
+                                        android:inputType="none"
+                                        android:maxLines="1"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="15sp" />
+                                </com.google.android.material.textfield.TextInputLayout>
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    android:id="@+id/tilTijd"
+                                    style="@style/Widget.VT5.TextInputLayout.Glass"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="6dp"
+                                    android:layout_weight="1"
+                                    android:hint="@string/meta_tijd">
+
+                                    <com.google.android.material.textfield.TextInputEditText
+                                        android:id="@+id/etTijd"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:clickable="true"
+                                        android:cursorVisible="false"
+                                        android:focusable="false"
+                                        android:inputType="none"
+                                        android:maxLines="1"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="15sp" />
+                                </com.google.android.material.textfield.TextInputLayout>
+                            </LinearLayout>
+
+                            <!-- Rij 2: Telpost -->
+                            <com.google.android.material.textfield.TextInputLayout
+                                android:id="@+id/tilTelpost"
+                                style="@style/Widget.VT5.TextInputLayout.Glass.Dropdown"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:hint="@string/meta_telpost">
+
+                                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                    android:id="@+id/acTelpost"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:inputType="none"
+                                    android:maxLines="1"
+                                    android:textColor="@color/vt5_glass_title_text"
+                                    android:textSize="15sp" />
+                            </com.google.android.material.textfield.TextInputLayout>
+
+                            <!-- Rij 3: Teller(s) -->
+                            <com.google.android.material.textfield.TextInputLayout
+                                android:id="@+id/tilTellers"
+                                style="@style/Widget.VT5.TextInputLayout.Glass"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:hint="@string/meta_tellers">
+
+                                <com.google.android.material.textfield.TextInputEditText
+                                    android:id="@+id/etTellers"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:inputType="textPersonName|textCapWords"
+                                    android:maxLines="1"
+                                    android:textColor="@color/vt5_glass_title_text"
+                                    android:textSize="15sp" />
+                            </com.google.android.material.textfield.TextInputLayout>
+
+                            <!-- Rij 4: Type telling -->
+                            <com.google.android.material.textfield.TextInputLayout
+                                android:id="@+id/tilTypeTelling"
+                                style="@style/Widget.VT5.TextInputLayout.Glass.Dropdown"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:hint="@string/meta_typetelling">
+
+                                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                    android:id="@+id/acTypeTelling"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:inputType="none"
+                                    android:maxLines="1"
+                                    android:textColor="@color/vt5_glass_title_text"
+                                    android:textSize="15sp" />
+                            </com.google.android.material.textfield.TextInputLayout>
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                <!-- RECHTER KOLOM: WEERSOMSTANDIGHEDEN -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardWeer"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="16dp"
-                    android:text="Weercondities"
-                    android:textColor="@color/vt5_light_blue"
-                    android:textStyle="bold" />
+                    android:layout_marginStart="8dp"
+                    app:cardBackgroundColor="@color/vt5_glass_tile_bg"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintHorizontal_weight="1"
+                    app:layout_constraintStart_toEndOf="@id/cardTellingBasis"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:strokeColor="@color/vt5_glass_cyan_stroke"
+                    app:strokeWidth="1.2dp">
 
-                <GridLayout
-                    android:layout_width="match_parent"
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="16dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="10dp"
+                                android:letterSpacing="0.08"
+                                android:text="@string/meta_sectie_weer"
+                                android:textColor="@color/vt5_glass_cyan_bright"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+
+                            <!-- Rij 1: Windrichting | Windkracht -->
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:baselineAligned="false"
+                                android:orientation="horizontal">
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    android:id="@+id/tilWindrichting"
+                                    style="@style/Widget.VT5.TextInputLayout.Glass.Dropdown"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="6dp"
+                                    android:layout_weight="1"
+                                    android:hint="@string/meta_windrichting">
+
+                                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                        android:id="@+id/acWindrichting"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:inputType="none"
+                                        android:maxLines="1"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="15sp" />
+                                </com.google.android.material.textfield.TextInputLayout>
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    android:id="@+id/tilWindkracht"
+                                    style="@style/Widget.VT5.TextInputLayout.Glass.Dropdown"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="6dp"
+                                    android:layout_weight="1"
+                                    android:hint="@string/meta_windkracht">
+
+                                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                        android:id="@+id/acWindkracht"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:inputType="none"
+                                        android:maxLines="1"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="15sp" />
+                                </com.google.android.material.textfield.TextInputLayout>
+                            </LinearLayout>
+
+                            <!-- Rij 2: Temperatuur | Neerslag -->
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:baselineAligned="false"
+                                android:orientation="horizontal">
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    android:id="@+id/tilTemperatuur"
+                                    style="@style/Widget.VT5.TextInputLayout.Glass"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="6dp"
+                                    android:layout_weight="1"
+                                    android:hint="@string/meta_temperatuur">
+
+                                    <com.google.android.material.textfield.TextInputEditText
+                                        android:id="@+id/etTemperatuur"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:inputType="numberDecimal|numberSigned"
+                                        android:maxLines="1"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="15sp" />
+                                </com.google.android.material.textfield.TextInputLayout>
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    android:id="@+id/tilNeerslag"
+                                    style="@style/Widget.VT5.TextInputLayout.Glass.Dropdown"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="6dp"
+                                    android:layout_weight="1"
+                                    android:hint="@string/meta_neerslag">
+
+                                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                        android:id="@+id/acNeerslag"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:inputType="none"
+                                        android:maxLines="1"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="15sp" />
+                                </com.google.android.material.textfield.TextInputLayout>
+                            </LinearLayout>
+
+                            <!-- Rij 3: Bewolking | Zicht | Luchtdruk -->
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:baselineAligned="false"
+                                android:orientation="horizontal">
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    android:id="@+id/tilBewolking"
+                                    style="@style/Widget.VT5.TextInputLayout.Glass.Dropdown"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="5dp"
+                                    android:layout_weight="1"
+                                    android:hint="@string/meta_bewolking">
+
+                                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                        android:id="@+id/acBewolking"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:inputType="none"
+                                        android:maxLines="1"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="15sp" />
+                                </com.google.android.material.textfield.TextInputLayout>
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    android:id="@+id/tilZicht"
+                                    style="@style/Widget.VT5.TextInputLayout.Glass"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginHorizontal="3dp"
+                                    android:layout_weight="1"
+                                    android:hint="@string/meta_zicht">
+
+                                    <com.google.android.material.textfield.TextInputEditText
+                                        android:id="@+id/etZicht"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:inputType="number"
+                                        android:maxLines="1"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="15sp" />
+                                </com.google.android.material.textfield.TextInputLayout>
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    android:id="@+id/tilLuchtdruk"
+                                    style="@style/Widget.VT5.TextInputLayout.Glass"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="5dp"
+                                    android:layout_weight="1"
+                                    android:hint="@string/meta_luchtdruk">
+
+                                    <com.google.android.material.textfield.TextInputEditText
+                                        android:id="@+id/etLuchtdruk"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:inputType="numberDecimal"
+                                        android:maxLines="1"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="15sp" />
+                                </com.google.android.material.textfield.TextInputLayout>
+                            </LinearLayout>
+
+                            <!-- Rij 4: Weeropmerking -->
+                            <com.google.android.material.textfield.TextInputLayout
+                                android:id="@+id/tilWeerOpmerking"
+                                style="@style/Widget.VT5.TextInputLayout.Glass"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:hint="@string/meta_weer_opm">
+
+                                <com.google.android.material.textfield.TextInputEditText
+                                    android:id="@+id/etWeerOpmerking"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:inputType="textCapSentences"
+                                    android:maxLines="2"
+                                    android:textColor="@color/vt5_glass_title_text"
+                                    android:textSize="15sp" />
+                            </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <androidx.constraintlayout.widget.Barrier
+                    android:id="@+id/barrierTopRow"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:columnCount="2">
+                    app:barrierDirection="bottom"
+                    app:constraint_referenced_ids="cardTellingBasis,cardWeer" />
 
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/tilWindrichting"
-                        android:layout_width="0dp"
-                        android:layout_columnWeight="1"
-                        android:layout_marginEnd="8dp"
-                        android:hint="@string/meta_windrichting"
-                        app:boxBackgroundMode="outline"
-                        app:endIconMode="dropdown_menu">
-
-                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                            android:id="@+id/acWindrichting"
-                            android:layout_width="match_parent"
-                            android:layout_height="60dp" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/tilWindkracht"
-                        android:layout_width="0dp"
-                        android:layout_columnWeight="1"
-                        android:layout_marginStart="8dp"
-                        android:hint="@string/meta_windkracht"
-                        app:boxBackgroundMode="outline"
-                        app:endIconMode="dropdown_menu">
-
-                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                            android:id="@+id/acWindkracht"
-                            android:layout_width="match_parent"
-                            android:layout_height="60dp" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/tilTemperatuur"
-                        android:layout_width="0dp"
-                        android:layout_columnWeight="1"
-                        android:layout_marginTop="12dp"
-                        android:layout_marginEnd="8dp"
-                        android:hint="@string/meta_temperatuur"
-                        app:boxBackgroundMode="outline">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/etTemperatuur"
-                            android:layout_width="match_parent"
-                            android:layout_height="60dp"
-                            android:inputType="number" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/tilNeerslag"
-                        android:layout_width="0dp"
-                        android:layout_columnWeight="1"
-                        android:layout_marginStart="8dp"
-                        android:layout_marginTop="12dp"
-                        android:hint="@string/meta_neerslag"
-                        app:boxBackgroundMode="outline"
-                        app:endIconMode="dropdown_menu">
-
-                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                            android:id="@+id/acNeerslag"
-                            android:layout_width="match_parent"
-                            android:layout_height="60dp" />
-                    </com.google.android.material.textfield.TextInputLayout>
-                </GridLayout>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnWeerAuto"
-                    android:layout_width="match_parent"
-                    android:layout_height="64dp"
+                <!-- VOLLE BREEDTE ONDERIN: OPMERKINGEN -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardOpmerkingen"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:text="@string/meta_weer_auto"
-                    app:backgroundTint="@color/vt5_outline"
-                    app:icon="@drawable/ic_weather"
-                    app:iconSize="24dp" />
+                    app:cardBackgroundColor="@color/vt5_glass_tile_bg"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@id/barrierTopRow"
+                    app:strokeColor="@color/vt5_glass_cyan_stroke"
+                    app:strokeWidth="1.2dp">
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/tilOpmerkingen"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
-                    android:hint="@string/meta_opmerkingen"
-                    app:boxBackgroundMode="outline">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/etOpmerkingen"
+                    <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="120dp"
-                        android:gravity="top"
-                        android:inputType="textMultiLine" />
-                </com.google.android.material.textfield.TextInputLayout>
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
 
-            </LinearLayout>
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="10dp"
+                            android:letterSpacing="0.08"
+                            android:text="@string/meta_sectie_opmerkingen"
+                            android:textColor="@color/vt5_glass_cyan_bright"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/tilOpmerkingen"
+                            style="@style/Widget.VT5.TextInputLayout.Glass"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="@string/meta_opmerkingen">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/etOpmerkingen"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="top|start"
+                                android:inputType="textMultiLine|textCapSentences"
+                                android:minLines="3"
+                                android:textColor="@color/vt5_glass_title_text"
+                                android:textSize="15sp" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+            </androidx.constraintlayout.widget.ConstraintLayout>
         </androidx.core.widget.NestedScrollView>
 
+        <View
+            android:id="@+id/bottomDivider"
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:background="@color/vt5_glass_divider"
+            app:layout_constraintBottom_toTopOf="@id/bottomBar"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent" />
+
+        <!-- Vaste glasmorfische knoppenbalk onderaan -->
         <LinearLayout
             android:id="@+id/bottomBar"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:background="@color/vt5_glass_subcard_bg"
             android:orientation="horizontal"
-            android:padding="16dp"
-            app:layout_constraintBottom_toBottomOf="parent">
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="14dp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnAnnuleer"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+                style="@style/Widget.Material3.Button"
                 android:layout_width="0dp"
-                android:layout_height="64dp"
-                android:layout_marginEnd="8dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="10dp"
                 android:layout_weight="1"
-                android:text="@string/annuleer" />
+                android:background="@drawable/vt5_btn_glass_secondary"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="56dp"
+                android:text="@string/annuleer"
+                android:textAllCaps="false"
+                android:textColor="@color/vt5_white"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                app:backgroundTint="@null"
+                app:rippleColor="#40117CAF" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnVerder"
+                style="@style/Widget.Material3.Button"
                 android:layout_width="0dp"
-                android:layout_height="64dp"
-                android:layout_marginStart="8dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
                 android:layout_weight="1"
-                android:text="@string/verder" />
+                android:background="@drawable/vt5_btn_glass_primary"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="56dp"
+                android:text="@string/verder"
+                android:textAllCaps="false"
+                android:textColor="@color/vt5_white"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                app:backgroundTint="@null"
+                app:rippleColor="#40D97A" />
         </LinearLayout>
 
     </androidx.constraintlayout.widget.ConstraintLayout>

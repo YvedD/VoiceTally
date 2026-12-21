@@ -40,6 +40,7 @@ import com.yvesds.vt5.core.database.repository.HybridTellingRepository
 import com.yvesds.vt5.core.ui.CompassNeedleView
 import com.yvesds.vt5.core.ui.DialogStyler
 import com.yvesds.vt5.core.ui.PopupThemeHelper
+import com.yvesds.vt5.databinding.DialogEditMetadataBinding
 import com.yvesds.vt5.features.annotation.AnnotationsManager
 import com.yvesds.vt5.features.serverdata.model.CodeItemSlim
 import com.yvesds.vt5.features.serverdata.model.DataSnapshot
@@ -323,32 +324,38 @@ class TellingBeheerScherm : AppCompatActivity() {
     }
 
     private fun showEditMetadataDialog(envelope: ServerTellingEnvelope) {
+        val dlgBinding = DialogEditMetadataBinding.inflate(layoutInflater)
         val dialog = Dialog(this)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.setContentView(R.layout.dialog_edit_metadata)
+        dialog.setContentView(dlgBinding.root)
         dialog.setCancelable(true)
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        PopupThemeHelper.configureGlassWindowOnly(dialog, useTransparentWindow = true)
 
-        val tvTitle = dialog.findViewById<TextView>(R.id.tvTitle)
         val onlineIdLabel = envelope.onlineid.takeIf { it.isNotBlank() } ?: "-"
-        tvTitle?.text = getString(R.string.meta_titel_basis_with_id, onlineIdLabel)
+        dlgBinding.tvTitle.text = getString(R.string.meta_titel_basis_with_id, onlineIdLabel)
 
-        val acTelpost = dialog.findViewById<AutoCompleteTextView>(R.id.acTelpost)
-        val etDatum = dialog.findViewById<TextInputEditText>(R.id.etDatum)
-        val etTijd = dialog.findViewById<TextInputEditText>(R.id.etTijd)
-        val etTellers = dialog.findViewById<TextInputEditText>(R.id.etTellers)
-        val etWeerOpmerking = dialog.findViewById<TextInputEditText>(R.id.etWeerOpmerking)
-        val acWindrichting = dialog.findViewById<AutoCompleteTextView>(R.id.acWindrichting)
-        val etTemperatuur = dialog.findViewById<TextInputEditText>(R.id.etTemperatuur)
-        val acBewolking = dialog.findViewById<AutoCompleteTextView>(R.id.acBewolking)
-        val etZicht = dialog.findViewById<TextInputEditText>(R.id.etZicht)
-        val acWindkracht = dialog.findViewById<AutoCompleteTextView>(R.id.acWindkracht)
-        val acNeerslag = dialog.findViewById<AutoCompleteTextView>(R.id.acNeerslag)
-        val etLuchtdruk = dialog.findViewById<TextInputEditText>(R.id.etLuchtdruk)
-        val acTypeTelling = dialog.findViewById<AutoCompleteTextView>(R.id.acTypeTelling)
-        val etOpmerkingen = dialog.findViewById<TextInputEditText>(R.id.etOpmerkingen)
-        val btnAnnuleer = dialog.findViewById<MaterialButton>(R.id.btnAnnuleer)
-        val btnOk = dialog.findViewById<MaterialButton>(R.id.btnVerder)
+        val acTelpost = dlgBinding.acTelpost
+        val etDatum = dlgBinding.etDatum
+        val etTijd = dlgBinding.etTijd
+        val etTellers = dlgBinding.etTellers
+        val etWeerOpmerking = dlgBinding.etWeerOpmerking
+        val acWindrichting = dlgBinding.acWindrichting
+        val etTemperatuur = dlgBinding.etTemperatuur
+        val acBewolking = dlgBinding.acBewolking
+        val etZicht = dlgBinding.etZicht
+        val acWindkracht = dlgBinding.acWindkracht
+        val acNeerslag = dlgBinding.acNeerslag
+        val etLuchtdruk = dlgBinding.etLuchtdruk
+        val acTypeTelling = dlgBinding.acTypeTelling
+        val etOpmerkingen = dlgBinding.etOpmerkingen
+        val btnAnnuleer = dlgBinding.btnAnnuleer
+        val btnOk = dlgBinding.btnVerder
+
+        // VT5 Frosted Glass dropdown-achtergrond voor alle keuzelijsten (analoog aan MetadataFormManager)
+        listOf(acTelpost, acWindrichting, acBewolking, acWindkracht, acNeerslag, acTypeTelling).forEach { ac ->
+            ac.setDropDownBackgroundResource(R.drawable.bg_vt5_glass_dropdown)
+        }
 
         btnOk.text = getString(R.string.dlg_ok)
 
@@ -452,7 +459,7 @@ class TellingBeheerScherm : AppCompatActivity() {
                 .sortedBy { it.telpostnaam.lowercase(Locale.getDefault()) }
             val siteLabels = sites.map { it.telpostnaam }
             val siteIds = sites.map { it.telpostid }
-            acTelpost.setAdapter(ArrayAdapter(this@TellingBeheerScherm, android.R.layout.simple_list_item_1, siteLabels))
+            acTelpost.setAdapter(ArrayAdapter(this@TellingBeheerScherm, R.layout.item_vt5_glass_dropdown, siteLabels))
             val currentSiteIdx = siteIds.indexOf(envelope.telpostid)
             if (currentSiteIdx >= 0) {
                 acTelpost.setText(siteLabels[currentSiteIdx], false)
@@ -464,7 +471,7 @@ class TellingBeheerScherm : AppCompatActivity() {
             val windCodes = snapshot.codesByCategory["wind"].orEmpty()
             val windLabels = windCodes.map { it.text }
             val windValuesByLabel = windCodes.associate { it.text to it.value }
-            acWindrichting.setAdapter(ArrayAdapter(this@TellingBeheerScherm, android.R.layout.simple_list_item_1, windLabels))
+            acWindrichting.setAdapter(ArrayAdapter(this@TellingBeheerScherm, R.layout.item_vt5_glass_dropdown, windLabels))
             findMatchingLabel(envelope.windrichting, windCodes)?.let { label ->
                 acWindrichting.setText(label, false)
                 selectedWindrichting = windValuesByLabel[label] ?: envelope.windrichting
@@ -475,7 +482,7 @@ class TellingBeheerScherm : AppCompatActivity() {
 
             val bewolkingDisplays = (0..8).map { "$it/8" }
             val bewolkingValues = (0..8).map { it.toString() }
-            acBewolking.setAdapter(ArrayAdapter(this@TellingBeheerScherm, android.R.layout.simple_list_item_1, bewolkingDisplays))
+            acBewolking.setAdapter(ArrayAdapter(this@TellingBeheerScherm, R.layout.item_vt5_glass_dropdown, bewolkingDisplays))
             val bewolkingValue = envelope.bewolking
             if (bewolkingValue.isNotBlank()) {
                 val idx = bewolkingValues.indexOf(bewolkingValue)
@@ -490,7 +497,7 @@ class TellingBeheerScherm : AppCompatActivity() {
 
             val windkrachtDisplays = buildList { add("<1bf"); addAll((1..12).map { "${it}bf" }) }
             val windkrachtValues = buildList { add("0"); addAll((1..12).map { it.toString() }) }
-            acWindkracht.setAdapter(ArrayAdapter(this@TellingBeheerScherm, android.R.layout.simple_list_item_1, windkrachtDisplays))
+            acWindkracht.setAdapter(ArrayAdapter(this@TellingBeheerScherm, R.layout.item_vt5_glass_dropdown, windkrachtDisplays))
             val windkrachtValue = envelope.windkracht
             if (windkrachtValue.isNotBlank()) {
                 val idx = windkrachtValues.indexOf(windkrachtValue)
@@ -506,7 +513,7 @@ class TellingBeheerScherm : AppCompatActivity() {
             val neerslagCodes = snapshot.codesByCategory["neerslag"].orEmpty()
             val neerslagLabels = neerslagCodes.map { it.text }
             val neerslagValuesByLabel = neerslagCodes.associate { it.text to it.value }
-            acNeerslag.setAdapter(ArrayAdapter(this@TellingBeheerScherm, android.R.layout.simple_list_item_1, neerslagLabels))
+            acNeerslag.setAdapter(ArrayAdapter(this@TellingBeheerScherm, R.layout.item_vt5_glass_dropdown, neerslagLabels))
             findMatchingLabel(envelope.neerslag, neerslagCodes)?.let { label ->
                 acNeerslag.setText(label, false)
                 selectedNeerslag = neerslagValuesByLabel[label] ?: envelope.neerslag
@@ -526,7 +533,7 @@ class TellingBeheerScherm : AppCompatActivity() {
             }
             val typeLabels = typeCodes.map { it.text }
             val typeValuesByLabel = typeCodes.associate { it.text to it.value }
-            acTypeTelling.setAdapter(ArrayAdapter(this@TellingBeheerScherm, android.R.layout.simple_list_item_1, typeLabels))
+            acTypeTelling.setAdapter(ArrayAdapter(this@TellingBeheerScherm, R.layout.item_vt5_glass_dropdown, typeLabels))
             findMatchingLabel(envelope.typetelling, typeCodes)?.let { label ->
                 acTypeTelling.setText(label, false)
                 selectedTypeTelling = typeValuesByLabel[label] ?: envelope.typetelling
@@ -892,7 +899,7 @@ class TellingBeheerScherm : AppCompatActivity() {
                         geslacht = selectedGeslacht,
                         kleed = selectedKleed,
                         markeren = markeren,
-                        markerenlokaal = record.markerenlokaal,
+                        markerenlokaal = markerenlokaal,
                         opmerkingen = opmerkingen
                     )
                     currentEnvelope = toolset.updateRecord(envelope, idx, updatedRecord)

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@android:color/transparent"
@@ -13,8 +14,8 @@
         android:gravity="center"
         android:paddingBottom="4dp"
         android:text="@string/compass_title"
-        android:textColor="@android:color/white"
-        android:textSize="16sp"
+        android:textColor="@color/vt5_glass_title_text"
+        android:textSize="17sp"
         android:textStyle="bold" />
 
     <TextView
@@ -24,8 +25,8 @@
         android:gravity="center"
         android:paddingBottom="8dp"
         android:text="@string/compass_instruction"
-        android:textColor="@android:color/darker_gray"
-        android:textSize="11sp" />
+        android:textColor="@color/vt5_glass_subtitle_text"
+        android:textSize="12sp" />
 
     <!-- Compass with buttons around it -->
     <FrameLayout
@@ -42,15 +43,12 @@
             android:contentDescription="@string/compass_content_description" />
 
         <!-- Direction buttons arranged in a circle -->
-        <!-- Row 1: N (top center) -->
         <Button
             android:id="@+id/btn_dir_n"
             style="@style/CompassDirectionButton"
             android:layout_gravity="top|center_horizontal"
             android:layout_marginTop="0dp"
             android:text="N" />
-
-        <!-- Row 2: NNW and NNO -->
 
         <Button
             android:id="@+id/btn_dir_nnw"
@@ -69,7 +67,6 @@
             android:layout_marginEnd="90dp"
             android:text="NNO" />
 
-        <!-- Row 3: NW and NO -->
         <Button
             android:id="@+id/btn_dir_nw"
             style="@style/CompassDirectionButton"
@@ -86,7 +83,6 @@
             android:layout_marginEnd="38dp"
             android:text="NO" />
 
-        <!-- Row 4: WNW and ONO -->
         <Button
             android:id="@+id/btn_dir_wnw"
             style="@style/CompassDirectionButton"
@@ -103,7 +99,6 @@
             android:layout_marginEnd="10dp"
             android:text="ONO" />
 
-        <!-- Row 5: W and O (center sides) -->
         <Button
             android:id="@+id/btn_dir_w"
             style="@style/CompassDirectionButton"
@@ -118,7 +113,6 @@
             android:layout_marginEnd="0dp"
             android:text="O" />
 
-        <!-- Row 6: WSW and OZO -->
         <Button
             android:id="@+id/btn_dir_wzw"
             style="@style/CompassDirectionButton"
@@ -135,7 +129,6 @@
             android:layout_marginEnd="10dp"
             android:text="OZO" />
 
-        <!-- Row 7: ZW and ZO -->
         <Button
             android:id="@+id/btn_dir_zw"
             style="@style/CompassDirectionButton"
@@ -152,7 +145,6 @@
             android:layout_marginBottom="63dp"
             android:text="ZO" />
 
-        <!-- Row 8: ZZW and ZZO -->
         <Button
             android:id="@+id/btn_dir_zzw"
             style="@style/CompassDirectionButton"
@@ -169,7 +161,6 @@
             android:layout_marginBottom="12dp"
             android:text="ZZO" />
 
-        <!-- Row 9: Z (bottom center) -->
         <Button
             android:id="@+id/btn_dir_z"
             style="@style/CompassDirectionButton"
@@ -181,52 +172,75 @@
 
     <TextView
         android:id="@+id/tv_selected_direction"
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="12dp"
+        android:background="@drawable/bg_vt5_glass_badge"
         android:gravity="center"
-        android:padding="2dp"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="5dp"
         android:text="@string/compass_no_selection"
-        android:textColor="@android:color/white"
-        android:textSize="14sp" />
+        android:textColor="@color/vt5_glass_cyan_bright"
+        android:textSize="14sp"
+        android:textStyle="bold" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_horizontal"
-        android:orientation="horizontal"
-        android:paddingTop="0dp">
+        android:orientation="horizontal">
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_compass_cancel"
-            android:layout_width="wrap_content"
+            style="@style/Widget.Material3.Button"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:padding="2dp"
-            android:paddingLeft="0dp"
-            android:paddingTop="2dp"
-            android:paddingBottom="2dp"
-            android:text="@string/compass_cancel" />
+            android:layout_weight="1"
+            android:background="@drawable/vt5_btn_glass_secondary"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minHeight="44dp"
+            android:paddingHorizontal="6dp"
+            android:text="@string/compass_cancel"
+            android:textAllCaps="false"
+            android:textColor="@color/vt5_white"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            app:backgroundTint="@null" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_compass_clear"
-            android:layout_width="wrap_content"
+            style="@style/Widget.VT5.Button.Outlined"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:padding="2dp"
-            android:paddingLeft="0dp"
-            android:paddingTop="2dp"
-            android:paddingBottom="2dp"
-            android:text="@string/compass_clear" />
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:minHeight="44dp"
+            android:paddingHorizontal="6dp"
+            android:text="@string/compass_clear"
+            android:textAllCaps="false"
+            android:textSize="13sp" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_compass_ok"
-            android:layout_width="wrap_content"
+            style="@style/Widget.Material3.Button"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:padding="2dp"
-            android:paddingLeft="0dp"
-            android:paddingTop="2dp"
-            android:paddingBottom="2dp"
-            android:text="@string/compass_ok" />
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/vt5_btn_glass_primary"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minHeight="44dp"
+            android:paddingHorizontal="6dp"
+            android:text="@string/compass_ok"
+            android:textAllCaps="false"
+            android:textColor="@color/vt5_white"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            app:backgroundTint="@null" />
 
     </LinearLayout>
 

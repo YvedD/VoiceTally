@@ -4,7 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import com.yvesds.vt5.core.opslag.SaFStorageHelper
-import com.yvesds.vt5.features.serverdata.model.ServerDataCache
+import com.yvesds.vt5.features.serverdata.helpers.LocalSiteSpeciesStore
 import com.yvesds.vt5.features.serverdata.model.SpeciesItem
 import com.yvesds.vt5.utils.TextUtils
 import com.yvesds.vt5.features.alias.AliasData
@@ -68,7 +68,12 @@ object WorldSpeciesAdder {
                 return@withContext false
             }
 
-            ServerDataCache.invalidate(context)
+            if (!telpostId.isNullOrBlank()) {
+                // LocalSiteSpeciesStore werkt ServerDataCache reeds O(1) in-memory bij;
+                // volledige cache-invalidatie is overbodig en vermijdt een kostbare SAF-herlaadronde.
+                LocalSiteSpeciesStore.addSpeciesForTelpost(context, saf, telpostId, speciesId)
+            }
+
             Log.i(TAG, "Successfully prepared world species $speciesId (${species.soortnaam})")
             return@withContext true
         } catch (ex: Exception) {

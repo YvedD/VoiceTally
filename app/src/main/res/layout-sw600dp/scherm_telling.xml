@@ -1,96 +1,231 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:fitsSystemWindows="true"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/vt5_black"
-    android:orientation="vertical">
+    android:fitsSystemWindows="true">
 
-    <!-- Top Action Bar -->
+    <!-- Adaptieve achtergrondafbeelding (schoolbord met turfstreepjes, onvervormd op tablet) -->
+    <com.yvesds.vt5.core.ui.AdaptiveBackdropView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        app:backdropBlurRadius="24dp"
+        app:backdropDimAlpha="0.24"
+        app:backdropSrc="@drawable/telling_bg" />
+
+    <!-- Glasmorfische donkere sfeeroverlay (50% minder achtergrond-zichtbaarheid voor optimale zonlicht-leesbaarheid) -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/vt5_glass_overlay_bg_strong" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+    <!-- Top Header + Spraakstatus-pill (2 rijen, identiek aan telefoon) -->
     <LinearLayout
         android:id="@+id/top_action_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/vt5_black"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:padding="8dp">
+        android:background="@color/vt5_glass_subcard_bg"
+        android:orientation="vertical"
+        android:paddingBottom="6dp">
 
-        <TextView
-            android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:paddingStart="8dp"
-            android:text="VT5  - tablet layout"
-            android:textColor="@color/vt5_green"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="8dp">
 
-        <ImageButton
-            android:id="@+id/btnBirdNet"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:padding="7dp"
-            android:scaleType="fitCenter"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/favicon_32x32"
-            android:visibility="visible"
-            app:tint="@android:color/white" />
+            <TextView
+                android:id="@+id/tvHeaderTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:maxWidth="280dp"
+                android:text=""
+                android:textColor="@color/vt5_glass_title_text"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                tools:text="Telpost" />
 
-        <ImageButton
-            android:id="@+id/btnToggleAlarm"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="8dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_lock_idle_alarm"
-            app:tint="@android:color/white" />
+            <ImageView
+                android:id="@+id/btnInfoTelling"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="6dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="@string/telling_info_desc"
+                android:focusable="true"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_info_circle_exclamation" />
 
-        <ImageButton
-            android:id="@+id/btnMasterClientConnection"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="8dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_mc_wifi"
-            app:tint="#808080" />
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
 
-        <ImageButton
-            android:id="@+id/btnShowMasterQr"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="8dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_qr_code"
-            android:visibility="gone"
-            app:tint="#808080" />
+            <ImageButton
+                android:id="@+id/btnBirdNet"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/telling_cd_birdnet"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_birdnet_go"
+                android:visibility="gone"
+                app:tint="@color/vt5_glass_title_text" />
 
-        <ImageButton
-            android:id="@+id/btnOpenSettings"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="8dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_menu_preferences"
-            app:tint="@android:color/white" />
+            <ImageButton
+                android:id="@+id/btnToggleAlarm"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/telling_cd_alarm"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:src="@android:drawable/ic_lock_idle_alarm"
+                app:tint="@color/vt5_glass_title_text" />
+
+            <ImageButton
+                android:id="@+id/btnMasterClientConnection"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/telling_cd_master_client"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_mc_wifi"
+                app:tint="@color/vt5_glass_subtitle_text" />
+
+            <ImageButton
+                android:id="@+id/btnShowMasterQr"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/telling_cd_master_qr"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_qr_code"
+                android:visibility="gone"
+                app:tint="@color/vt5_glass_subtitle_text" />
+
+            <ImageButton
+                android:id="@+id/btnOpenSettings"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/telling_cd_settings"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_gear"
+                app:tint="@color/vt5_glass_title_text" />
+        </LinearLayout>
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardSpeechStatusPill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="2dp"
+            android:layout_marginEnd="16dp"
+            android:clickable="true"
+            android:contentDescription="@string/telling_cd_speech_pill"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            android:minWidth="260dp"
+            android:minHeight="40dp"
+            app:cardBackgroundColor="@color/vt5_glass_card_bg"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
+            app:strokeColor="@color/vt5_glass_cyan_stroke"
+            app:strokeWidth="1.5dp">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingStart="18dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="6dp">
+
+                <ImageView
+                    android:id="@+id/ivSpeechStatusMic"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_marginEnd="8dp"
+                    android:contentDescription="@null"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_telling_mic_red" />
+
+                <TextView
+                    android:id="@+id/tvSpeechStatusPill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="@string/telling_speech_status_ready"
+                    android:textColor="@color/vt5_glass_title_text"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
     </LinearLayout>
 
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/vt5_outline" />
+        android:background="@color/vt5_glass_divider" />
 
-    <!-- BirdNet-GO Area (Ticker + Switch) -->
-    <com.google.android.material.card.MaterialCardView
+    <!-- Master-Client statusstrip (los van BirdNET-GO; enkel zichtbaar indien actief) -->
+    <TextView
+        android:id="@+id/tvMasterClientStatus"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_margin="8dp"
-        app:cardBackgroundColor="#1A1A11"
-        app:cardCornerRadius="8dp"
-        app:strokeColor="#FFFF00"
-        app:strokeWidth="2dp">
+        android:background="@color/vt5_glass_subcard_bg"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingStart="16dp"
+        android:paddingTop="3dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="3dp"
+        android:textColor="@color/vt5_glass_subtitle_text"
+        android:textSize="11sp"
+        android:visibility="gone" />
+
+    <!-- BirdNet-GO Area (Ticker + Switch, enkel zichtbaar indien integratie ingeschakeld) -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardBirdNetHeader"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginEnd="10dp"
+        android:layout_marginBottom="4dp"
+        android:visibility="gone"
+        app:cardBackgroundColor="@color/vt5_glass_card_bg"
+        app:cardCornerRadius="12dp"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/vt5_glass_cyan_stroke"
+        app:strokeWidth="1dp">
 
         <LinearLayout
             android:id="@+id/birdnet_container"
@@ -98,56 +233,47 @@
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:padding="8dp">
+            android:paddingStart="12dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="6dp">
 
-            <LinearLayout
+            <TextView
+                android:id="@+id/tvBirdNetPendingTicker"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/tvBirdNetPendingTicker"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:maxLines="2"
-                    android:text="Wachten op BirdNet-GO..."
-                    android:textColor="@color/vt5_white"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvMasterClientStatus"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:textColor="@color/vt5_on_surface"
-                    android:textSize="11sp"
-                    android:visibility="gone" />
-            </LinearLayout>
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="Wachten op BirdNet-GO..."
+                android:textColor="@color/vt5_glass_title_text"
+                android:textSize="15sp"
+                android:textStyle="bold" />
 
             <com.google.android.material.switchmaterial.SwitchMaterial
                 android:id="@+id/swBirdNetEnabled"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
                 android:layout_gravity="center_vertical"
+                android:layout_marginStart="8dp"
                 android:checked="true"
                 android:contentDescription="@string/telling_birdnet_switch_description"
                 android:minWidth="72dp"
                 android:visibility="visible"
                 app:thumbTint="@color/vt5_white"
                 app:trackTint="@color/vt5_green"
-                app:useMaterialThemeColors="true" />
+                app:useMaterialThemeColors="false" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
     <View
+        android:id="@+id/dividerBirdNet"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/vt5_outline" />
+        android:background="@color/vt5_glass_divider"
+        android:visibility="gone" />
 
-    <!-- Main Content Area: Split into Left (Speech) and Right (Actions/Tiles) -->
+    <!-- Main Content Area: Proportionele Split (38% Speech / 62% Actions & Tiles) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -157,140 +283,163 @@
 
         <!-- LEFT PANEL: Vertical Speech Bars -->
         <LinearLayout
-            android:layout_width="325dp"
+            android:id="@+id/results_area"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:background="#0A0A0A"
+            android:layout_weight="0.38"
             android:orientation="vertical"
-            android:padding="8dp">
+            android:padding="10dp">
 
-            <!-- BirdNet Detections (Only visible when active) -->
             <TextView
                 android:id="@+id/labelBirdNet"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
                 android:layout_marginBottom="4dp"
-                android:gravity="center"
-                android:text="BIRDNET-GO"
+                android:letterSpacing="0.08"
+                android:text="@string/telling_section_birdnet"
                 android:textColor="@color/vt5_orange"
-                android:textSize="10sp"
+                android:textSize="11sp"
+                android:textStyle="bold"
                 android:visibility="gone" />
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardBirdNetDetections"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_margin="1dp"
+                android:layout_marginBottom="8dp"
                 android:layout_weight="1"
                 android:visibility="gone"
-                app:cardCornerRadius="8dp"
+                app:cardBackgroundColor="@color/vt5_glass_card_bg"
+                app:cardCornerRadius="12dp"
+                app:cardElevation="0dp"
                 app:strokeColor="@color/vt5_orange"
-                app:strokeWidth="2dp">
+                app:strokeWidth="1.5dp">
 
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/recyclerViewBirdNetDetections"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:background="#111111" />
+                    android:background="@android:color/transparent"
+                    android:clipToPadding="false"
+                    android:paddingVertical="2dp" />
             </com.google.android.material.card.MaterialCardView>
 
             <TextView
+                android:id="@+id/labelSpeechPartials"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
                 android:layout_marginBottom="4dp"
-                android:gravity="center"
-                android:text="PARTIALS"
-                android:textColor="#888888"
-                android:textSize="10sp" />
+                android:letterSpacing="0.08"
+                android:text="@string/telling_section_partials"
+                android:textColor="@color/vt5_glass_subtitle_text"
+                android:textSize="11sp"
+                android:textStyle="bold" />
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardSpeechPartials"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
+                android:layout_marginBottom="8dp"
                 android:layout_weight="1"
-                app:cardCornerRadius="8dp"
-                app:strokeColor="@color/vt5_light_blue"
-                app:strokeWidth="2dp">
+                app:cardBackgroundColor="@color/vt5_glass_card_bg"
+                app:cardCornerRadius="12dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/vt5_glass_cyan_stroke"
+                app:strokeWidth="1.5dp">
 
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/recyclerViewSpeechPartials"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:background="#111111" />
+                    android:background="@android:color/transparent"
+                    android:clipToPadding="false"
+                    android:paddingVertical="2dp" />
             </com.google.android.material.card.MaterialCardView>
 
             <TextView
+                android:id="@+id/labelSpeechFinals"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginStart="4dp"
                 android:layout_marginBottom="4dp"
-                android:gravity="center"
-                android:text="FINALS"
-                android:textColor="#888888"
-                android:textSize="10sp" />
+                android:letterSpacing="0.08"
+                android:text="@string/telling_section_finals"
+                android:textColor="@color/vt5_glass_subtitle_text"
+                android:textSize="11sp"
+                android:textStyle="bold" />
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardSpeechFinals"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
-                app:cardCornerRadius="8dp"
+                app:cardBackgroundColor="@color/vt5_glass_card_bg"
+                app:cardCornerRadius="12dp"
+                app:cardElevation="0dp"
                 app:strokeColor="@color/vt5_green"
-                app:strokeWidth="2dp">
+                app:strokeWidth="1.5dp">
 
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/recyclerViewSpeechFinals"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:background="#111111" />
+                    android:background="@android:color/transparent"
+                    android:clipToPadding="false"
+                    android:paddingVertical="2dp" />
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
 
         <View
             android:layout_width="1dp"
             android:layout_height="match_parent"
-            android:background="@color/vt5_outline" />
+            android:background="@color/vt5_glass_divider" />
 
         <!-- RIGHT PANEL: Action Buttons & Species Tiles -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="1"
+            android:layout_weight="0.62"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:padding="12dp">
 
-            <!-- Action Bar -->
+            <!-- Action Bar (identieke veilige volgorde als telefoon: Afronden geïsoleerd uiterst rechts) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
+                android:layout_marginBottom="12dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnSaveClose"
                     style="@style/Widget.VT5.Button.Outlined.IconOnly"
-                    android:layout_width="56dp"
-                    android:layout_height="56dp"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:contentDescription="@string/telling_cd_save_close"
                     app:icon="@drawable/ic_action_sum"
                     app:iconTint="@null" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnAddSoorten"
                     style="@style/Widget.VT5.Button.Outlined.IconOnly"
-                    android:layout_width="56dp"
-                    android:layout_height="56dp"
-                    android:layout_marginStart="12dp"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="10dp"
+                    android:contentDescription="@string/telling_cd_add_soorten"
                     app:icon="@drawable/ic_action_add"
                     app:iconTint="@null" />
 
-                <!-- De knop nu netjes in de groep -->
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnAfronden"
+                    android:id="@+id/btnAliasStudio"
                     style="@style/Widget.VT5.Button.Outlined.IconOnly"
-                    android:layout_width="56dp"
-                    android:layout_height="56dp"
-                    android:layout_marginStart="12dp"
-                    app:icon="@drawable/ic_action_upload"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="10dp"
+                    android:contentDescription="@string/telling_cd_alias_studio"
+                    app:icon="@drawable/ic_alias_studio_header"
+                    app:iconSize="30dp"
                     app:iconTint="@null" />
 
                 <Space
@@ -298,50 +447,71 @@
                     android:layout_height="1dp"
                     android:layout_weight="1" />
 
-                <!-- Totals Display helemaal rechts -->
-                <LinearLayout
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/dailyTotalsContainer"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="#222222"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="8dp">
+                    android:layout_marginEnd="14dp"
+                    app:cardBackgroundColor="@color/vt5_glass_subcard_bg"
+                    app:cardCornerRadius="10dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/vt5_glass_cyan_stroke"
+                    app:strokeWidth="1dp">
 
-                    <TextView
-                        android:id="@+id/tvDailyMainTotal"
+                    <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="ZW 0"
-                        android:textColor="@android:color/white"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="8dp">
 
-                    <View
-                        android:layout_width="2dp"
-                        android:layout_height="24dp"
-                        android:layout_marginHorizontal="12dp"
-                        android:background="#444444" />
+                        <TextView
+                            android:id="@+id/tvDailyMainTotal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="ZW 0"
+                            android:textColor="@color/vt5_green"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
 
-                    <TextView
-                        android:id="@+id/tvDailyReturnTotal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="NO 0"
-                        android:textColor="@android:color/white"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
+                        <View
+                            android:layout_width="1dp"
+                            android:layout_height="20dp"
+                            android:layout_marginHorizontal="10dp"
+                            android:background="@color/vt5_glass_divider" />
 
+                        <TextView
+                            android:id="@+id/tvDailyReturnTotal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="NO 0"
+                            android:textColor="@color/vt5_glass_cyan_bright"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnAfronden"
+                    style="@style/Widget.VT5.Button.Outlined.IconOnly"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:contentDescription="@string/telling_cd_afronden"
+                    app:icon="@drawable/ic_action_upload"
+                    app:iconTint="@null" />
             </LinearLayout>
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/recyclerViewSpecies"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1" />
-
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:paddingBottom="8dp" />
         </LinearLayout>
     </LinearLayout>
 
-</LinearLayout>
+    </LinearLayout>
+
+</FrameLayout>

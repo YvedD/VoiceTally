@@ -1,60 +1,90 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:fitsSystemWindows="true"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/vt5_black"
-    android:orientation="vertical">
+    android:fitsSystemWindows="true">
 
-    <LinearLayout
+    <com.yvesds.vt5.core.ui.AdaptiveBackdropView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:padding="16dp">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnTerug"
-            style="@style/Widget.VT5.Button.Outlined"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="64dp"
-            android:text="@string/instellingen_back_arrow"
-            android:textSize="24sp" />
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="24dp"
-            android:layout_weight="1"
-            android:text="Teldag Verslagen"
-            android:textColor="@color/vt5_on_surface"
-            android:textSize="28sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        app:backdropBlurRadius="24dp"
+        app:backdropDimAlpha="0.24"
+        app:backdropSrc="@drawable/settings" />
 
     <View
         android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:alpha="0.3"
-        android:background="@color/vt5_on_surface" />
+        android:layout_height="match_parent"
+        android:background="@color/vt5_glass_overlay_bg_strong" />
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btnReconstructAll"
-        style="@style/Widget.VT5.Button"
-        android:layout_width="match_parent"
-        android:layout_height="64dp"
-        android:layout_margin="24dp"
-        android:text="RECONSTRUEER ALLE ONTBREKENDE VERSLAGEN"
-        android:textSize="14sp"
-        app:icon="@android:drawable/ic_menu_rotate" />
-
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rvReports"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:padding="16dp"
-        android:clipToPadding="false" />
+        android:orientation="vertical">
 
-</LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="14dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnTerug"
+                style="@style/Widget.VT5.Button.Outlined"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="56dp"
+                android:minHeight="48dp"
+                android:text="@string/instellingen_back_arrow"
+                android:textSize="22sp" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="20dp"
+                android:layout_weight="1"
+                android:text="Teldag Verslagen"
+                android:textColor="@color/vt5_glass_title_text"
+                android:textSize="26sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/vt5_glass_divider" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnReconstructAll"
+            style="@style/Widget.Material3.Button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="24dp"
+            android:layout_marginVertical="16dp"
+            android:background="@drawable/vt5_btn_glass_primary"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minHeight="56dp"
+            android:text="Reconstrueer alle ontbrekende verslagen"
+            android:textAllCaps="false"
+            android:textColor="@color/vt5_white"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            app:backgroundTint="@null"
+            app:icon="@android:drawable/ic_menu_rotate"
+            app:iconTint="@color/vt5_white" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvReports"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:paddingHorizontal="20dp"
+            android:paddingBottom="16dp" />
+
+    </LinearLayout>
+</FrameLayout>

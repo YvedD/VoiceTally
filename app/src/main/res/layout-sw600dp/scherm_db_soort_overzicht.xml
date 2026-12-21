@@ -1,304 +1,369 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:fitsSystemWindows="true"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/vt5_black"
-    android:orientation="vertical"
-    android:paddingTop="30dp"
-    android:paddingBottom="40dp">
+    android:fitsSystemWindows="true">
 
-    <LinearLayout
+    <com.yvesds.vt5.core.ui.AdaptiveBackdropView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:padding="12dp">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnTerug"
-            style="@style/Widget.VT5.Button.Outlined"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="48dp"
-            android:text="@string/instellingen_back_arrow"
-            android:textSize="18sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:text="Overzicht"
-            android:textColor="@color/vt5_on_surface"
-            android:textSize="18sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        app:backdropBlurRadius="24dp"
+        app:backdropDimAlpha="0.24"
+        app:backdropSrc="@drawable/settings" />
 
     <View
         android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:alpha="0.3"
-        android:background="@color/vt5_on_surface" />
+        android:layout_height="match_parent"
+        android:background="@color/vt5_glass_overlay_bg_strong" />
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="20dp">
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
-        <AutoCompleteTextView
-            android:id="@+id/atvSoortZoeken"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:backgroundTint="@color/vt5_on_surface"
-            android:hint="@string/db_beheer_hint_soortnaam"
-            android:textColor="@color/vt5_on_surface"
-            android:textColorHint="@color/vt5_on_surface" />
-
-        <!-- Year selector dropdown: first item will be 'Alle jaren' -->
-        <Spinner
-            android:id="@+id/spinnerYears"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:popupBackground="@color/vt5_black"
-            android:prompt="@string/prompt_year"
-            android:spinnerMode="dropdown" />
-
-        <TextView
-            android:id="@+id/tvSoortInfo"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:textColor="@color/vt5_on_surface"
-            android:textSize="16sp"
-            android:textStyle="italic" />
-
-        <Spinner
-            android:id="@+id/spinnerSiteFilter"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:backgroundTint="@color/vt5_white"
-            android:spinnerMode="dropdown" />
-
-        <!-- In-layout progress indicator for overview loading -->
         <LinearLayout
-            android:id="@+id/pbOverviewContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:gravity="center"
+            android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:visibility="gone">
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="12dp">
 
-            <ProgressBar
-                android:id="@+id/pbOverviewLoading"
-                style="?android:attr/progressBarStyleLarge"
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnTerug"
+                style="@style/Widget.VT5.Button.Outlined"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:indeterminate="true" />
+                android:minWidth="52dp"
+                android:minHeight="46dp"
+                android:text="@string/instellingen_back_arrow"
+                android:textSize="20sp" />
 
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:text="Overzicht"
+                android:textColor="@color/vt5_glass_title_text"
+                android:textSize="22sp"
+                android:textStyle="bold" />
         </LinearLayout>
-    </LinearLayout>
 
-    <com.google.android.material.tabs.TabLayout
-        android:id="@+id/tabSoortOverzicht"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        app:tabGravity="fill"
-        app:tabIndicatorColor="@color/vt5_light_blue"
-        app:tabMode="fixed"
-        app:tabSelectedTextColor="@color/vt5_light_blue"
-        app:tabTextColor="@color/vt5_on_surface">
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/vt5_glass_divider" />
 
-        <com.google.android.material.tabs.TabItem
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Overzicht" />
-
-        <com.google.android.material.tabs.TabItem
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Grafieken" />
-    </com.google.android.material.tabs.TabLayout>
-
-    <androidx.core.widget.NestedScrollView
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:fillViewport="true">
-
+        <!-- Filterpaneel in VT5 Glass -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_vt5_glass_panel"
+            android:orientation="vertical"
+            android:padding="16dp">
 
             <LinearLayout
-                android:id="@+id/contentOverview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <AutoCompleteTextView
+                    android:id="@+id/atvSoortZoeken"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1.5"
+                    android:background="@drawable/vt5_input_background"
+                    android:hint="@string/db_beheer_hint_soortnaam"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="10dp"
+                    android:popupBackground="@drawable/bg_vt5_glass_dropdown"
+                    android:textColor="@color/vt5_glass_title_text"
+                    android:textColorHint="@color/vt5_glass_subtitle_text"
+                    android:textSize="15sp" />
+
+                <Spinner
+                    android:id="@+id/spinnerYears"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:background="@drawable/vt5_input_background"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="10dp"
+                    android:popupBackground="@drawable/bg_vt5_glass_dropdown"
+                    android:prompt="@string/prompt_year"
+                    android:spinnerMode="dropdown" />
+
+                <Spinner
+                    android:id="@+id/spinnerSiteFilter"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/vt5_input_background"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="10dp"
+                    android:popupBackground="@drawable/bg_vt5_glass_dropdown"
+                    android:spinnerMode="dropdown" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvSoortInfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:textColor="@color/vt5_glass_cyan_bright"
+                android:textSize="15sp"
+                android:textStyle="italic" />
+
+            <!-- In-layout progress indicator for overview loading -->
+            <LinearLayout
+                android:id="@+id/pbOverviewContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <ProgressBar
+                    android:id="@+id/pbOverviewLoading"
+                    style="?android:attr/progressBarStyleLarge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:indeterminate="true" />
+
+                <ProgressBar
+                    android:id="@+id/pbOverviewProgress"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/tabSoortOverzicht"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/vt5_glass_subcard_bg"
+            app:tabGravity="fill"
+            app:tabIndicatorColor="@color/vt5_glass_cyan_bright"
+            app:tabMode="fixed"
+            app:tabSelectedTextColor="@color/vt5_glass_cyan_bright"
+            app:tabTextColor="@color/vt5_glass_subtitle_text">
+
+            <com.google.android.material.tabs.TabItem
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Overzicht" />
+
+            <com.google.android.material.tabs.TabItem
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Grafieken" />
+        </com.google.android.material.tabs.TabLayout>
+
+        <androidx.core.widget.NestedScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:fillViewport="true">
+
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/rvWaarnemingen"
+                <LinearLayout
+                    android:id="@+id/contentOverview"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:nestedScrollingEnabled="false"
-                    android:padding="20dp" />
-            </LinearLayout>
+                    android:orientation="vertical">
 
-            <LinearLayout
-                android:id="@+id/layoutGrafieken"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="20dp"
-                android:visibility="gone">
-
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/cardGlobalChart"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="20dp"
-                    app:cardBackgroundColor="@color/vt5_dark_gray"
-                    app:cardCornerRadius="10dp"
-                    app:strokeColor="@color/vt5_light_blue"
-                    app:strokeWidth="1.5dp">
-
-                    <LinearLayout
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/rvWaarnemingen"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="14dp">
+                        android:nestedScrollingEnabled="false"
+                        android:padding="20dp" />
+                </LinearLayout>
 
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="8dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:id="@+id/tvGlobalChartHeader"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="🌐 Globale Jaartrend (Alle windrichtingen)"
-                                android:textColor="@color/vt5_white"
-                                android:textSize="16sp"
-                                android:textStyle="bold" />
-
-                            <ImageView
-                                android:id="@+id/btnExportGlobalChart"
-                                android:layout_width="32dp"
-                                android:layout_height="32dp"
-                                android:layout_marginStart="8dp"
-                                android:background="?selectableItemBackgroundBorderless"
-                                android:clickable="true"
-                                android:contentDescription="Grafiek Exporteren"
-                                android:focusable="true"
-                                android:padding="4dp"
-                                android:src="@android:drawable/ic_menu_save"
-                                app:tint="@color/floating_info_bg_color" />
-                        </LinearLayout>
-
-                        <RadioGroup
-                            android:id="@+id/rgGlobalSeason"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="8dp"
-                            android:orientation="horizontal">
-
-                            <com.google.android.material.radiobutton.MaterialRadioButton
-                                android:id="@+id/rbGlobalYear"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:checked="true"
-                                android:text="@string/chart_season_full_year"
-                                android:textColor="@color/vt5_white"
-                                android:textSize="13sp"
-                                app:buttonTint="@color/vt5_light_blue" />
-
-                            <com.google.android.material.radiobutton.MaterialRadioButton
-                                android:id="@+id/rbGlobalSpring"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="16dp"
-                                android:text="@string/chart_season_spring"
-                                android:textColor="@color/vt5_white"
-                                android:textSize="13sp"
-                                app:buttonTint="@color/vt5_light_blue" />
-
-                            <com.google.android.material.radiobutton.MaterialRadioButton
-                                android:id="@+id/rbGlobalAutumn"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="16dp"
-                                android:text="@string/chart_season_autumn"
-                                android:textColor="@color/vt5_white"
-                                android:textSize="13sp"
-                                app:buttonTint="@color/vt5_light_blue" />
-                        </RadioGroup>
-
-                        <TextView
-                            android:id="@+id/tvGlobalTotalCount"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="8dp"
-                            android:textColor="@color/vt5_light_blue"
-                            android:textSize="14sp"
-                            android:textStyle="bold"
-                            android:text="@string/chart_global_totals_placeholder" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="8dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <com.google.android.material.checkbox.MaterialCheckBox
-                                android:id="@+id/cbGlobalShowTrek"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:checked="true"
-                                android:paddingStart="8dp"
-                                android:text="@string/chart_show_trek" />
-
-                            <com.google.android.material.checkbox.MaterialCheckBox
-                                android:id="@+id/cbGlobalShowReturn"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="20dp"
-                                android:checked="true"
-                                android:paddingStart="8dp"
-                                android:text="@string/chart_show_return" />
-                        </LinearLayout>
-
-                        <com.patrykandpatrick.vico.views.cartesian.CartesianChartView
-                            android:id="@+id/chartGlobal"
-                            android:layout_width="match_parent"
-                            android:layout_height="240dp"
-                            android:background="#000000"
-                            android:backgroundTint="#739B9B"
-                            android:padding="4dp" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <GridLayout
-                    android:id="@+id/gridWindCharts"
+                <LinearLayout
+                    android:id="@+id/layoutGrafieken"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:alignmentMode="alignMargins"
-                    android:columnCount="1"
-                    android:orientation="horizontal"
-                    android:useDefaultMargins="false" />
+                    android:orientation="vertical"
+                    android:padding="20dp"
+                    android:visibility="gone">
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/cardGlobalChart"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="20dp"
+                        app:cardBackgroundColor="@color/vt5_glass_card_bg"
+                        app:cardCornerRadius="16dp"
+                        app:cardElevation="2dp"
+                        app:strokeColor="@color/vt5_glass_cyan_stroke"
+                        app:strokeWidth="1.5dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="2dp"
+                                android:background="@drawable/bg_vt5_glass_top_highlight" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:padding="16dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginBottom="8dp"
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal">
+
+                                    <TextView
+                                        android:id="@+id/tvGlobalChartHeader"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:text="Globale Jaartrend (Alle windrichtingen)"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="17sp"
+                                        android:textStyle="bold" />
+
+                                    <ImageView
+                                        android:id="@+id/btnExportGlobalChart"
+                                        android:layout_width="34dp"
+                                        android:layout_height="34dp"
+                                        android:layout_marginStart="8dp"
+                                        android:background="?selectableItemBackgroundBorderless"
+                                        android:clickable="true"
+                                        android:contentDescription="Grafiek Exporteren"
+                                        android:focusable="true"
+                                        android:padding="4dp"
+                                        android:src="@android:drawable/ic_menu_save"
+                                        app:tint="@color/vt5_glass_cyan_bright" />
+                                </LinearLayout>
+
+                                <RadioGroup
+                                    android:id="@+id/rgGlobalSeason"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginBottom="8dp"
+                                    android:orientation="horizontal">
+
+                                    <com.google.android.material.radiobutton.MaterialRadioButton
+                                        android:id="@+id/rbGlobalYear"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:checked="true"
+                                        android:text="@string/chart_season_full_year"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="13sp"
+                                        app:buttonTint="@color/vt5_glass_cyan_bright" />
+
+                                    <com.google.android.material.radiobutton.MaterialRadioButton
+                                        android:id="@+id/rbGlobalSpring"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="16dp"
+                                        android:text="@string/chart_season_spring"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="13sp"
+                                        app:buttonTint="@color/vt5_glass_cyan_bright" />
+
+                                    <com.google.android.material.radiobutton.MaterialRadioButton
+                                        android:id="@+id/rbGlobalAutumn"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="16dp"
+                                        android:text="@string/chart_season_autumn"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="13sp"
+                                        app:buttonTint="@color/vt5_glass_cyan_bright" />
+                                </RadioGroup>
+
+                                <TextView
+                                    android:id="@+id/tvGlobalTotalCount"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginBottom="8dp"
+                                    android:text="@string/chart_global_totals_placeholder"
+                                    android:textColor="@color/vt5_glass_cyan_bright"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginBottom="8dp"
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal">
+
+                                    <com.google.android.material.checkbox.MaterialCheckBox
+                                        android:id="@+id/cbGlobalShowTrek"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:checked="true"
+                                        android:paddingStart="8dp"
+                                        android:text="@string/chart_show_trek"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        app:buttonTint="@color/vt5_glass_cyan_bright" />
+
+                                    <com.google.android.material.checkbox.MaterialCheckBox
+                                        android:id="@+id/cbGlobalShowReturn"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="20dp"
+                                        android:checked="true"
+                                        android:paddingStart="8dp"
+                                        android:text="@string/chart_show_return"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        app:buttonTint="@color/vt5_orange" />
+                                </LinearLayout>
+
+                                <com.patrykandpatrick.vico.views.cartesian.CartesianChartView
+                                    android:id="@+id/chartGlobal"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="240dp"
+                                    android:background="@drawable/bg_vt5_glass_subpanel"
+                                    android:padding="8dp" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <GridLayout
+                        android:id="@+id/gridWindCharts"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:alignmentMode="alignMargins"
+                        android:columnCount="1"
+                        android:orientation="horizontal"
+                        android:useDefaultMargins="false" />
+                </LinearLayout>
+
             </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
 
-
-        </LinearLayout>
-    </androidx.core.widget.NestedScrollView>
-
-</LinearLayout>
+    </LinearLayout>
+</FrameLayout>

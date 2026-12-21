@@ -3,31 +3,32 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginHorizontal="8dp"
+    android:layout_marginHorizontal="6dp"
     android:layout_marginVertical="4dp"
-    app:cardBackgroundColor="@color/vt5_dark_gray"
-    app:cardCornerRadius="8dp"
-    app:strokeColor="@color/vt5_light_blue"
-    app:strokeWidth="1dp"
-    app:cardElevation="0dp">
+    app:cardBackgroundColor="@color/vt5_glass_tile_bg"
+    app:cardCornerRadius="14dp"
+    app:cardElevation="0dp"
+    app:strokeColor="@color/vt5_glass_cyan_stroke"
+    app:strokeWidth="1.2dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@drawable/bg_vt5_glass_tile_sheen"
         android:orientation="vertical"
         android:padding="12dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <CheckBox
                 android:id="@+id/cbSelect"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:buttonTint="@color/vt5_light_blue"
+                android:buttonTint="@color/vt5_glass_cyan_bright"
                 android:paddingEnd="8dp" />
 
             <TextView
@@ -35,22 +36,23 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textColor="@color/vt5_on_surface"
-                android:textSize="14sp"
-                android:textStyle="bold"
                 android:ellipsize="middle"
-                android:singleLine="true" />
+                android:singleLine="true"
+                android:textColor="@color/vt5_glass_title_text"
+                android:textSize="14sp"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tvBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:paddingHorizontal="8dp"
+                android:background="@drawable/bg_vt5_glass_badge"
+                android:paddingHorizontal="9dp"
                 android:paddingVertical="2dp"
-                android:background="@color/vt5_light_blue"
-                android:textColor="@color/vt5_white"
-                android:textSize="10sp"
+                android:textColor="@color/vt5_glass_cyan_bright"
+                android:textSize="11sp"
+                android:textStyle="bold"
                 android:visibility="gone" />
         </LinearLayout>
 
@@ -59,16 +61,16 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:textColor="@color/vt5_white"
-            android:textSize="11sp" />
+            android:textColor="@color/vt5_glass_title_text"
+            android:textSize="11.5sp" />
 
         <TextView
             android:id="@+id/tvStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:textColor="@color/vt5_light_gray"
-            android:textSize="11sp"
+            android:textColor="@color/vt5_glass_cyan_bright"
+            android:textSize="11.5sp"
             android:visibility="gone" />
 
         <TextView
@@ -76,7 +78,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:textColor="@color/vt5_light_gray"
+            android:textColor="@color/vt5_glass_subtitle_text"
             android:textSize="12sp" />
 
         <TextView
@@ -84,7 +86,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:textColor="@color/vt5_light_gray"
+            android:textColor="@color/vt5_glass_subtitle_text"
             android:textSize="11sp" />
 
     </LinearLayout>

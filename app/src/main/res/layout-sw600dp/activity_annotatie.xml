@@ -1,38 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/annot_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fitsSystemWindows="true"
-    android:background="@color/vt5_black"
-    android:fillViewport="true">
+    android:fitsSystemWindows="true">
 
-    <LinearLayout
-        android:id="@+id/annot_content_root"
+    <com.yvesds.vt5.core.ui.AdaptiveBackdropView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="32dp">
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        app:backdropBlurRadius="24dp"
+        app:backdropDimAlpha="0.24"
+        app:backdropSrc="@drawable/telling_bg" />
 
-        <!-- HEADER AREA -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/vt5_glass_overlay_bg_strong" />
+
+    <ScrollView
+        android:id="@+id/annot_root"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true">
+
         <LinearLayout
-            android:id="@+id/header_row"
+            android:id="@+id/annot_content_root"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="32dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="vertical"
+            android:padding="28dp">
 
-            <TextView
-                android:id="@+id/title"
-                android:layout_width="0dp"
+            <!-- HEADER AREA -->
+            <LinearLayout
+                android:id="@+id/header_row"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/annotatie_titel"
-                android:textColor="@color/vt5_light_blue"
-                android:textSize="28sp"
-                android:textStyle="bold" />
+                android:layout_marginBottom="24dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/title"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/annotatie_titel"
+                    android:textColor="@color/vt5_glass_cyan_bright"
+                    android:textSize="26sp"
+                    android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -513,21 +529,21 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- RIGHT PANEL: Counts, Compass & Confirm -->
+            <!-- RIGHT PANEL: Counts, Compass & Confirm (VT5 Glass Panel) -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1.2"
-                android:background="#111111"
+                android:background="@drawable/bg_vt5_glass_panel"
                 android:orientation="vertical"
-                android:padding="24dp">
+                android:padding="22dp">
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="24dp"
+                    android:layout_marginBottom="20dp"
                     android:text="@string/annotation_manual_counts_title"
-                    android:textColor="@color/vt5_light_blue"
+                    android:textColor="@color/vt5_glass_cyan_bright"
                     android:textSize="20sp"
                     android:textStyle="bold" />
 
@@ -706,25 +722,41 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_ok"
+                    style="@style/Widget.Material3.Button"
                     android:layout_width="match_parent"
-                    android:layout_height="80dp"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/vt5_btn_glass_primary"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="68dp"
                     android:text="@string/annotatie_ok"
-                    android:textSize="22sp"
+                    android:textAllCaps="false"
+                    android:textColor="@color/vt5_white"
+                    android:textSize="20sp"
                     android:textStyle="bold"
-                    app:backgroundTint="@color/vt5_light_blue"
-                    app:cornerRadius="12dp" />
+                    app:backgroundTint="@null"
+                    app:rippleColor="#40D97A" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_cancel"
-                    style="@style/Widget.VT5.Button.Outlined"
+                    style="@style/Widget.Material3.Button"
                     android:layout_width="match_parent"
-                    android:layout_height="64dp"
-                    android:layout_marginTop="16dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/vt5_btn_glass_secondary"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="58dp"
                     android:text="@string/annotatie_annuleren"
-                    android:textSize="18sp" />
+                    android:textAllCaps="false"
+                    android:textColor="@color/vt5_white"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@null" />
 
             </LinearLayout>
         </LinearLayout>
 
     </LinearLayout>
-</ScrollView>
+    </ScrollView>
+</FrameLayout>

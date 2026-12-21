@@ -1,277 +1,329 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:fitsSystemWindows="true"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/vt5_black"
-    android:orientation="vertical">
+    android:fitsSystemWindows="true">
 
-    <!-- Smalle Bovenbalk voor Tablet (Header) -->
-    <LinearLayout
+    <com.yvesds.vt5.core.ui.AdaptiveBackdropView
         android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnTerug"
-            style="@style/Widget.VT5.Button.Outlined"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:minWidth="52dp"
-            android:padding="0dp"
-            android:text="←"
-            android:textSize="20sp" />
-
-        <TextView
-            android:id="@+id/tvTitel"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_weight="1"
-            android:text="@string/beheer_titel"
-            android:textColor="@color/vt5_on_surface"
-            android:textSize="22sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        app:backdropBlurRadius="24dp"
+        app:backdropDimAlpha="0.24"
+        app:backdropSrc="@drawable/settings" />
 
     <View
         android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:alpha="0.3"
-        android:background="@color/vt5_on_surface" />
+        android:layout_height="match_parent"
+        android:background="@color/vt5_glass_overlay_bg_strong" />
 
-    <!-- Two-pane style for Tablet -->
     <LinearLayout
+        android:id="@+id/root"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:baselineAligned="false"
-        android:orientation="horizontal">
+        android:orientation="vertical">
 
-        <!-- Left Pane: Session List -->
+        <!-- Glasmorfische Bovenbalk voor Tablet (Header) -->
         <LinearLayout
-            android:id="@+id/layoutList"
-            android:layout_width="360dp"
-            android:layout_height="match_parent"
-            android:background="#111111"
-            android:orientation="vertical"
-            android:padding="8dp">
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="10dp">
 
-            <!-- Compacte Actiebalk in Linkerpaneel voor Tablet -->
-            <LinearLayout
-                android:layout_width="match_parent"
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnTerug"
+                style="@style/Widget.VT5.Button.Outlined"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:paddingBottom="8dp"
-                android:gravity="center_vertical">
+                android:minWidth="52dp"
+                android:minHeight="44dp"
+                android:paddingHorizontal="10dp"
+                android:text="@string/instellingen_back_arrow"
+                android:textSize="20sp" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnSelectUnsent"
-                    style="@style/Widget.VT5.Button.Outlined"
-                    android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="4dp"
-                    android:padding="0dp"
-                    android:text="Niet-Verzonden"
-                    android:textSize="11sp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnUploadSelected"
-                    style="@style/Widget.VT5.Button"
-                    android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="4dp"
-                    android:enabled="false"
-                    android:padding="0dp"
-                    android:text="Batch Upload"
-                    android:textSize="11sp"
-                    app:backgroundTint="#2E7D32" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnDeleteSelected"
-                    style="@style/Widget.VT5.Button.Outlined"
-                    android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_weight="1"
-                    android:enabled="false"
-                    android:padding="0dp"
-                    android:text="@string/beheer_verwijderen"
-                    android:textSize="11sp"
-                    app:strokeColor="@color/vt5_red" />
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:alpha="0.2"
-                android:background="@color/vt5_on_surface" />
-
-            <!-- Loading indicator -->
             <TextView
-                android:id="@+id/tvLoading"
-                android:layout_width="match_parent"
+                android:id="@+id/tvTitel"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:padding="16dp"
-                android:text="@string/beheer_laden"
-                android:textColor="@color/vt5_on_surface"
-                android:textSize="14sp"
-                android:visibility="gone" />
-
-            <!-- Empty state -->
-            <TextView
-                android:id="@+id/tvEmpty"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:padding="16dp"
-                android:text="@string/beheer_geen_tellingen"
-                android:textColor="@color/vt5_on_surface"
-                android:textSize="14sp"
-                android:visibility="gone" />
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rvTellingen"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:clipToPadding="false" />
+                android:layout_marginStart="16dp"
+                android:layout_weight="1"
+                android:text="@string/beheer_titel"
+                android:textColor="@color/vt5_glass_title_text"
+                android:textSize="22sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <View
-            android:layout_width="1dp"
-            android:layout_height="match_parent"
-            android:background="@color/vt5_outline" />
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/vt5_glass_divider" />
 
-        <!-- Right Pane: Session Detail -->
-        <ScrollView
-            android:id="@+id/layoutDetail"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
+        <!-- Two-pane style for Tablet -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
             android:layout_weight="1"
-            android:padding="24dp"
-            android:visibility="gone">
+            android:baselineAligned="false"
+            android:orientation="horizontal">
 
+            <!-- Left Pane: Session List -->
             <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:id="@+id/layoutList"
+                android:layout_width="370dp"
+                android:layout_height="match_parent"
+                android:background="@color/vt5_glass_subcard_bg"
+                android:orientation="vertical"
+                android:padding="10dp">
 
-                <com.google.android.material.card.MaterialCardView
+                <!-- Compacte Actiebalk in Linkerpaneel voor Tablet -->
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="24dp"
-                    app:cardBackgroundColor="@color/vt5_dark_gray"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="@color/vt5_light_blue"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="24dp">
-
-                        <TextView
-                            android:id="@+id/tvDetailFilename"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:textColor="@color/vt5_on_surface"
-                            android:textSize="22sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tvDetailInfo"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:textColor="@color/vt5_light_gray"
-                            android:textSize="16sp" />
-
-                        <TextView
-                            android:id="@+id/tvDetailTelpost"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:textColor="@color/vt5_light_gray"
-                            android:textSize="16sp" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnHeropenenTelling"
-                    style="@style/Widget.VT5.Button"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="16dp"
-                    android:text="↺ Telling Heropenen &amp; Hervatten"
-                    android:textSize="16sp"
-                    app:backgroundTint="#2E7D32" />
-
-                <GridLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="24dp"
-                    android:columnCount="2">
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingBottom="8dp">
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnMetadataBewerken"
+                        android:id="@+id/btnSelectUnsent"
                         style="@style/Widget.VT5.Button.Outlined"
                         android:layout_width="0dp"
-                        android:layout_columnWeight="1"
-                        android:layout_marginEnd="8dp"
-                        android:text="@string/beheer_metadata_bewerken" />
+                        android:layout_height="42dp"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:minHeight="42dp"
+                        android:paddingHorizontal="4dp"
+                        android:text="Niet-Verzonden"
+                        android:textAllCaps="false"
+                        android:textSize="11.5sp" />
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnRecordToevoegen"
+                        android:id="@+id/btnUploadSelected"
+                        style="@style/Widget.VT5.Button"
+                        android:layout_width="0dp"
+                        android:layout_height="42dp"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:enabled="false"
+                        android:minHeight="42dp"
+                        android:paddingHorizontal="4dp"
+                        android:text="Batch Upload"
+                        android:textAllCaps="false"
+                        android:textSize="11.5sp"
+                        app:backgroundTint="#991B5E20"
+                        app:strokeColor="@color/vt5_green" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnDeleteSelected"
                         style="@style/Widget.VT5.Button.Outlined"
                         android:layout_width="0dp"
-                        android:layout_columnWeight="1"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/beheer_record_toevoegen" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnOpslaan"
-                        android:layout_width="0dp"
-                        android:layout_columnWeight="1"
-                        android:layout_marginTop="12dp"
-                        android:layout_marginEnd="8dp"
-                        android:text="@string/beheer_opslaan"
-                        app:backgroundTint="@color/vt5_light_blue" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnTellingVerwijderen"
-                        style="@style/Widget.VT5.Button.Outlined"
-                        android:layout_width="0dp"
-                        android:layout_columnWeight="1"
-                        android:layout_marginStart="8dp"
-                        android:layout_marginTop="12dp"
-                        android:text="Telling verwijderen"
+                        android:layout_height="42dp"
+                        android:layout_weight="1"
+                        android:enabled="false"
+                        android:minHeight="42dp"
+                        android:paddingHorizontal="4dp"
+                        android:text="@string/beheer_verwijderen"
+                        android:textAllCaps="false"
                         android:textColor="@color/vt5_red"
+                        android:textSize="11.5sp"
                         app:strokeColor="@color/vt5_red" />
-                </GridLayout>
+                </LinearLayout>
 
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/vt5_glass_divider" />
+
+                <!-- Loading indicator -->
                 <TextView
+                    android:id="@+id/tvLoading"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    android:text="Waarnemingen in deze sessie"
-                    android:textColor="@color/vt5_on_surface"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
+                    android:padding="16dp"
+                    android:text="@string/beheer_laden"
+                    android:textColor="@color/vt5_glass_subtitle_text"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
+                <!-- Empty state -->
+                <TextView
+                    android:id="@+id/tvEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:padding="16dp"
+                    android:text="@string/beheer_geen_tellingen"
+                    android:textColor="@color/vt5_glass_subtitle_text"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
 
                 <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/rvRecords"
+                    android:id="@+id/rvTellingen"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:paddingTop="4dp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="match_parent"
+                android:background="@color/vt5_glass_divider" />
+
+            <!-- Right Pane: Session Detail -->
+            <ScrollView
+                android:id="@+id/layoutDetail"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:padding="24dp"
+                android:visibility="gone">
+
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:nestedScrollingEnabled="false" />
+                    android:orientation="vertical">
 
-            </LinearLayout>
-        </ScrollView>
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="20dp"
+                        app:cardBackgroundColor="@color/vt5_glass_card_bg"
+                        app:cardCornerRadius="16dp"
+                        app:cardElevation="2dp"
+                        app:strokeColor="@color/vt5_glass_cyan_stroke"
+                        app:strokeWidth="1.5dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="2dp"
+                                android:background="@drawable/bg_vt5_glass_top_highlight" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:padding="20dp">
+
+                                <TextView
+                                    android:id="@+id/tvDetailFilename"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:textColor="@color/vt5_glass_title_text"
+                                    android:textSize="21sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvDetailInfo"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="6dp"
+                                    android:textColor="@color/vt5_glass_subtitle_text"
+                                    android:textSize="15sp" />
+
+                                <TextView
+                                    android:id="@+id/tvDetailTelpost"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="6dp"
+                                    android:textColor="@color/vt5_glass_cyan_bright"
+                                    android:textSize="15sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnHeropenenTelling"
+                        style="@style/Widget.Material3.Button"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="14dp"
+                        android:background="@drawable/vt5_btn_glass_primary"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="54dp"
+                        android:text="↺ Telling Heropenen &amp; Hervatten"
+                        android:textAllCaps="false"
+                        android:textColor="@color/vt5_white"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="@null"
+                        app:rippleColor="#40D97A" />
+
+                    <GridLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="20dp"
+                        android:columnCount="2">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnMetadataBewerken"
+                            style="@style/Widget.VT5.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_columnWeight="1"
+                            android:layout_marginEnd="8dp"
+                            android:text="@string/beheer_metadata_bewerken"
+                            android:textAllCaps="false" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnRecordToevoegen"
+                            style="@style/Widget.VT5.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_columnWeight="1"
+                            android:layout_marginStart="8dp"
+                            android:text="@string/beheer_record_toevoegen"
+                            android:textAllCaps="false" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOpslaan"
+                            style="@style/Widget.VT5.Button"
+                            android:layout_width="0dp"
+                            android:layout_columnWeight="1"
+                            android:layout_marginTop="10dp"
+                            android:layout_marginEnd="8dp"
+                            android:text="@string/beheer_opslaan"
+                            android:textAllCaps="false" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnTellingVerwijderen"
+                            style="@style/Widget.VT5.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_columnWeight="1"
+                            android:layout_marginStart="8dp"
+                            android:layout_marginTop="10dp"
+                            android:text="Telling verwijderen"
+                            android:textAllCaps="false"
+                            android:textColor="@color/vt5_red"
+                            app:strokeColor="@color/vt5_red" />
+                    </GridLayout>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:letterSpacing="0.08"
+                        android:text="WAARNEMINGEN IN DEZE SESSIE"
+                        android:textColor="@color/vt5_glass_cyan_bright"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/rvRecords"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:nestedScrollingEnabled="false" />
+
+                </LinearLayout>
+            </ScrollView>
+
+        </LinearLayout>
 
     </LinearLayout>
-
-</LinearLayout>
+</FrameLayout>

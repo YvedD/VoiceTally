@@ -5,17 +5,19 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="6dp"
-    app:cardBackgroundColor="#1A222B"
-    app:cardCornerRadius="10dp"
-    app:strokeColor="#335D748C"
+    app:cardBackgroundColor="@color/vt5_glass_tile_bg"
+    app:cardCornerRadius="12dp"
+    app:cardElevation="0dp"
+    app:strokeColor="@color/vt5_glass_cyan_stroke"
     app:strokeWidth="1dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@drawable/bg_vt5_glass_tile_sheen"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="11dp">
+        android:padding="12dp">
 
         <LinearLayout
             android:layout_width="0dp"
@@ -27,7 +29,7 @@
                 android:id="@+id/tvSpeciesName"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textColor="@color/vt5_white"
+                android:textColor="@color/vt5_glass_title_text"
                 android:textSize="15.5sp"
                 android:textStyle="bold" />
 
@@ -36,8 +38,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:alpha="0.82"
-                android:textColor="@color/vt5_on_surface"
+                android:textColor="@color/vt5_glass_subtitle_text"
                 android:textSize="11.5sp" />
         </LinearLayout>
 
@@ -47,10 +48,8 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:background="@drawable/bg_badge_available"
-            android:paddingStart="8dp"
-            android:paddingTop="3dp"
-            android:paddingEnd="8dp"
-            android:paddingBottom="3dp"
+            android:paddingHorizontal="9dp"
+            android:paddingVertical="3dp"
             android:textColor="@color/vt5_white"
             android:textSize="11sp"
             android:textStyle="bold"

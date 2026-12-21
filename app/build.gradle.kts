@@ -37,12 +37,22 @@ var currentBuildNumber =
     ((project.findProperty("VT_BUILD_NUMBER") as String?)?.toIntOrNull())
         ?: (versionProperties.getProperty("BUILD_NUMBER", "0").trim().toIntOrNull() ?: 0)
 
-// Verhoog BUILD_NUMBER alleen bij een echte build/bundle taak (zoals 'Generate Signed App...')
-val isArtifactBuild = gradle.startParameter.taskNames.any { task ->
-    task.contains("assemble", ignoreCase = true) || task.contains("bundle", ignoreCase = true)
+// Verhoog BUILD_NUMBER uitsluitend bij een echte Release-artifact build
+// (bijv. assembleRelease, bundleRelease, packageRelease of Generate Signed APK/Bundle).
+// Debug-builds (assembleDebug, compileDebugKotlin) en Gradle Sync verhogen BUILD_NUMBER niet.
+val isReleaseArtifactBuild = gradle.startParameter.taskNames.any { rawTask ->
+    val taskName = rawTask.substringAfterLast(':').lowercase()
+    val isFullBuildTask = taskName == "assemble" || taskName == "bundle"
+    val isNamedReleaseArtifact = taskName.contains("release") && (
+        taskName.startsWith("assemble") ||
+        taskName.startsWith("bundle") ||
+        taskName.startsWith("package") ||
+        taskName.startsWith("sign")
+    )
+    isFullBuildTask || isNamedReleaseArtifact
 }
 
-if (isArtifactBuild && project.findProperty("VT_BUILD_NUMBER") == null) {
+if (isReleaseArtifactBuild && project.findProperty("VT_BUILD_NUMBER") == null) {
     currentBuildNumber += 1
     versionProperties.setProperty("VERSION_NAME", baseVersionName)
     versionProperties.setProperty("BUILD_NUMBER", currentBuildNumber.toString())

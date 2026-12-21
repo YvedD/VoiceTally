@@ -1,21 +1,71 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/cardSoort"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:paddingStart="8dp"
-    android:paddingEnd="8dp">
+    android:layout_margin="4dp"
+    android:clickable="true"
+    android:focusable="true"
+    android:minHeight="48dp"
+    app:cardBackgroundColor="@color/vt5_glass_tile_recent_bg"
+    app:cardCornerRadius="12dp"
+    app:cardElevation="0dp"
+    app:cardUseCompatPadding="false"
+    app:rippleColor="#4538BDF8"
+    app:strokeColor="@color/vt5_glass_cyan_bright"
+    app:strokeWidth="1.5dp">
 
-    <CheckBox
-        android:id="@+id/cbSoort"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:minWidth="0dp"
-        android:minHeight="0dp"
-        android:paddingTop="2dp"
-        android:paddingBottom="2dp"
-        android:text="@string/soort_species_name_placeholder"
-        android:textSize="12sp" />
-</FrameLayout>
+        android:background="@drawable/bg_vt5_glass_tile_sheen"
+        android:gravity="center_vertical"
+        android:minHeight="48dp"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="8dp">
+
+        <TextView
+            android:id="@+id/tvSoortNaam"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="2"
+            android:text="@string/soort_species_name_placeholder"
+            android:textColor="@color/vt5_glass_title_text"
+            android:textSize="13sp"
+            tools:text="Vink" />
+
+        <TextView
+            android:id="@+id/tvStatusBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:background="@drawable/bg_vt5_glass_badge"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="1dp"
+            android:text="@string/soort_badge_active"
+            android:textColor="@color/vt5_glass_cyan_bright"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvCheckIndicator"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_vt5_check_unchecked"
+            android:gravity="center"
+            android:text=""
+            android:textColor="@color/vt5_black"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

@@ -1,34 +1,79 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingTop="8dp"
-    android:paddingBottom="4dp">
+    android:paddingHorizontal="3dp"
+    android:paddingTop="4dp"
+    android:paddingBottom="6dp">
 
-    <View
-        android:id="@+id/dividerTop"
-        android:layout_width="match_parent"
-        android:layout_height="4dp"
-        android:layout_marginBottom="8dp"
-        android:background="?android:attr/listDivider"
-        android:backgroundTint="@color/vt5_light_blue" />
-
-    <CheckBox
-        android:id="@+id/cbAlleRecente"
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardAlleRecente"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/recents_header"
-        tools:text="Alle recente (5)" />
+        android:clickable="true"
+        android:focusable="true"
+        app:cardBackgroundColor="@color/vt5_glass_tile_recent_bg"
+        app:cardCornerRadius="12dp"
+        app:cardElevation="0dp"
+        app:rippleColor="#3300D9FF"
+        app:strokeColor="@color/vt5_glass_cyan_bright"
+        app:strokeWidth="1.2dp">
 
-    <View
-        android:id="@+id/dividerBottom"
-        android:layout_width="match_parent"
-        android:layout_height="4dp"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="8dp"
-        android:background="?android:attr/listDivider"
-        android:backgroundTint="@color/vt5_light_blue" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_vt5_glass_tile_sheen"
+            android:gravity="center_vertical"
+            android:minHeight="52dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="8dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="10dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvRecentsTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@color/vt5_glass_title_text"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    tools:text="Alle recente selecteren (12)" />
+
+                <TextView
+                    android:id="@+id/tvRecentsSubtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/soort_recents_hint_select"
+                    android:textColor="@color/vt5_glass_cyan_bright"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvRecentsCheck"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:background="@drawable/bg_vt5_check_unchecked"
+                android:gravity="center"
+                android:importantForAccessibility="no"
+                android:textColor="@color/vt5_white"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                tools:text="✓" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
 
 </LinearLayout>

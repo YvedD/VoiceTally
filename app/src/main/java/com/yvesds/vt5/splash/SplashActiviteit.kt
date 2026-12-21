@@ -11,6 +11,7 @@ import com.yvesds.vt5.R
 import com.yvesds.vt5.VT5App
 import com.yvesds.vt5.databinding.SchermSplashBinding
 import com.yvesds.vt5.features.serverdata.model.ServerDataCache
+import com.yvesds.vt5.features.update.AppUpdateNotificationHelper
 import com.yvesds.vt5.hoofd.HoofdActiviteit
 import kotlinx.coroutines.*
 import kotlin.time.Duration.Companion.milliseconds
@@ -30,6 +31,7 @@ class SplashActiviteit : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppUpdateNotificationHelper.cancelAppUpdatedNotification(this)
         binding = SchermSplashBinding.inflate(layoutInflater)
         setContentView(binding.root)
 

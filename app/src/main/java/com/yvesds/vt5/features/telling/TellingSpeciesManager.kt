@@ -12,13 +12,13 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.yvesds.vt5.R
 import com.yvesds.vt5.core.opslag.SaFStorageHelper
-import com.yvesds.vt5.features.alias.AliasManager
 import com.yvesds.vt5.features.alias.helpers.WorldSpeciesAdder
 import com.yvesds.vt5.features.recent.RecentSpeciesStore
 import com.yvesds.vt5.features.serverdata.model.ServerDataCache
 import com.yvesds.vt5.features.soort.ui.SoortSelectieScherm
 import com.yvesds.vt5.net.ServerTellingDataItem
 import com.yvesds.vt5.features.network.DataUploader
+import com.yvesds.vt5.features.speech.ObservationMode
 import com.yvesds.vt5.hoofd.InstellingenScherm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -74,8 +74,8 @@ class TellingSpeciesManager(
 
     fun getCachedMaxRecents(): Int = cachedMaxRecents
 
-    suspend fun warmUpKrentenCache() = withContext(Dispatchers.IO) {
-        if (cachedActiveKrentenIds != null) return@withContext
+    suspend fun warmUpKrentenCache(forceRefresh: Boolean = false) = withContext(Dispatchers.IO) {
+        if (!forceRefresh && cachedActiveKrentenIds != null) return@withContext
         cachedActiveKrentenIds = runCatching {
             com.yvesds.vt5.ai.ModelStore(activity).getActiveKrentenSpeciesIds()
         }.getOrDefault(emptySet())
@@ -123,13 +123,14 @@ class TellingSpeciesManager(
                         val existing = tegelBeheer.getTiles()
                         val existingIds = existing.map { it.soortId }.toSet()
 
-                        // Get all species IDs that are in alias_master (local site species)
-                        val aliasSpeciesIds = try {
-                            AliasManager.getAllSpeciesFromIndex(activity, safHelper).keys
-                        } catch (ex: Exception) {
-                            Log.w(TAG, "Could not load alias species: ${ex.message}")
-                            emptySet()
-                        }
+                        // Huidige telpost-soorten uit site_species.json (zodat nieuwe soorten écht doorgroeien)
+                        val telpostId = TellingSessionManager.preselectState.value.telpostId
+                            ?.trim()
+                            ?.takeIf { it.isNotEmpty() }
+                        val telpostSiteIds = telpostId
+                            ?.let { snapshot.siteSpeciesBySite[it] }
+                            ?.mapTo(HashSet()) { it.soortid }
+                            .orEmpty()
 
                         val additions = newIds
                             .filterNot { it in existingIds }
@@ -139,14 +140,12 @@ class TellingSpeciesManager(
                             }
 
                         if (additions.isNotEmpty()) {
-                            // Check which species are from world list (not in local alias_master)
-                            // and add them to local lists (site_species + alias_master)
-                            val telpostId = TellingSessionManager.preselectState.value.telpostId
+                            // Voeg soorten buiten site_species van deze telpost toe aan lokale lijsten
+                            // (alias_master + zelf-groeiende site_species.json)
                             var worldSpeciesAdded = 0
 
                             for (tile in additions) {
-                                if (tile.soortId !in aliasSpeciesIds) {
-                                    // This is a world species - add to local lists
+                                if (telpostId != null && tile.soortId !in telpostSiteIds) {
                                     val speciesItem = speciesById[tile.soortId]
                                     if (speciesItem != null) {
                                         val added = withContext(Dispatchers.IO) {
@@ -160,7 +159,7 @@ class TellingSpeciesManager(
                                         }
                                         if (added) {
                                             worldSpeciesAdded++
-                                            Log.i(TAG, "Added world species to local lists: ${tile.naam}")
+                                            Log.i(TAG, "Added species to local telpost list: ${tile.naam}")
                                         }
                                     }
                                 }
@@ -204,8 +203,11 @@ class TellingSpeciesManager(
      */
     fun launchSpeciesSelection() {
         val telpostId = TellingSessionManager.preselectState.value.telpostId
+        val activeIds = ArrayList(tegelBeheer.getTiles().map { it.soortId })
         val intent = Intent(activity, SoortSelectieScherm::class.java)
             .putExtra(SoortSelectieScherm.EXTRA_TELPOST_ID, telpostId)
+            .putStringArrayListExtra(SoortSelectieScherm.EXTRA_ALREADY_ACTIVE_IDS, activeIds)
+            .putExtra(SoortSelectieScherm.EXTRA_FROM_TELLING, true)
         addSoortenLauncher.launch(intent)
     }
 
@@ -239,26 +241,56 @@ class TellingSpeciesManager(
     }
 
     /**
-     * Add species to tiles with specified count.
+     * Add species to tiles with specified count and observation mode.
+     * For LOCAL, a missing tile is created with 0 migration counts so local birds never show on tile counters.
      */
-    suspend fun addSpeciesToTiles(soortId: String, naam: String, initialCount: Int, isReturn: Boolean = false) {
+    suspend fun addSpeciesToTiles(
+        soortId: String,
+        naam: String,
+        initialCount: Int,
+        mode: ObservationMode = ObservationMode.MAIN
+    ) {
         try {
             val snapshot = withContext(Dispatchers.IO) { ServerDataCache.getOrLoad(activity) }
             val canonical = snapshot.speciesById[soortId]?.soortnaam ?: naam
 
-            if (isReturn) {
-                tegelBeheer.voegSoortToeReturn(soortId, canonical, initialCount, mergeIfExists = true)
-            } else {
-                tegelBeheer.voegSoortToe(soortId, canonical, initialCount, mergeIfExists = true)
+            when (mode) {
+                ObservationMode.MAIN -> {
+                    tegelBeheer.voegSoortToe(soortId, canonical, initialCount, mergeIfExists = true)
+                    onSpeciesTilesAdded?.invoke(listOf(AddedTileInfo(soortId, canonical, initialCount)))
+                    onTilesUpdated?.invoke()
+                }
+                ObservationMode.RETURN -> {
+                    tegelBeheer.voegSoortToeReturn(soortId, canonical, initialCount, mergeIfExists = true)
+                    onSpeciesTilesAdded?.invoke(listOf(AddedTileInfo(soortId, canonical, initialCount)))
+                    onTilesUpdated?.invoke()
+                }
+                ObservationMode.LOCAL -> {
+                    val created = tegelBeheer.voegSoortToeIndienNodig(soortId, canonical, 0)
+                    if (created) {
+                        onSpeciesTilesAdded?.invoke(listOf(AddedTileInfo(soortId, canonical, 0)))
+                        onTilesUpdated?.invoke()
+                    }
+                }
             }
-            onSpeciesTilesAdded?.invoke(listOf(AddedTileInfo(soortId, canonical, initialCount)))
-            onTilesUpdated?.invoke()
             RecentSpeciesStore.recordUse(activity, soortId, maxEntries = cachedMaxRecents)
-            onLogMessage?.invoke("Soort toegevoegd: $canonical ($initialCount${if (isReturn) " terug" else ""})", "systeem")
+            val suffix = when (mode) {
+                ObservationMode.MAIN -> ""
+                ObservationMode.RETURN -> " terug"
+                ObservationMode.LOCAL -> " lokaal"
+            }
+            onLogMessage?.invoke("Soort toegevoegd: $canonical ($initialCount$suffix)", "systeem")
         } catch (ex: Exception) {
             Log.w(TAG, "addSpeciesToTiles failed: ${ex.message}", ex)
             onLogMessage?.invoke("Fout bij toevoegen soort $naam", "systeem")
         }
+    }
+
+    /**
+     * Record recent usage for a locally observed species without touching tile migration counters.
+     */
+    fun registerLocalSpeciesUse(soortId: String) {
+        RecentSpeciesStore.recordUse(activity, soortId, maxEntries = cachedMaxRecents)
     }
 
     /**
@@ -279,14 +311,15 @@ class TellingSpeciesManager(
 
     /**
      * Collect observation as record and create backup.
-     * Updated to accept both main and return counts.
+     * Supports main, return, and local counts and sets Krentenmonitor flags per category.
      */
     suspend fun buildObservationRecord(
         soortId: String,
         amountMain: Int,
         amountReturn: Int = 0,
         existingRecord: ServerTellingDataItem? = null,
-        explicitTimestampSeconds: Long? = null
+        explicitTimestampSeconds: Long? = null,
+        amountLocal: Int = 0
     ): ServerTellingDataItem? {
         return withContext(Dispatchers.IO) {
             try {
@@ -303,15 +336,15 @@ class TellingSpeciesManager(
                 val currentTimestamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", activity.resources.configuration.locales[0])
                     .format(java.util.Date())
 
-                val lokaal = existingRecord?.lokaal?.toIntOrNull() ?: 0
-                val total = amountMain + amountReturn + lokaal
-
                 if (existingRecord != null) {
+                    val effectiveLocal = if (amountLocal > 0) amountLocal else (existingRecord.lokaal.toIntOrNull() ?: 0)
+                    val total = amountMain + amountReturn + effectiveLocal
                     return@withContext existingRecord.copy(
                         tellingid = tellingId,
                         soortid = soortId,
                         aantal = amountMain.toString(),
                         aantalterug = amountReturn.toString(),
+                        lokaal = effectiveLocal.toString(),
                         tijdstip = existingRecord.tijdstip.ifBlank { nowEpoch },
                         uploadtijdstip = currentTimestamp,
                         totaalaantal = total.toString()
@@ -322,6 +355,9 @@ class TellingSpeciesManager(
                     com.yvesds.vt5.ai.ModelStore(activity).getActiveKrentenSpeciesIds()
                 }.getOrDefault(emptySet()).also { cachedActiveKrentenIds = it }
                 val isKrent = krentenIds.contains(soortId)
+                val hasMigration = amountMain > 0 || amountReturn > 0
+                val hasLocal = amountLocal > 0
+                val total = amountMain + amountReturn + amountLocal
 
                 val idLocal = DataUploader.getAndIncrementRecordId(activity, tellingId)
                 return@withContext ServerTellingDataItem(
@@ -333,12 +369,12 @@ class TellingSpeciesManager(
                     aantalterug = amountReturn.toString(),
                     richtingterug = "",
                     sightingdirection = "",
-                    lokaal = "0",
+                    lokaal = amountLocal.toString(),
                     aantal_plus = "0",
                     aantalterug_plus = "0",
                     lokaal_plus = "0",
-                    markeren = if (isKrent) "1" else "0",
-                    markerenlokaal = "0",
+                    markeren = if (isKrent && hasMigration) "1" else "0",
+                    markerenlokaal = if (isKrent && hasLocal) "1" else "0",
                     geslacht = "",
                     leeftijd = "",
                     kleed = "",
@@ -359,10 +395,20 @@ class TellingSpeciesManager(
         }
     }
 
-    suspend fun collectFinalAsRecord(soortId: String, amountMain: Int, amountReturn: Int = 0) {
+    suspend fun collectFinalAsRecord(
+        soortId: String,
+        amountMain: Int,
+        amountReturn: Int = 0,
+        amountLocal: Int = 0
+    ) {
         withContext(Dispatchers.IO) {
             try {
-                val item = buildObservationRecord(soortId, amountMain, amountReturn)
+                val item = buildObservationRecord(
+                    soortId = soortId,
+                    amountMain = amountMain,
+                    amountReturn = amountReturn,
+                    amountLocal = amountLocal
+                )
                 if (item == null) {
                     return@withContext
                 }
@@ -397,8 +443,9 @@ class TellingSpeciesManager(
                 val snapshot = ServerDataCache.getOrLoad(activity)
                 val flat = snapshot.speciesById.map { (id, s) -> "$id||${s.soortnaam}" }.toMutableList()
                 
-                // Add direction pseudo-species
+                // Add direction/local pseudo-species at the top
                 flat.add(0, "${com.yvesds.vt5.features.alias.SPECIES_ID_DIR_RETURN}||${com.yvesds.vt5.features.alias.SPECIES_NAME_DIR_RETURN}")
+                flat.add(1, "${com.yvesds.vt5.features.alias.SPECIES_ID_DIR_LOCAL}||${com.yvesds.vt5.features.alias.SPECIES_NAME_DIR_LOCAL}")
 
                 withContext(Dispatchers.Main) {
                     availableSpeciesFlat = flat
@@ -443,7 +490,22 @@ class TellingSpeciesManager(
                     try {
                         val tiles = tegelBeheer.getTiles().map { it.soortId }.toSet()
                         val snapshot = ServerDataCache.getOrLoad(activity)
-                        val siteAllowed = snapshot.speciesById.keys
+                        val telpostId = TellingSessionManager.preselectState.value.telpostId
+                        val telpostSiteSpecies = telpostId?.takeIf { it.isNotBlank() }
+                            ?.let { snapshot.siteSpeciesBySite[it] }
+                            ?.mapNotNull { item -> item.soortid.takeIf { id -> id.isNotBlank() && id in snapshot.speciesById } }
+                            ?.toSet()
+                            .orEmpty()
+                        val allSiteSpecies = if (telpostSiteSpecies.isNotEmpty()) {
+                            telpostSiteSpecies
+                        } else {
+                            snapshot.siteSpeciesBySite.values
+                                .asSequence()
+                                .flatten()
+                                .mapNotNull { item -> item.soortid.takeIf { id -> id.isNotBlank() && id in snapshot.speciesById } }
+                                .toSet()
+                        }
+                        val siteAllowed = allSiteSpecies.ifEmpty { snapshot.speciesById.keys }
                         val recents = RecentSpeciesStore.getRecents(activity).map { it.first }.toSet()
                         val speciesById = snapshot.speciesById.mapValues { (_, sp) ->
                             sp.soortnaam to sp.soortkey

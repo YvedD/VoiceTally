@@ -3,6 +3,7 @@ package com.yvesds.vt5.features.speech.helpers
 import android.content.Context
 import android.util.Log
 import com.yvesds.vt5.core.opslag.SaFStorageHelper
+import com.yvesds.vt5.features.alias.isReservedDirectionSpecies
 import com.yvesds.vt5.features.speech.AliasMatcher
 import com.yvesds.vt5.features.speech.AliasPriorityMatcher
 import com.yvesds.vt5.features.speech.Candidate
@@ -96,9 +97,10 @@ class HeavyPathMatcher(
             if (normalized.isBlank()) return null
 
             val records = AliasMatcher.findExact(normalized, context, saf)
-            if (records.isEmpty()) return null
+            val speciesRecords = records.filterNot { isReservedDirectionSpecies(it.speciesid) }
+            if (speciesRecords.isEmpty()) return null
 
-            val speciesSet = records.map { it.speciesid }.toSet()
+            val speciesSet = speciesRecords.map { it.speciesid }.toSet()
             val chosenSpeciesId = when {
                 speciesSet.size == 1 -> speciesSet.first()
                 else -> speciesSet.firstOrNull { it in matchContext.tilesSpeciesIds }

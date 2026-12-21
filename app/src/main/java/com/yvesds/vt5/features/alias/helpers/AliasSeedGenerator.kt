@@ -63,16 +63,26 @@ object AliasSeedGenerator {
             // Build species list from all species in species.json
             val speciesList = buildSpeciesListFromMap(speciesMap).toMutableList()
             
-            // Add reserved direction species
-            val seedAliases = listOf("terug", "omgekeerd", "back", "reverse")
-            val aliases = seedAliases.map { generateAliasData(text = it, source = "seed_canonical") }
-            
+            // Add reserved direction species (_DIR_RETURN_ & _DIR_LOCAL_)
+            val returnAliases = com.yvesds.vt5.features.alias.DEFAULT_RETURN_SEED_ALIASES
+                .map { generateAliasData(text = it, source = "seed_canonical") }
             speciesList.add(
                 SpeciesEntry(
                     speciesId = com.yvesds.vt5.features.alias.SPECIES_ID_DIR_RETURN,
                     canonical = com.yvesds.vt5.features.alias.SPECIES_NAME_DIR_RETURN,
                     tilename = "Terug",
-                    aliases = aliases
+                    aliases = returnAliases
+                )
+            )
+
+            val localAliases = com.yvesds.vt5.features.alias.DEFAULT_LOCAL_SEED_ALIASES
+                .map { generateAliasData(text = it, source = "seed_canonical") }
+            speciesList.add(
+                SpeciesEntry(
+                    speciesId = com.yvesds.vt5.features.alias.SPECIES_ID_DIR_LOCAL,
+                    canonical = com.yvesds.vt5.features.alias.SPECIES_NAME_DIR_LOCAL,
+                    tilename = "Lokaal",
+                    aliases = localAliases
                 )
             )
             

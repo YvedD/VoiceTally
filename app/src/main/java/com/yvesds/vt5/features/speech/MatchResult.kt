@@ -10,6 +10,12 @@ package com.yvesds.vt5.features.speech
  * - NoMatch: no sufficiently good candidate -> treat as raw (user may add alias)
  * - MultiMatch: NEW - multiple species recognized in single query (e.g., "aalscholver 5 boertjes 3")
  */
+enum class ObservationMode {
+    MAIN,
+    RETURN,
+    LOCAL
+}
+
 sealed class MatchResult {
     abstract val hypothesis: String
     abstract val source: String?
@@ -19,22 +25,33 @@ sealed class MatchResult {
         override val hypothesis: String,
         override val source: String? = null,
         val amount: Int = 1,
-        val isReturn: Boolean = false
-    ) : MatchResult()
+        val mode: ObservationMode = ObservationMode.MAIN
+    ) : MatchResult() {
+        val isReturn: Boolean get() = mode == ObservationMode.RETURN
+        val isLocal: Boolean get() = mode == ObservationMode.LOCAL
+    }
 
     data class AutoAcceptAddPopup(
         val candidate: Candidate,
         override val hypothesis: String,
         override val source: String? = null,
         val amount: Int = 1,
-        val isReturn: Boolean = false
-    ) : MatchResult()
+        val mode: ObservationMode = ObservationMode.MAIN
+    ) : MatchResult() {
+        val isReturn: Boolean get() = mode == ObservationMode.RETURN
+        val isLocal: Boolean get() = mode == ObservationMode.LOCAL
+    }
 
     data class SuggestionList(
         val candidates: List<Candidate>,
         override val hypothesis: String,
-        override val source: String? = null
-    ) : MatchResult()
+        override val source: String? = null,
+        val amount: Int = 1,
+        val mode: ObservationMode = ObservationMode.MAIN
+    ) : MatchResult() {
+        val isReturn: Boolean get() = mode == ObservationMode.RETURN
+        val isLocal: Boolean get() = mode == ObservationMode.LOCAL
+    }
 
     data class NoMatch(
         override val hypothesis: String,
@@ -59,6 +76,9 @@ sealed class MatchResult {
         val candidate: Candidate,
         val amount: Int,
         val source: String,
-        val isReturn: Boolean = false
-    )
+        val mode: ObservationMode = ObservationMode.MAIN
+    ) {
+        val isReturn: Boolean get() = mode == ObservationMode.RETURN
+        val isLocal: Boolean get() = mode == ObservationMode.LOCAL
+    }
 }

@@ -112,6 +112,11 @@ class AnnotatieScherm : AppCompatActivity() {
     // Current site information for direction labels
     private var currentSite: SiteItem? = null
 
+    // Krentenmonitor status (loaded off the main thread in onCreate)
+    private var isKrentSpecies: Boolean = false
+    private var markerenManuallyChanged: Boolean = false
+    private var markerenLokaalManuallyChanged: Boolean = false
+
     // Track active compass dialog and view for proper sensor cleanup
     private var activeCompassDialog: Dialog? = null
     private var activeCompassNeedleView: CompassNeedleView? = null
@@ -176,17 +181,34 @@ class AnnotatieScherm : AppCompatActivity() {
         lifecycleScope.launch {
             val progress = ProgressDialogHelper.show(this@AnnotatieScherm, getString(R.string.msg_loading_annotations))
             try {
-                withContext(Dispatchers.IO) {
+                val speciesId = intent.getStringExtra("extra_soort_id")
+                    ?: intent.getStringExtra("extra_species_id")
+                    ?: ""
+                val loadedIsKrent = withContext(Dispatchers.IO) {
                     // load annotations into memory (SAF -> assets fallback)
                     AnnotationsManager.loadCache(this@AnnotatieScherm)
-                    
+
                     // Load site data for direction labels
                     val telpostId = intent.getStringExtra(EXTRA_TELPOSTID)
                     if (!telpostId.isNullOrBlank()) {
                         val snapshot = ServerDataCache.getOrLoad(this@AnnotatieScherm)
                         currentSite = snapshot.sitesById[telpostId]
                     }
+
+                    if (speciesId.isNotBlank()) {
+                        runCatching {
+                            com.yvesds.vt5.ai.ModelStore(this@AnnotatieScherm)
+                                .getActiveKrentenSpeciesIds()
+                                .contains(speciesId)
+                        }.onFailure { e ->
+                            Log.e("AnnotatieScherm", "Fout bij controleren Krentenmonitor status: ${e.message}")
+                        }.getOrDefault(false)
+                    } else {
+                        false
+                    }
                 }
+                isKrentSpecies = loadedIsKrent
+
                 // populate the pre-drawn buttons
                 populateAllColumnsFromCache()
 
@@ -195,9 +217,10 @@ class AnnotatieScherm : AppCompatActivity() {
 
                 // Prefill count fields with existing record values if provided
                 prefillCountFields()
-                
+
                 // Prefill UI with existing annotations (checkboxes, toggles, compass, tags)
                 prefillExistingAnnotations()
+                setupKrentenCountSync()
             } finally {
                 progress.dismiss()
             }
@@ -583,24 +606,25 @@ class AnnotatieScherm : AppCompatActivity() {
         prefillGroup("location", intent.getStringExtra("extra_location"))
         prefillGroup("height", intent.getStringExtra("extra_height"))
 
-        // Checkboxes
+        // Checkboxes (gebruik off-main geladen isKrentSpecies)
         val extraMarkeren = intent.getStringExtra("extra_markeren")
-        val speciesId = intent.getStringExtra("extra_species_id") ?: intent.getStringExtra("extra_soort_id") ?: ""
-        var isMarkerenChecked = extraMarkeren == "1"
+        val extraMarkerenLokaal = intent.getStringExtra("extra_markerenlokaal")
+        val etAantal = findViewById<EditText>(R.id.et_aantal)
+        val etAantalTerug = findViewById<EditText>(R.id.et_aantalterug)
+        val etAantalLokaal = findViewById<EditText>(R.id.et_aantal_lokaal)
+        val mainCount = etAantal?.text?.toString()?.trim()?.toIntOrNull() ?: 0
+        val returnCount = etAantalTerug?.text?.toString()?.trim()?.toIntOrNull() ?: 0
+        val localCount = etAantalLokaal?.text?.toString()?.trim()?.toIntOrNull() ?: 0
+        val hasMigration = mainCount > 0 || returnCount > 0
+        val hasLocal = localCount > 0
 
-        if (extraMarkeren.isNullOrBlank() && speciesId.isNotBlank()) {
-            try {
-                val activeKrenten = com.yvesds.vt5.ai.ModelStore(this).getActiveKrentenSpeciesIds()
-                if (activeKrenten.contains(speciesId)) {
-                    isMarkerenChecked = true
-                }
-            } catch (e: Exception) {
-                Log.e("AnnotatieScherm", "Fout bij controleren Krentenmonitor status: ${e.message}")
-            }
-        }
+        val isMarkerenChecked = extraMarkeren == "1" ||
+            (extraMarkeren.isNullOrBlank() && isKrentSpecies && hasMigration)
+        val isMarkerenLokaalChecked = extraMarkerenLokaal == "1" ||
+            (extraMarkerenLokaal.isNullOrBlank() && isKrentSpecies && hasLocal)
 
         findViewById<CheckBox>(R.id.cb_markeren)?.isChecked = isMarkerenChecked
-        findViewById<CheckBox>(R.id.cb_markeren_lokaal)?.isChecked = intent.getStringExtra("extra_markerenlokaal") == "1"
+        findViewById<CheckBox>(R.id.cb_markeren_lokaal)?.isChecked = isMarkerenLokaalChecked
         findViewById<CheckBox>(R.id.cb_tally)?.isChecked = intent.getStringExtra("extra_teltype") == "C"
 
         // Compass / Sighting Direction
@@ -627,6 +651,43 @@ class AnnotatieScherm : AppCompatActivity() {
         if (nadMatch != null) {
             findViewById<EditText>(R.id.et_non_adult_count)?.setText(nadMatch.groupValues[1])
         }
+    }
+
+    /**
+     * Synchroniseert cb_markeren en cb_markeren_lokaal automatisch met de aantallen
+     * voor soorten die in de Krentenmonitor actief zijn, zolang de gebruiker het vinkje
+     * niet handmatig heeft overschreven.
+     */
+    private fun setupKrentenCountSync() {
+        val cbMarkeren = findViewById<CheckBox>(R.id.cb_markeren)
+        val cbMarkerenLokaal = findViewById<CheckBox>(R.id.cb_markeren_lokaal)
+        cbMarkeren?.setOnClickListener { markerenManuallyChanged = true }
+        cbMarkerenLokaal?.setOnClickListener { markerenLokaalManuallyChanged = true }
+
+        if (!isKrentSpecies) return
+
+        val etAantal = findViewById<EditText>(R.id.et_aantal)
+        val etAantalTerug = findViewById<EditText>(R.id.et_aantalterug)
+        val etAantalLokaal = findViewById<EditText>(R.id.et_aantal_lokaal)
+
+        val watcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                val main = etAantal?.text?.toString()?.trim()?.toIntOrNull() ?: 0
+                val ret = etAantalTerug?.text?.toString()?.trim()?.toIntOrNull() ?: 0
+                val local = etAantalLokaal?.text?.toString()?.trim()?.toIntOrNull() ?: 0
+                if (!markerenManuallyChanged) {
+                    cbMarkeren?.isChecked = (main > 0 || ret > 0)
+                }
+                if (!markerenLokaalManuallyChanged) {
+                    cbMarkerenLokaal?.isChecked = (local > 0)
+                }
+            }
+        }
+        etAantal?.addTextChangedListener(watcher)
+        etAantalTerug?.addTextChangedListener(watcher)
+        etAantalLokaal?.addTextChangedListener(watcher)
     }
 
     private fun prefillGroup(group: String, savedValue: String?) {

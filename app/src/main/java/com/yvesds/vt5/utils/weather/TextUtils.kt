@@ -18,6 +18,9 @@ object TextUtils {
     val FILTER_WORDS: Set<String> = setOf("luisteren", "luisteren...", "luister")
 
     private val TRAILING_NUMBER: Pattern = Pattern.compile("^(.*?)(?:\\s+(\\d+)(?:[.,]\\d+)?)?$")
+    private val RE_DIACRITICS = Regex("\\p{Mn}+")
+    private val RE_NON_ALNUM = Regex("[^\\p{L}\\p{Nd}]+")
+    private val RE_WHITESPACE = Regex("\\s+")
 
     /**
      * Normalize to lowercase, remove diacritics and non-alphanumeric characters,
@@ -28,9 +31,9 @@ object TextUtils {
     fun normalizeLowerNoDiacritics(input: String): String {
         val lower = input.lowercase(Locale.getDefault())
         val decomposed = java.text.Normalizer.normalize(lower, java.text.Normalizer.Form.NFD)
-        val noDiacritics = decomposed.replace("\\p{Mn}+".toRegex(), "")
-        val cleaned = noDiacritics.replace("[^\\p{L}\\p{Nd}]+".toRegex(), " ").trim()
-        return cleaned.replace("\\s+".toRegex(), " ")
+        val noDiacritics = RE_DIACRITICS.replace(decomposed, "")
+        val cleaned = RE_NON_ALNUM.replace(noDiacritics, " ").trim()
+        return RE_WHITESPACE.replace(cleaned, " ")
     }
 
     /**

@@ -6,7 +6,7 @@ import androidx.core.content.edit
 import androidx.documentfile.provider.DocumentFile
 import com.yvesds.vt5.core.opslag.SaFStorageHelper
 import com.yvesds.vt5.features.alias.AliasManager
-import com.yvesds.vt5.features.speech.AliasMatcher
+import com.yvesds.vt5.features.alias.toAliasIndex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -132,12 +132,11 @@ object AliasStartupInitializer {
                 putString(PREF_ALIAS_CBOR_SOURCE, source)
             }
 
-            // Centralized loading via AliasManager. Other components (Repository, Matcher)
-            // will update automatically via indexFlow.
+            // Atomically publish the newly built index so any stale startup cache is overwritten immediately.
             runCatching {
-                AliasManager.ensureIndexLoadedSuspend(appContext, saf)
+                AliasManager.publishIndex(master.toAliasIndex())
             }.onFailure {
-                Log.w(TAG, "AliasManager.ensureIndexLoadedSuspend failed after startup rebuild: ${it.message}", it)
+                Log.w(TAG, "AliasManager.publishIndex failed after startup rebuild: ${it.message}", it)
             }
 
             Log.i(

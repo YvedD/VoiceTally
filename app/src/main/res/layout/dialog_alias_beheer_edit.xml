@@ -14,34 +14,44 @@
             android:id="@+id/tvTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="@color/vt5_on_surface"
-            android:textSize="16sp"
+            android:textColor="@color/vt5_glass_title_text"
+            android:textSize="17sp"
             android:textStyle="bold" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="10dp"
+            android:background="@color/vt5_glass_divider" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
+            android:letterSpacing="0.06"
             android:text="@string/alias_beheer_seed_aliases"
-            android:textColor="@color/vt5_on_surface"
-            android:textSize="13sp"
+            android:textColor="@color/vt5_glass_cyan_bright"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tvSeedAliases"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textColor="@color/vt5_on_surface"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_vt5_glass_subpanel"
+            android:padding="10dp"
+            android:textColor="@color/vt5_glass_subtitle_text"
             android:textSize="12sp" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:letterSpacing="0.06"
             android:text="@string/alias_beheer_user_aliases"
-            android:textColor="@color/vt5_on_surface"
-            android:textSize="13sp"
+            android:textColor="@color/vt5_glass_cyan_bright"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <TextView
@@ -49,22 +59,22 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="@string/alias_beheer_user_aliases_help"
-            android:textColor="@color/vt5_on_surface"
-            android:alpha="0.82"
-            android:textSize="11sp" />
+            android:textColor="@color/vt5_glass_subtitle_text"
+            android:textSize="11.5sp" />
 
         <EditText
             android:id="@+id/etUserAliases"
             android:layout_width="match_parent"
             android:layout_height="160dp"
             android:layout_marginTop="8dp"
+            android:background="@drawable/vt5_input_background"
             android:gravity="top|start"
             android:hint="@string/alias_beheer_user_aliases_hint"
             android:inputType="textMultiLine"
-            android:padding="10dp"
-            android:textColor="@color/vt5_on_surface"
-            android:textColorHint="@color/vt5_on_surface" />
+            android:padding="12dp"
+            android:textColor="@color/vt5_glass_title_text"
+            android:textColorHint="@color/vt5_glass_subtitle_text"
+            android:textSize="14sp" />
 
     </LinearLayout>
 </ScrollView>
-

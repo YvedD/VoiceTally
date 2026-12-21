@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <!-- BASIS: Filled VT5-knop (primair) -->
+    <!-- BASIS: Filled VT5 Glass knop (primair) -->
     <style name="Widget.VT5.Button" parent="Widget.Material3.Button">
-        <!-- Vorm / spacing -->
-        <item name="cornerRadius">@dimen/vt5_btn_corner</item>
+        <item name="cornerRadius">12dp</item>
         <item name="android:insetLeft">0dp</item>
         <item name="android:insetRight">0dp</item>
         <item name="android:insetTop">0dp</item>
@@ -12,14 +11,12 @@
         <item name="iconPadding">8dp</item>
         <item name="android:minHeight">48dp</item>
 
-        <!-- Kleuren via thema -->
-        <item name="backgroundTint">@color/vt5_light_blue</item>
-        <item name="android:textColor">@color/vt5_white</item>
-        <item name="rippleColor">?attr/colorPrimaryContainer</item>
+        <item name="backgroundTint">#99115E8A</item>
+        <item name="android:textColor">@color/vt5_glass_title_text</item>
+        <item name="rippleColor">#4038BDF8</item>
 
-        <!-- Optioneel: subtiele rand op filled -->
-        <item name="strokeColor">@color/vt5_light_gray</item>
-        <item name="strokeWidth">0dp</item>
+        <item name="strokeColor">@color/vt5_glass_cyan_bright</item>
+        <item name="strokeWidth">1.2dp</item>
     </style>
 
     <!-- OUTLINED: jouw huidige (donkere bg via selector, lichtblauwe rand, witte tekst) -->
@@ -65,16 +62,17 @@
         <item name="android:insetBottom">0dp</item>
     </style>
 
-    <!-- SPECIAAL: 'Auto'-weerknop -> standaard zwart vlak + witte rand/tekst -->
+    <!-- SPECIAAL: 'Auto'-weerknop -> VT5 Glass donkere knop + cyaan rand -->
     <style name="Widget.VT5.Button.Auto" parent="Widget.VT5.Button">
-        <item name="backgroundTint">@color/vt5_black</item>
-        <item name="android:textColor">@color/vt5_white</item>
-        <item name="strokeColor">@color/vt5_white</item>
-        <item name="strokeWidth">@dimen/vt5_btn_stroke</item>
-        <item name="rippleColor">@color/vt5_light_blue</item>
+        <item name="backgroundTint">@color/vt5_glass_subcard_bg</item>
+        <item name="android:textColor">@color/vt5_glass_title_text</item>
+        <item name="strokeColor">@color/vt5_glass_cyan_stroke</item>
+        <item name="strokeWidth">1.2dp</item>
+        <item name="cornerRadius">12dp</item>
+        <item name="rippleColor">#4038BDF8</item>
     </style>
     
-    <!-- KOMPAS: Kleine knoppen voor windrichting selectie -->
+    <!-- KOMPAS: Kleine VT5 Glass knoppen voor windrichting selectie -->
     <style name="CompassDirectionButton" parent="Widget.Material3.Button">
         <item name="android:layout_width">48dp</item>
         <item name="android:layout_height">36dp</item>
@@ -86,10 +84,10 @@
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
         <item name="android:textSize">11sp</item>
-        <item name="android:textColor">@color/vt5_white</item>
-        <item name="backgroundTint">@color/vt5_dark_gray</item>
-        <item name="cornerRadius">4dp</item>
-        <item name="strokeColor">@color/vt5_light_gray</item>
+        <item name="android:textColor">@color/vt5_glass_title_text</item>
+        <item name="backgroundTint">@color/vt5_glass_subcard_bg</item>
+        <item name="cornerRadius">8dp</item>
+        <item name="strokeColor">@color/vt5_glass_cyan_stroke</item>
         <item name="strokeWidth">1dp</item>
     </style>
 
@@ -150,5 +148,74 @@
 
     <!-- Compatibiliteitsalias -->
     <style name="ThemeOverlay.VT5.MaterialAlertDialog" parent="ThemeOverlay.VT5.GlassAlertDialog" />
+
+    <!-- Herbruikbare VT5 Glass invoervelden -->
+    <style name="Widget.VT5.TextInputLayout.Glass" parent="Widget.Material3.TextInputLayout.OutlinedBox.Dense">
+        <item name="boxBackgroundMode">outline</item>
+        <item name="boxBackgroundColor">@color/vt5_glass_subcard_bg</item>
+        <item name="boxStrokeColor">@color/vt5_glass_input_stroke</item>
+        <item name="boxStrokeWidth">1dp</item>
+        <item name="boxStrokeWidthFocused">1.5dp</item>
+        <item name="boxCornerRadiusTopStart">12dp</item>
+        <item name="boxCornerRadiusTopEnd">12dp</item>
+        <item name="boxCornerRadiusBottomStart">12dp</item>
+        <item name="boxCornerRadiusBottomEnd">12dp</item>
+        <item name="hintTextColor">@color/vt5_glass_input_hint</item>
+        <item name="android:textColorHint">@color/vt5_glass_subtitle_text</item>
+        <item name="errorTextColor">@color/vt5_red</item>
+        <item name="boxStrokeErrorColor">@color/vt5_red</item>
+        <item name="endIconTint">@color/vt5_glass_cyan_bright</item>
+    </style>
+
+    <style name="Widget.VT5.TextInputLayout.Glass.Dropdown" parent="Widget.Material3.TextInputLayout.OutlinedBox.Dense.ExposedDropdownMenu">
+        <item name="boxBackgroundMode">outline</item>
+        <item name="boxBackgroundColor">@color/vt5_glass_subcard_bg</item>
+        <item name="boxStrokeColor">@color/vt5_glass_input_stroke</item>
+        <item name="boxStrokeWidth">1dp</item>
+        <item name="boxStrokeWidthFocused">1.5dp</item>
+        <item name="boxCornerRadiusTopStart">12dp</item>
+        <item name="boxCornerRadiusTopEnd">12dp</item>
+        <item name="boxCornerRadiusBottomStart">12dp</item>
+        <item name="boxCornerRadiusBottomEnd">12dp</item>
+        <item name="hintTextColor">@color/vt5_glass_input_hint</item>
+        <item name="android:textColorHint">@color/vt5_glass_subtitle_text</item>
+        <item name="errorTextColor">@color/vt5_red</item>
+        <item name="boxStrokeErrorColor">@color/vt5_red</item>
+        <item name="endIconTint">@color/vt5_glass_cyan_bright</item>
+    </style>
+
+    <!-- Compacte VT5 Glass invoervelden voor smartphone (zodat alle velden + knoppen zonder scrollen passen) -->
+    <style name="Widget.VT5.TextInputLayout.Glass.Compact" parent="Widget.VT5.TextInputLayout.Glass">
+        <item name="android:minHeight">0dp</item>
+        <item name="boxCollapsedPaddingTop">2dp</item>
+        <item name="boxCornerRadiusTopStart">10dp</item>
+        <item name="boxCornerRadiusTopEnd">10dp</item>
+        <item name="boxCornerRadiusBottomStart">10dp</item>
+        <item name="boxCornerRadiusBottomEnd">10dp</item>
+    </style>
+
+    <style name="Widget.VT5.TextInputLayout.Glass.Dropdown.Compact" parent="Widget.VT5.TextInputLayout.Glass.Dropdown">
+        <item name="android:minHeight">0dp</item>
+        <item name="boxCollapsedPaddingTop">2dp</item>
+        <item name="boxCornerRadiusTopStart">10dp</item>
+        <item name="boxCornerRadiusTopEnd">10dp</item>
+        <item name="boxCornerRadiusBottomStart">10dp</item>
+        <item name="boxCornerRadiusBottomEnd">10dp</item>
+        <item name="endIconMinSize">36dp</item>
+    </style>
+
+    <!-- VT5 Frosted Glass DatePickerDialog thema -->
+    <style name="Theme.VT5.GlassDatePicker" parent="Theme.Material3.Dark.Dialog">
+        <item name="colorPrimary">@color/vt5_glass_cyan_bright</item>
+        <item name="colorAccent">@color/vt5_glass_cyan_bright</item>
+        <item name="android:colorAccent">@color/vt5_glass_cyan_bright</item>
+        <item name="colorOnPrimary">@color/vt5_white</item>
+        <item name="colorSurface">@color/vt5_glass_card_bg</item>
+        <item name="colorOnSurface">@color/vt5_glass_title_text</item>
+        <item name="android:windowBackground">@drawable/bg_vt5_glass_dialog</item>
+        <item name="android:colorControlActivated">@color/vt5_glass_cyan_stroke</item>
+        <item name="android:textColorPrimary">@color/vt5_glass_title_text</item>
+        <item name="android:textColorSecondary">#DCE6EE</item>
+    </style>
 
 </resources>

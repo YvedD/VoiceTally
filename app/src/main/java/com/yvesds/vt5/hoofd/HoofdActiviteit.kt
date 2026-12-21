@@ -14,6 +14,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -57,7 +58,9 @@ import androidx.activity.result.ActivityResultLauncher
 import android.net.Uri
 import com.yvesds.vt5.ai.ModelStore
 import com.yvesds.vt5.ai.TrainingDataPreparer
+import com.yvesds.vt5.features.update.AppUpdateInstaller
 import com.yvesds.vt5.features.update.AppUpdateManager
+import com.yvesds.vt5.features.update.AppUpdateNotificationHelper
 import android.view.View
 
 /**
@@ -96,6 +99,7 @@ class HoofdActiviteit : AppCompatActivity() {
     
     private var isDataEnriched = false
     private var isAiTrained = false
+    private val appUpdateInstaller = AppUpdateInstaller(this)
 
     private val clientQrScanLauncher = registerForActivityResult(ScanContract()) { result ->
         val raw = result.contents?.trim().orEmpty()
@@ -146,6 +150,7 @@ class HoofdActiviteit : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.scherm_hoofd)
+        AppUpdateNotificationHelper.cancelAppUpdatedNotification(this)
         
         safHelper = SaFStorageHelper(this)
         fileLogger = FileLogger(this)
@@ -1121,17 +1126,28 @@ class HoofdActiviteit : AppCompatActivity() {
             result.onSuccess { state ->
                 findViewById<TextView>(R.id.badgeAppUpdate)?.visibility = if (state.updateAvailable) View.VISIBLE else View.GONE
                 if (showPrompt && state.updateAvailable && !state.latestVersion.isNullOrBlank()) {
+                    if (isFinishing || isDestroyed || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                        return@onSuccess
+                    }
+                    val promptKey = state.latestAsset?.updatedAtIso
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { "${state.latestVersion}|$it" }
+                        ?: state.latestVersion
                     val prompted = AppDataStore.getLastPromptedUpdateVersion(this@HoofdActiviteit)
-                    if (prompted != state.latestVersion) {
-                        AppDataStore.setLastPromptedUpdateVersion(this@HoofdActiviteit, state.latestVersion)
+                    if (prompted != promptKey) {
+                        AppDataStore.setLastPromptedUpdateVersion(this@HoofdActiviteit, promptKey)
                         val dlg = AlertDialog.Builder(this@HoofdActiviteit)
                             .setTitle(R.string.update_prompt_title)
                             .setMessage(getString(R.string.update_prompt_message, state.latestVersion, state.localVersion))
                             .setPositiveButton(R.string.update_prompt_now) { _, _ ->
-                                val intent = Intent(this@HoofdActiviteit, InstellingenScherm::class.java).apply {
-                                    putExtra(InstellingenScherm.EXTRA_TARGET_SECTION, "app_update")
-                                }
-                                startActivity(intent)
+                                appUpdateInstaller.startUpdate(
+                                    asset = state.latestAsset,
+                                    onFailure = {
+                                        lifecycleScope.launch {
+                                            AppDataStore.setLastPromptedUpdateVersion(this@HoofdActiviteit, null)
+                                        }
+                                    }
+                                )
                             }
                             .setNegativeButton(R.string.update_prompt_later, null)
                             .show()

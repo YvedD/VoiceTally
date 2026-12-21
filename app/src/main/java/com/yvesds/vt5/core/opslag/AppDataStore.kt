@@ -29,6 +29,8 @@ object AppDataStore {
     private val KEY_UPDATE_LATEST_UPDATED_AT = stringPreferencesKey("app_update_latest_updated_at")
     private val KEY_UPDATE_LAST_CHECK_AT = longPreferencesKey("app_update_last_check_at")
     private val KEY_UPDATE_LAST_PROMPTED_VERSION = stringPreferencesKey("app_update_last_prompted_version")
+    private val KEY_PENDING_SELF_UPDATE_AT = longPreferencesKey("app_update_pending_self_install_at")
+    private val KEY_PENDING_SELF_UPDATE_FROM_VERSION_CODE = longPreferencesKey("app_update_pending_self_install_from_vc")
     private val KEY_DEFAULT_TELPOST_ID = stringPreferencesKey("default_telpost_id")
     private val KEY_DEFAULT_TYPE_TELLING_CODE = stringPreferencesKey("default_type_telling_code")
     private val KEY_SKIP_SPECIES_SELECTION = booleanPreferencesKey("skip_species_selection")
@@ -36,6 +38,8 @@ object AppDataStore {
     private val KEY_LAST_TELLING_TELPOST_ID = stringPreferencesKey("last_telling_telpost_id")
     private val KEY_EMAIL_ERROR_REPORTING_ENABLED = booleanPreferencesKey("email_error_reporting_enabled")
     private val KEY_ERROR_REPORTING_EMAIL = stringPreferencesKey("error_reporting_email")
+    private val KEY_BIRDNET_INTEGRATION_ENABLED = booleanPreferencesKey("birdnet_integration_enabled")
+    private val KEY_LOCAL_SITE_SPECIES = stringSetPreferencesKey("local_site_species_pairs")
     private const val PREFIX_RECORD_ID = "next_record_id_"
 
     data class UpdateSnapshot(
@@ -215,6 +219,44 @@ object AppDataStore {
         return context.dataStore.data.map { it[KEY_UPDATE_LAST_PROMPTED_VERSION] }.first()
     }
 
+    suspend fun markPendingSelfUpdate(
+        context: Context,
+        fromVersionCode: Long,
+        timestampMs: Long = System.currentTimeMillis()
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_PENDING_SELF_UPDATE_AT] = timestampMs
+            prefs[KEY_PENDING_SELF_UPDATE_FROM_VERSION_CODE] = fromVersionCode
+        }
+    }
+
+    suspend fun consumePendingSelfUpdateIfUpgraded(
+        context: Context,
+        currentVersionCode: Long,
+        maxAgeMs: Long = 15L * 60L * 1000L,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        var confirmedUpgrade = false
+        context.dataStore.edit { prefs ->
+            val markedAt = prefs[KEY_PENDING_SELF_UPDATE_AT] ?: 0L
+            val fromVersionCode = prefs[KEY_PENDING_SELF_UPDATE_FROM_VERSION_CODE] ?: 0L
+            prefs.remove(KEY_PENDING_SELF_UPDATE_AT)
+            prefs.remove(KEY_PENDING_SELF_UPDATE_FROM_VERSION_CODE)
+            val ageMs = nowMs - markedAt
+            confirmedUpgrade = markedAt > 0L &&
+                ageMs in 0L..maxAgeMs &&
+                fromVersionCode > 0L &&
+                currentVersionCode > fromVersionCode
+        }
+        return confirmedUpgrade
+    }
+
+    suspend fun clearUpdateAvailableFlag(context: Context) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_UPDATE_AVAILABLE] = false
+        }
+    }
+
     suspend fun setDefaultTelpost(context: Context, telpostId: String?) {
         context.dataStore.edit { prefs ->
             if (telpostId.isNullOrBlank()) prefs.remove(KEY_DEFAULT_TELPOST_ID)
@@ -296,6 +338,47 @@ object AppDataStore {
     suspend fun setErrorReportingEmail(context: Context, email: String) {
         context.dataStore.edit { prefs ->
             prefs[KEY_ERROR_REPORTING_EMAIL] = email.trim()
+        }
+    }
+
+    // ========================================================================
+    // BIRDNET-GO INTEGRATIE (DEFAULT: FALSE VOOR EXTRA RUIMTE & BATTERIJWINST)
+    // ========================================================================
+
+    fun isBirdNetIntegrationEnabledFlow(context: Context): kotlinx.coroutines.flow.Flow<Boolean> {
+        return context.dataStore.data.map { prefs ->
+            prefs[KEY_BIRDNET_INTEGRATION_ENABLED] ?: false
+        }
+    }
+
+    suspend fun isBirdNetIntegrationEnabled(context: Context): Boolean {
+        return isBirdNetIntegrationEnabledFlow(context).first()
+    }
+
+    suspend fun setBirdNetIntegrationEnabled(context: Context, enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_BIRDNET_INTEGRATION_ENABLED] = enabled
+        }
+    }
+
+    // ========================================================================
+    // LOKAAL MEEGROEIENDE TELPOSTSOORTEN (BEHOUDEN BIJ SERVERDATA-VERNIEUWING)
+    // ========================================================================
+
+    suspend fun getLocalSiteSpeciesPairs(context: Context): Set<String> {
+        return context.dataStore.data.first()[KEY_LOCAL_SITE_SPECIES] ?: emptySet()
+    }
+
+    suspend fun addLocalSiteSpeciesPair(context: Context, telpostId: String, soortId: String) {
+        val tid = telpostId.trim()
+        val sid = soortId.trim()
+        if (tid.isBlank() || sid.isBlank()) return
+        val entry = "$tid|$sid"
+        context.dataStore.edit { prefs ->
+            val current = prefs[KEY_LOCAL_SITE_SPECIES] ?: emptySet()
+            if (entry !in current) {
+                prefs[KEY_LOCAL_SITE_SPECIES] = current + entry
+            }
         }
     }
 }

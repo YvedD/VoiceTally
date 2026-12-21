@@ -6,45 +6,37 @@ import android.util.Log
 import androidx.core.content.edit
 import com.yvesds.vt5.VT5App
 import com.yvesds.vt5.core.database.repository.HybridTellingRepository
-import com.yvesds.vt5.databinding.SchermMetadataBinding
 import com.yvesds.vt5.features.recent.SpeciesUsageScoreStore
 import com.yvesds.vt5.features.serverdata.model.DataSnapshot
 import com.yvesds.vt5.features.telling.TellingUploadCore
-import com.yvesds.vt5.net.StartTellingApi
 import com.yvesds.vt5.features.telling.TellingUploadFlags
+import com.yvesds.vt5.net.StartTellingApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
  * TellingStarter: Handles starting a new telling session.
- * 
- * Responsibilities:
- * - Build telling envelope from form data
- * - Send counts_save API request
- * - Parse and store online ID
- * - Initialize session state
- * 
- * This encapsulates the complex logic of starting a telling.
+ *
+ * Reads all UI values from an immutable [MetadataFormSnapshot] captured on Dispatchers.Main
+ * so no View references are ever accessed from Dispatchers.IO.
  */
 class TellingStarter(
     private val context: Context,
-    private val binding: SchermMetadataBinding,
-    private val formManager: MetadataFormManager,
     private val prefs: SharedPreferences
 ) {
-    
+
     companion object {
         private const val TAG = "TellingStarter"
         private const val PREF_TELLING_ID = "pref_telling_id"
         private const val PREF_ONLINE_ID = "pref_online_id"
     }
-    
+
     data class StartResult(
         val success: Boolean,
         val onlineId: String?,
         val errorMessage: String?
     )
-    
+
     private val hybridRepository by lazy { HybridTellingRepository(context) }
 
     /**
@@ -55,51 +47,34 @@ class TellingStarter(
         telpostId: String,
         username: String,
         password: String,
+        formSnapshot: MetadataFormSnapshot,
         @Suppress("UNUSED_PARAMETER") snapshot: DataSnapshot
     ): StartResult = withContext(Dispatchers.IO) {
         try {
             // Generate telling ID
             val tellingId = VT5App.nextTellingId()
 
-            // Get form values
-            val begintijdEpoch = formManager.computeBeginEpochSec()
-            val eindtijdEpoch = 0L // Live mode: empty end time
-            
-            val windrichtingForServer = formManager.gekozenWindrichtingCode?.takeIf { it.isNotBlank() }
-                ?: binding.acWindrichting.text?.toString()?.takeIf { it.isNotBlank() } ?: ""
-            
-            val windkrachtBft = formManager.gekozenWindkracht ?: ""
-            val temperatuurC = binding.etTemperatuur.text?.toString()?.trim().orEmpty()
-            val bewolkingAchtsten = formManager.gekozenBewolking ?: ""
-            val neerslagCode = formManager.gekozenNeerslagCode ?: ""
-            val zichtMeters = binding.etZicht.text?.toString()?.trim().orEmpty()
-            val typetellingCode = formManager.gekozenTypeTellingCode ?: ""
-            val tellersFromUi = formManager.getTellers()
-            val weerOpmerking = binding.etWeerOpmerking.text?.toString()?.trim().orEmpty()
-            val opmerkingen = formManager.getOpmerkingen()
-            val luchtdrukHpaRaw = binding.etLuchtdruk.text?.toString()?.trim().orEmpty()
-            
             // Build envelope (live mode = true so eindtijd == "")
             val envelope = StartTellingApi.buildEnvelopeFromUi(
                 tellingId = tellingId,
                 telpostId = telpostId,
-                begintijdEpochSec = begintijdEpoch,
-                eindtijdEpochSec = eindtijdEpoch,
-                windrichtingLabel = windrichtingForServer,
-                windkrachtBftOnly = windkrachtBft,
-                temperatuurC = temperatuurC,
-                bewolkingAchtstenOnly = bewolkingAchtsten,
-                neerslagCode = neerslagCode,
-                zichtMeters = zichtMeters,
-                typetellingCode = typetellingCode,
-                telers = tellersFromUi,
-                weerOpmerking = weerOpmerking,
-                opmerkingen = opmerkingen,
-                luchtdrukHpaRaw = luchtdrukHpaRaw,
+                begintijdEpochSec = formSnapshot.begintijdEpochSec,
+                eindtijdEpochSec = 0L,
+                windrichtingLabel = formSnapshot.windrichtingLabel,
+                windkrachtBftOnly = formSnapshot.windkrachtBft,
+                temperatuurC = formSnapshot.temperatuurC,
+                bewolkingAchtstenOnly = formSnapshot.bewolkingAchtsten,
+                neerslagCode = formSnapshot.neerslagCode,
+                zichtMeters = formSnapshot.zichtMeters,
+                typetellingCode = formSnapshot.typetellingCode,
+                telers = formSnapshot.tellers,
+                weerOpmerking = formSnapshot.weerOpmerking,
+                opmerkingen = formSnapshot.opmerkingen,
+                luchtdrukHpaRaw = formSnapshot.luchtdrukHpaRaw,
                 liveMode = true
             )
-            
-            // NEW: start a new session for score-based favorites windowing (last N sessions)
+
+            // Start a new session for score-based favorites windowing (last N sessions)
             SpeciesUsageScoreStore.startNewSession(context)
 
             val uploadCore = TellingUploadCore(context)

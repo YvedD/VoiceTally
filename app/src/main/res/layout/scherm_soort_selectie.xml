@@ -1,88 +1,297 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:fitsSystemWindows="true"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:paddingLeft="12dp"
-    android:paddingTop="30dp"
-    android:paddingRight="12dp"
-    android:paddingBottom="40dp">
+    android:fitsSystemWindows="true">
 
-    <!-- zoekveld -->
-    <EditText
-        android:id="@+id/etZoek"
+    <!-- Adaptieve achtergrondafbeelding (identiek aan TellingScherm: telling_bg.webp) -->
+    <com.yvesds.vt5.core.ui.AdaptiveBackdropView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:hint="Zoek soort..."
-        android:imeOptions="actionSearch"
-        android:singleLine="true"
-        android:textSize="22sp" />
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        app:backdropBlurRadius="20dp"
+        app:backdropDimAlpha="0.22"
+        app:backdropSrc="@drawable/telling_bg" />
 
-    <!-- divider top voor suggestiezone -->
+    <!-- Sterke glasmorfische sfeeroverlay voor rustige soortenlijst in zonlicht -->
     <View
-        android:id="@+id/dividerTop"
         android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginTop="6dp"
-        android:background="#303030"
-        android:visibility="gone" />
+        android:layout_height="match_parent"
+        android:background="@color/vt5_glass_overlay_bg_strong" />
 
-    <!-- suggestiezone (verschijnt alleen bij tekst) -->
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rvSuggesties"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:layout_marginBottom="4dp"
-        android:nestedScrollingEnabled="false"
-        android:visibility="gone" />
-
-    <!-- divider bottom voor suggestiezone -->
-    <View
-        android:id="@+id/dividerBottom"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="#303030"
-        android:visibility="gone" />
-
-    <!-- teller -->
-    <TextView
-        android:id="@+id/tvTeller"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
-        android:text="@string/soort_selection_info" />
-
-    <!-- hoofdgrid (alle site-soorten of alle soorten) -->
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rvSoorten"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
-
-    <!-- knoppen onderaan -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="40dp"
-        android:gravity="end"
-        android:orientation="horizontal"
-        android:paddingTop="8dp">
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="10dp">
 
-        <Button
-            android:id="@+id/btnAnnuleer"
-            android:layout_width="wrap_content"
+        <!-- COMPACTE HEADER -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/soort_cancel" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingBottom="8dp">
 
-        <Button
-            android:id="@+id/btnOk"
-            android:layout_width="wrap_content"
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnTerug"
+                style="@style/Widget.VT5.Button.Outlined"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/meta_btn_terug_desc"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="42dp"
+                android:minHeight="40dp"
+                android:paddingHorizontal="8dp"
+                android:text="@string/instellingen_back_arrow"
+                android:textSize="16sp" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/soort_titel"
+                    android:textColor="@color/vt5_glass_title_text"
+                    android:textSize="19sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvSubtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/soort_subtitel_default"
+                    android:textColor="@color/vt5_glass_subtitle_text"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvTeller"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_vt5_glass_badge"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="4dp"
+                android:textColor="@color/vt5_glass_cyan_bright"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                tools:text="14 gekozen" />
+        </LinearLayout>
+
+        <!-- GLASMORFISCHE ZOEKBALK MET WIS-KNOP -->
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/tilZoek"
+            style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:text="@string/soort_ok" />
+            android:hint="@string/soort_zoek_hint"
+            app:endIconMode="clear_text"
+            app:startIconDrawable="@android:drawable/ic_menu_search"
+            app:startIconTint="@color/vt5_glass_cyan_bright">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etZoek"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:imeOptions="actionSearch"
+                android:inputType="text"
+                android:maxLines="1"
+                android:minHeight="0dp"
+                android:paddingVertical="10dp"
+                android:textColor="@color/vt5_glass_title_text"
+                android:textSize="15sp" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <!-- FILTER-CHIPS (Telpost / Alle telposten / Gekozen / Wis) -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="6dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/chipScopeTelpost"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_vt5_glass_chip_active"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="6dp"
+                    android:textColor="@color/vt5_glass_title_text"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    tools:text="Telpost (184)" />
+
+                <TextView
+                    android:id="@+id/chipScopeAllSites"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_vt5_glass_chip_inactive"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="6dp"
+                    android:textColor="@color/vt5_glass_subtitle_text"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    tools:text="Alle telposten (340)" />
+
+                <TextView
+                    android:id="@+id/chipScopeSelected"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_vt5_glass_chip_inactive"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="6dp"
+                    android:textColor="@color/vt5_glass_subtitle_text"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    tools:text="Gekozen (0)" />
+
+                <TextView
+                    android:id="@+id/btnClearSelection"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_vt5_glass_badge_world"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="6dp"
+                    android:text="@string/soort_clear_selection"
+                    android:textColor="@color/vt5_orange"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    tools:visibility="visible" />
+            </LinearLayout>
+        </HorizontalScrollView>
+
+        <!-- GLASMORFISCHE SUGGESTIEKAART (enkel zichtbaar tijdens zoeken) -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardSuggesties"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:visibility="gone"
+            app:cardBackgroundColor="@color/vt5_glass_card_bg"
+            app:cardCornerRadius="14dp"
+            app:cardElevation="4dp"
+            app:strokeColor="@color/vt5_glass_cyan_bright"
+            app:strokeWidth="1.5dp"
+            tools:visibility="gone">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvSuggesties"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipToPadding="false"
+                android:nestedScrollingEnabled="true"
+                android:paddingVertical="4dp" />
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- LEEG-STATUS MELDING -->
+        <TextView
+            android:id="@+id/tvEmptyState"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:paddingVertical="24dp"
+            android:text="@string/soort_empty_selected"
+            android:textColor="@color/vt5_glass_subtitle_text"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+        <!-- HOOFDGRID (2 kolommen op smartphone) -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvSoorten"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:paddingBottom="8dp" />
+
+        <!-- ONDERSTE GLASMORFISCHE ACTIEBALK -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="8dp"
+            android:background="@color/vt5_glass_divider" />
+
+        <LinearLayout
+            android:id="@+id/bottomBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAnnuleer"
+                style="@style/Widget.Material3.Button"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/vt5_btn_glass_secondary"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="50dp"
+                android:text="@string/soort_cancel"
+                android:textAllCaps="false"
+                android:textColor="@color/vt5_white"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                app:backgroundTint="@null"
+                app:rippleColor="#40117CAF" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnOk"
+                style="@style/Widget.Material3.Button"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/vt5_btn_glass_primary"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="50dp"
+                android:text="@string/soort_ok"
+                android:textAllCaps="false"
+                android:textColor="@color/vt5_white"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                app:backgroundTint="@null"
+                app:rippleColor="#40D97A" />
+        </LinearLayout>
     </LinearLayout>
-</LinearLayout>
+
+</FrameLayout>

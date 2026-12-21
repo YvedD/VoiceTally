@@ -5,14 +5,16 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="6dp"
-    app:cardBackgroundColor="#1E2B38"
-    app:cardCornerRadius="10dp"
-    app:strokeColor="@color/vt5_light_blue"
-    app:strokeWidth="1dp">
+    app:cardBackgroundColor="@color/vt5_glass_tile_bg"
+    app:cardCornerRadius="12dp"
+    app:cardElevation="0dp"
+    app:strokeColor="@color/vt5_glass_cyan_stroke"
+    app:strokeWidth="1.2dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@drawable/bg_vt5_glass_tile_sheen"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:padding="10dp">
@@ -28,7 +30,7 @@
                 android:id="@+id/tvCandidateText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textColor="@color/vt5_white"
+                android:textColor="@color/vt5_glass_title_text"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
@@ -37,7 +39,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:textColor="#C0FFFFFF"
+                android:textColor="@color/vt5_glass_subtitle_text"
                 android:textSize="11.5sp" />
         </LinearLayout>
 
@@ -48,9 +50,9 @@
             android:layout_height="38dp"
             android:minWidth="86dp"
             android:minHeight="38dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:paddingHorizontal="12dp"
             android:text="@string/alias_studio_btn_save"
+            android:textAllCaps="false"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>

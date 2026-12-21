@@ -34,7 +34,8 @@ class TileTapAggregationManager(
         var createdAtMs: Long,
         var lastInputAtMs: Long,
         var flushJob: Job? = null,
-        var countdownJob: Job? = null
+        var countdownJob: Job? = null,
+        var generation: Long = 0L
     ) {
         fun toPendingRow(remainingSeconds: Int): TellingScherm.SpeechLogRow {
             return TellingScherm.SpeechLogRow(
@@ -47,6 +48,13 @@ class TileTapAggregationManager(
             )
         }
     }
+
+    private data class TapUpdate(
+        val aggregate: PendingAggregate,
+        val generation: Long,
+        val pendingCount: Int,
+        val pendingRow: TellingScherm.SpeechLogRow
+    )
 
     private val stateLock = Any()
     private val pendingBySpecies = linkedMapOf<String, PendingAggregate>()
@@ -61,11 +69,14 @@ class TileTapAggregationManager(
         if (delta <= 0) return
 
         val now = System.currentTimeMillis()
-        val aggregate = synchronized(stateLock) {
+        val update = synchronized(stateLock) {
             val existing = pendingBySpecies[speciesId]
-            if (existing != null && now - existing.lastInputAtMs <= groupWindowMs) {
+            val target = if (existing != null) {
+                // Zolang een aggregatie nog in pendingBySpecies staat, verlengen we hem altijd
+                // zodat een tik exact op/net voorbij groupWindowMs nooit een niet-geflushte batch overschrijft.
                 existing.totalMainCount += delta
                 existing.lastInputAtMs = now
+                existing.generation += 1L
                 existing
             } else {
                 PendingAggregate(
@@ -74,17 +85,24 @@ class TileTapAggregationManager(
                     displayName = displayName,
                     totalMainCount = delta,
                     createdAtMs = now,
-                    lastInputAtMs = now
+                    lastInputAtMs = now,
+                    generation = 1L
                 ).also { pendingBySpecies[speciesId] = it }
             }
+            TapUpdate(
+                aggregate = target,
+                generation = target.generation,
+                pendingCount = target.totalMainCount,
+                pendingRow = target.toPendingRow(calculateRemainingSeconds(target, now))
+            )
         }
 
         if (notifyPendingCountChanged) {
-            onPendingCountChanged(speciesId, aggregate.totalMainCount)
+            onPendingCountChanged(speciesId, update.pendingCount)
         }
-        onPendingRowUpsert(aggregate.toPendingRow(calculateRemainingSeconds(aggregate)))
-        scheduleCountdown(aggregate)
-        scheduleFlush(aggregate)
+        onPendingRowUpsert(update.pendingRow)
+        scheduleCountdown(update.aggregate, update.generation)
+        scheduleFlush(update.aggregate, update.generation)
     }
 
     suspend fun flushSpeciesAndAwait(speciesId: String) {
@@ -113,25 +131,60 @@ class TileTapAggregationManager(
     }
 
 
-    private fun scheduleFlush(aggregate: PendingAggregate) {
-        aggregate.flushJob?.cancel()
-        aggregate.flushJob = scope.launch {
+    private fun scheduleFlush(aggregate: PendingAggregate, expectedGeneration: Long) {
+        val previousJob = synchronized(stateLock) {
+            val current = pendingBySpecies[aggregate.speciesId]
+            if (current !== aggregate || aggregate.generation != expectedGeneration) return
+            val old = aggregate.flushJob
+            aggregate.flushJob = null
+            old
+        }
+        previousJob?.cancel()
+
+        val newJob = scope.launch {
             delay(groupWindowMs)
-            finalizeSpecies(aggregate.speciesId, aggregate.pendingKey)
+            finalizeSpecies(aggregate.speciesId, aggregate.pendingKey, expectedGeneration)
+        }
+
+        val shouldCancel = synchronized(stateLock) {
+            val current = pendingBySpecies[aggregate.speciesId]
+            if (current === aggregate && aggregate.generation == expectedGeneration) {
+                aggregate.flushJob = newJob
+                false
+            } else {
+                true
+            }
+        }
+        if (shouldCancel) {
+            newJob.cancel()
         }
     }
 
-    private fun scheduleCountdown(aggregate: PendingAggregate) {
-        aggregate.countdownJob?.cancel()
-        aggregate.countdownJob = scope.launch {
+    private fun scheduleCountdown(aggregate: PendingAggregate, expectedGeneration: Long) {
+        val previousJob = synchronized(stateLock) {
+            val current = pendingBySpecies[aggregate.speciesId]
+            if (current !== aggregate || aggregate.generation != expectedGeneration) return
+            val old = aggregate.countdownJob
+            aggregate.countdownJob = null
+            old
+        }
+        previousJob?.cancel()
+
+        val newJob = scope.launch {
             while (true) {
-                val current = synchronized(stateLock) { pendingBySpecies[aggregate.speciesId] }
-                if (current == null || current.pendingKey != aggregate.pendingKey) return@launch
+                val (row, remainingMs) = synchronized(stateLock) {
+                    val current = pendingBySpecies[aggregate.speciesId]
+                    if (current == null || current.pendingKey != aggregate.pendingKey || current.generation != expectedGeneration) {
+                        return@launch
+                    }
 
-                val remainingSeconds = calculateRemainingSeconds(current)
-                onPendingRowUpsert(current.toPendingRow(remainingSeconds))
+                    val now = System.currentTimeMillis()
+                    val remaining = current.lastInputAtMs + groupWindowMs - now
+                    val remainingSeconds = calculateRemainingSeconds(current, now)
+                    current.toPendingRow(remainingSeconds) to remaining
+                }
 
-                val remainingMs = current.lastInputAtMs + groupWindowMs - System.currentTimeMillis()
+                onPendingRowUpsert(row)
                 if (remainingMs <= 0L) return@launch
 
                 val delayMs = (remainingMs % 1000L).let { remainder ->
@@ -140,35 +193,62 @@ class TileTapAggregationManager(
                 delay(delayMs)
             }
         }
+
+        val shouldCancel = synchronized(stateLock) {
+            val current = pendingBySpecies[aggregate.speciesId]
+            if (current === aggregate && aggregate.generation == expectedGeneration) {
+                aggregate.countdownJob = newJob
+                false
+            } else {
+                true
+            }
+        }
+        if (shouldCancel) {
+            newJob.cancel()
+        }
     }
 
-    private suspend fun finalizeSpecies(speciesId: String, expectedPendingKey: String? = null) {
+    private suspend fun finalizeSpecies(
+        speciesId: String,
+        expectedPendingKey: String? = null,
+        expectedGeneration: Long? = null
+    ) {
+        val flushJob: Job?
+        val countdownJob: Job?
         val aggregate = synchronized(stateLock) {
-            val removed = pendingBySpecies.remove(speciesId) ?: return
-            if (expectedPendingKey != null && removed.pendingKey != expectedPendingKey) {
-                pendingBySpecies[speciesId] = removed
+            val existing = pendingBySpecies[speciesId] ?: return
+            if (expectedPendingKey != null && existing.pendingKey != expectedPendingKey) {
                 return
             }
-            removed
+            if (expectedGeneration != null && existing.generation != expectedGeneration) {
+                return
+            }
+            pendingBySpecies.remove(speciesId)
+            flushJob = existing.flushJob
+            countdownJob = existing.countdownJob
+            existing.flushJob = null
+            existing.countdownJob = null
+            existing
         }
 
         val currentJob = currentCoroutineContext()[Job]
-        if (aggregate.flushJob != null && aggregate.flushJob !== currentJob) {
-            aggregate.flushJob?.cancel()
+        if (flushJob != null && flushJob !== currentJob) {
+            flushJob.cancel()
         }
-        if (aggregate.countdownJob != null && aggregate.countdownJob !== currentJob) {
-            aggregate.countdownJob?.cancel()
+        if (countdownJob != null && countdownJob !== currentJob) {
+            countdownJob.cancel()
         }
-        aggregate.flushJob = null
-        aggregate.countdownJob = null
         onPendingCountChanged(speciesId, 0)
 
         val finalizedAtEpochSeconds = System.currentTimeMillis() / 1000L
         onAggregateFinalized(aggregate, finalizedAtEpochSeconds)
     }
 
-    private fun calculateRemainingSeconds(aggregate: PendingAggregate): Int {
-        val remainingMs = aggregate.lastInputAtMs + groupWindowMs - System.currentTimeMillis()
+    private fun calculateRemainingSeconds(
+        aggregate: PendingAggregate,
+        nowMs: Long = System.currentTimeMillis()
+    ): Int {
+        val remainingMs = aggregate.lastInputAtMs + groupWindowMs - nowMs
         return ceil(remainingMs.coerceAtLeast(1L) / 1000.0).toInt().coerceAtLeast(1)
     }
 

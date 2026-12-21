@@ -204,6 +204,23 @@ object AliasManager {
     }
 
     /**
+     * Publishes a freshly built AliasIndex atomically to indexFlow and AliasMatcher,
+     * overwriting any stale cache loaded during startup.
+     */
+    suspend fun publishIndex(index: AliasIndex) = withContext(Dispatchers.Default) {
+        indexLoadMutex.withLock {
+            _indexFlow.value = index
+            indexLoaded = true
+        }
+        runCatching {
+            com.yvesds.vt5.features.speech.AliasMatcher.applyIndex(index)
+        }.onFailure {
+            Log.w(TAG, "AliasMatcher.applyIndex failed in publishIndex: ${it.message}", it)
+        }
+        Log.i(TAG, "AliasIndex published atomically (records=${index.json.size})")
+    }
+
+    /**
      * Get all unique species from the loaded alias index.
      */
     suspend fun getAllSpeciesFromIndex(context: Context, saf: SaFStorageHelper): Map<String, String> = withContext(Dispatchers.IO) {
@@ -266,6 +283,7 @@ object AliasManager {
                     ?: AliasMaster(CURRENT_MASTER_VERSION, Instant.now().toString(), emptyList())
 
                 val master = ensureDirectionSpecies(rawMaster)
+                val wasMigrated = master !== rawMaster
                 val speciesMap = master.species.associateBy { it.speciesId }.toMutableMap()
 
                 val targetEntry = speciesMap.getOrElse(speciesId) {
@@ -280,6 +298,12 @@ object AliasManager {
                 // 1) Al aanwezig bij dezelfde soort?
                 val existingSame = targetEntry.aliases.firstOrNull { it.norm == norm }
                 if (existingSame != null) {
+                    if (wasMigrated) {
+                        AliasMasterIO.writeMasterAndCbor(context, master, vt5, saf)
+                    }
+                    if (wasMigrated || _indexFlow.value?.json?.none { it.speciesid == speciesId && it.norm == norm } == true) {
+                        publishIndex(master.toAliasIndex())
+                    }
                     return@withContext SingleAliasResult.AlreadyExistsForSpecies(existingSame.text)
                 }
 
@@ -470,9 +494,12 @@ object AliasManager {
                 val vt5 = saf.getVt5DirIfExists()
                     ?: return@withContext BatchAddAliasesResult.Error("SAF VT5-map niet ingesteld")
 
-                val master = AliasMasterIO.readMasterFromAssets(context, vt5)
+                val rawMaster = AliasMasterIO.readMasterFromAssets(context, vt5)
                     ?: AliasMasterIO.readMasterFromBinaries(context, vt5)
                     ?: return@withContext BatchAddAliasesResult.Error("Alias-master niet gevonden")
+
+                val master = ensureDirectionSpecies(rawMaster)
+                val wasMigrated = master !== rawMaster
 
                 val speciesMap = master.species.associateBy { it.speciesId }.toMutableMap()
                 var targetEntry = speciesMap[speciesId] ?: SpeciesEntry(
@@ -532,6 +559,12 @@ object AliasManager {
                 }
 
                 if (addedTexts.isEmpty()) {
+                    if (wasMigrated) {
+                        AliasMasterIO.writeMasterAndCbor(context, master, vt5, saf)
+                    }
+                    if (wasMigrated || (skippedAlreadyPresent.isNotEmpty() && _indexFlow.value?.json?.none { it.speciesid == speciesId } == true)) {
+                        publishIndex(master.toAliasIndex())
+                    }
                     val reason = when {
                         skippedSeedConflicts.isNotEmpty() -> "Geselecteerde alias(sen) zijn beschermde standaardnamen"
                         skippedUserConflicts.isNotEmpty() -> "Geselecteerde alias(sen) staan al bij een andere soort"
@@ -782,28 +815,45 @@ object AliasManager {
     }
 
     /**
-     * Ensures that the reserved direction species (_DIR_RETURN_) is present in the master.
-     * Returns the updated master if changes were made, otherwise the original.
+     * Ensures that the reserved direction species (_DIR_RETURN_ and _DIR_LOCAL_) are present in the master.
+     * Returns the updated master if changes were made, otherwise the original reference.
      */
     fun ensureDirectionSpecies(master: AliasMaster): AliasMaster {
-        if (master.species.any { it.speciesId == SPECIES_ID_DIR_RETURN }) {
+        val additions = mutableListOf<SpeciesEntry>()
+
+        if (master.species.none { it.speciesId == SPECIES_ID_DIR_RETURN }) {
+            Log.i(TAG, "Injecting missing direction species (_DIR_RETURN_) into master")
+            val aliases = DEFAULT_RETURN_SEED_ALIASES.map { generateAliasData(text = it, source = "seed_canonical") }
+            additions.add(
+                SpeciesEntry(
+                    speciesId = SPECIES_ID_DIR_RETURN,
+                    canonical = SPECIES_NAME_DIR_RETURN,
+                    tilename = "Terug",
+                    aliases = aliases
+                )
+            )
+        }
+
+        if (master.species.none { it.speciesId == SPECIES_ID_DIR_LOCAL }) {
+            Log.i(TAG, "Injecting missing direction species (_DIR_LOCAL_) into master")
+            val aliases = DEFAULT_LOCAL_SEED_ALIASES.map { generateAliasData(text = it, source = "seed_canonical") }
+            additions.add(
+                SpeciesEntry(
+                    speciesId = SPECIES_ID_DIR_LOCAL,
+                    canonical = SPECIES_NAME_DIR_LOCAL,
+                    tilename = "Lokaal",
+                    aliases = aliases
+                )
+            )
+        }
+
+        if (additions.isEmpty()) {
             return master
         }
 
-        Log.i(TAG, "Injecting missing direction species into master")
-        val seedAliases = listOf("terug", "omgekeerd", "back", "reverse")
-        val aliases = seedAliases.map { generateAliasData(text = it, source = "seed_canonical") }
-        
-        val newSpecies = SpeciesEntry(
-            speciesId = SPECIES_ID_DIR_RETURN,
-            canonical = SPECIES_NAME_DIR_RETURN,
-            tilename = "Terug",
-            aliases = aliases
-        )
-
         return master.copy(
             timestamp = Instant.now().toString(),
-            species = (master.species + newSpecies).sortedBy { it.speciesId }
+            species = (master.species + additions).sortedBy { it.speciesId }
         )
     }
 

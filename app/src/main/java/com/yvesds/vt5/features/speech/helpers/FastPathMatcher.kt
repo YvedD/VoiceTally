@@ -3,6 +3,7 @@ package com.yvesds.vt5.features.speech.helpers
 import android.content.Context
 import android.util.Log
 import com.yvesds.vt5.core.opslag.SaFStorageHelper
+import com.yvesds.vt5.features.alias.isReservedDirectionSpecies
 import com.yvesds.vt5.features.speech.AliasMatcher
 import com.yvesds.vt5.features.speech.Candidate
 import com.yvesds.vt5.features.speech.MatchContext
@@ -43,6 +44,8 @@ class FastPathMatcher(
     ): MatchResult? {
         try {
             val extracted = NumberPatterns.extractAmountAndPhrase(hypothesis)
+            if (extracted.amount != null && extracted.amount <= 0) return null
+
             val nameOnly = extracted.phrase
             val normalized = TextUtils.normalizeLowerNoDiacritics(nameOnly)
 
@@ -51,10 +54,11 @@ class FastPathMatcher(
             // Fast exact lookup
             val records = AliasMatcher.findExact(normalized, context, saf)
 
-            if (records.isEmpty()) return null
+            val speciesRecords = records.filterNot { isReservedDirectionSpecies(it.speciesid) }
+            if (speciesRecords.isEmpty()) return null
 
             // Disambiguate if multiple species match
-            val speciesSet = records.map { it.speciesid }.toSet()
+            val speciesSet = speciesRecords.map { it.speciesid }.toSet()
             val chosenSpeciesId = disambiguateSpecies(speciesSet, matchContext) ?: return null
 
             // Validate match against context
@@ -106,9 +110,9 @@ class FastPathMatcher(
             speciesSet.isEmpty() -> null
             speciesSet.size == 1 -> speciesSet.first()
             else -> {
-                // Prefer species in tiles
-                val inTiles = speciesSet.firstOrNull { it in matchContext.tilesSpeciesIds }
-                inTiles
+                // Only auto-pick when exactly one tile matches; otherwise show SuggestionList
+                val inTiles = speciesSet.filter { it in matchContext.tilesSpeciesIds }
+                if (inTiles.size == 1) inTiles.first() else null
             }
         }
     }
@@ -125,7 +129,7 @@ class FastPathMatcher(
         matchContext: MatchContext
     ): Boolean {
         val isInTiles = speciesId in matchContext.tilesSpeciesIds
-        val isSiteAllowed = speciesId in matchContext.siteAllowedIds
+        val isSiteAllowed = speciesId in matchContext.getEffectiveSiteAllowedIds()
 
         return isInTiles || (isSiteAllowed && asrConfidence >= FAST_ASR_CONF_THRESHOLD)
     }

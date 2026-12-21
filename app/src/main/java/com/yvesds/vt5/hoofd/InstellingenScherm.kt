@@ -33,19 +33,18 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.checkbox.MaterialCheckBox
+import com.google.android.material.switchmaterial.SwitchMaterial
 import com.yvesds.vt5.R
 import com.yvesds.vt5.core.opslag.SaFStorageHelper
 import com.yvesds.vt5.core.opslag.AppDataStore
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.yvesds.vt5.core.ui.DialogStyler
 import com.yvesds.vt5.core.ui.UiColorPrefs
-import androidx.core.content.FileProvider
-import androidx.core.net.toUri
+import com.yvesds.vt5.features.update.AppUpdateInstaller
 import com.yvesds.vt5.features.update.AppUpdateManager
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -60,6 +59,7 @@ class InstellingenScherm : AppCompatActivity() {
 
     private var latestUpdateAsset: AppUpdateManager.ReleaseAsset? = null
     private var updateAssets: List<AppUpdateManager.ReleaseAsset> = emptyList()
+    private val appUpdateInstaller = AppUpdateInstaller(this)
 
     companion object {
         const val PREFS_NAME = "vt5_prefs"
@@ -98,6 +98,7 @@ class InstellingenScherm : AppCompatActivity() {
         const val MAX_FAVORIETEN_ALL = -1
         const val DEFAULT_MAX_FAVORIETEN = 30
         const val DEFAULT_UNMATCHED_PARTIALS_TEXT_COLOR = -256
+        const val TILE_DOUBLE_TAP_OFF = 0
         const val DEFAULT_TILE_DOUBLE_TAP_INCREMENT = 10
         const val DEFAULT_TILE_TAP_GROUP_WINDOW_SECONDS = 5
         const val DEFAULT_DYNAMIC_TILE_SORTING_ENABLED = true
@@ -107,7 +108,7 @@ class InstellingenScherm : AppCompatActivity() {
         const val STORAGE_MODE_ROOM = "room"
         const val DEFAULT_STORAGE_MODE = STORAGE_MODE_ROOM
 
-        private val TILE_DOUBLE_TAP_OPTIONS = listOf(5, 10, 50, 100)
+        private val TILE_DOUBLE_TAP_OPTIONS = listOf(TILE_DOUBLE_TAP_OFF, 5, 10, 50, 100)
         private val TILE_TAP_GROUP_WINDOW_OPTIONS = listOf(2, 3, 5, 8, 10, 12, 15)
 
         fun getPartialsTextSizeSp(context: Context): Int {
@@ -141,6 +142,10 @@ class InstellingenScherm : AppCompatActivity() {
         fun getTileDoubleTapIncrement(context: Context): Int {
             val stored = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getInt(PREF_TILE_DOUBLE_TAP_INCREMENT, DEFAULT_TILE_DOUBLE_TAP_INCREMENT)
             return stored.takeIf { it in TILE_DOUBLE_TAP_OPTIONS } ?: DEFAULT_TILE_DOUBLE_TAP_INCREMENT
+        }
+
+        fun isTileDoubleTapEnabled(context: Context): Boolean {
+            return getTileDoubleTapIncrement(context) > TILE_DOUBLE_TAP_OFF
         }
 
         fun getTileTapGroupWindowSeconds(context: Context): Int {
@@ -248,6 +253,7 @@ class InstellingenScherm : AppCompatActivity() {
     private fun setupDoubleTapIncrementButtons() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val btnMap = mapOf(
+            TILE_DOUBLE_TAP_OFF to findViewById<MaterialButton>(R.id.btnDoubleTapOff),
             5 to findViewById<MaterialButton>(R.id.btnDoubleTap5),
             10 to findViewById<MaterialButton>(R.id.btnDoubleTap10),
             50 to findViewById<MaterialButton>(R.id.btnDoubleTap50),
@@ -606,65 +612,7 @@ class InstellingenScherm : AppCompatActivity() {
     }
 
     private fun installAssetFlow(asset: AppUpdateManager.ReleaseAsset) {
-        if (!packageManager.canRequestPackageInstalls()) {
-            val dlg = AlertDialog.Builder(this)
-                .setTitle(R.string.install_unknown_sources_title)
-                .setMessage(R.string.update_install_permission_needed)
-                .setPositiveButton(R.string.update_open_install_settings) { _, _ ->
-                    openUnknownSourcesSettings()
-                }
-                .setNegativeButton(R.string.annuleer, null)
-                .show()
-            DialogStyler.apply(dlg)
-            return
-        }
-
-        lifecycleScope.launch {
-            val progress = AlertDialog.Builder(this@InstellingenScherm)
-                .setTitle(R.string.update_title)
-                .setMessage(R.string.update_downloading)
-                .setCancelable(false)
-                .create()
-            progress.show()
-            DialogStyler.apply(progress)
-
-            val result = AppUpdateManager.downloadAsset(this@InstellingenScherm, asset)
-            progress.dismiss()
-
-            result.onSuccess { apkFile ->
-                openPackageInstaller(apkFile)
-            }.onFailure { err ->
-                val msg = when {
-                    err.message?.contains("Checksum mismatch", ignoreCase = true) == true -> getString(R.string.update_checksum_failed)
-                    err.message?.contains("APK metadata mismatch", ignoreCase = true) == true -> getString(R.string.update_apk_version_mismatch)
-                    else -> getString(R.string.update_download_failed, err.message ?: "onbekende fout")
-                }
-                Toast.makeText(this@InstellingenScherm, msg, Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
-    private fun openUnknownSourcesSettings() {
-        try {
-            val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:$packageName".toUri())
-            startActivity(intent)
-        } catch (_: Exception) {
-            Toast.makeText(this, "Kan installatie-instellingen niet openen.", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun openPackageInstaller(apkFile: File) {
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        try {
-            startActivity(intent)
-        } catch (e: Exception) {
-            Toast.makeText(this, "Kon installer niet openen: ${e.message}", Toast.LENGTH_LONG).show()
-        }
+        appUpdateInstaller.startUpdate(asset)
     }
 
     private fun setupKrentenFilterSettings() {
@@ -783,9 +731,24 @@ class InstellingenScherm : AppCompatActivity() {
     }
 
     private fun setupBirdNetConfigButton() {
-        findViewById<MaterialButton>(R.id.btnOpenBirdNetConfig)?.setOnClickListener {
+        val btnConfig = findViewById<MaterialButton>(R.id.btnOpenBirdNetConfig)
+        btnConfig?.setOnClickListener {
             val intent = Intent(this, com.yvesds.vt5.features.birdnet.BirdNetConfigActivity::class.java)
             startActivity(intent)
+        }
+
+        val swIntegrate = findViewById<SwitchMaterial>(R.id.swBirdNetIntegrate) ?: return
+        lifecycleScope.launch {
+            val enabled = AppDataStore.isBirdNetIntegrationEnabled(this@InstellingenScherm)
+            swIntegrate.setOnCheckedChangeListener(null)
+            swIntegrate.isChecked = enabled
+            btnConfig?.visibility = if (enabled) View.VISIBLE else View.GONE
+            swIntegrate.setOnCheckedChangeListener { _, checked ->
+                btnConfig?.visibility = if (checked) View.VISIBLE else View.GONE
+                lifecycleScope.launch {
+                    AppDataStore.setBirdNetIntegrationEnabled(this@InstellingenScherm, checked)
+                }
+            }
         }
     }
 
@@ -888,6 +851,7 @@ class InstellingenScherm : AppCompatActivity() {
             Triple(R.id.headerAi, R.id.contentAi, false),
             Triple(R.id.headerUpdates, R.id.contentUpdates, false),
             Triple(R.id.headerPermissions, R.id.contentPermissions, false),
+            Triple(R.id.headerBirdNet, R.id.contentBirdNet, false),
             Triple(R.id.headerExtra, R.id.contentExtra, false),
             Triple(R.id.headerTrektellen, R.id.contentTrektellen, false)
         )

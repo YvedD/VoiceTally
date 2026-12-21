@@ -175,6 +175,7 @@ class TellingAnnotationHandler(
             // Prefill count values - either from record or parse from text
             if (matchingRecord != null) {
                 // Use record values
+                putExtra("extra_soort_id", matchingRecord.soortid)
                 putExtra(AnnotatieScherm.EXTRA_RECORD_AANTAL, matchingRecord.aantal)
                 putExtra(AnnotatieScherm.EXTRA_RECORD_AANTALTERUG, matchingRecord.aantalterug)
                 putExtra(AnnotatieScherm.EXTRA_LOKAAL, matchingRecord.lokaal)

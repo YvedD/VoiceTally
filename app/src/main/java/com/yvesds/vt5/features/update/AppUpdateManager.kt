@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import com.yvesds.vt5.core.opslag.AppDataStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -264,7 +266,11 @@ object AppUpdateManager {
         }
     }
 
-    suspend fun downloadAsset(context: Context, asset: ReleaseAsset): Result<File> = withContext(Dispatchers.IO) {
+    suspend fun downloadAsset(
+        context: Context,
+        asset: ReleaseAsset,
+        onProgress: ((downloadedBytes: Long, totalBytes: Long) -> Unit)? = null
+    ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             val request = Request.Builder()
                 .url(asset.downloadUrl)
@@ -275,38 +281,87 @@ object AppUpdateManager {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) error("HTTP ${response.code} bij APK-download")
                 val body = response.body ?: error("Lege response bij APK-download")
+                val contentLength = body.contentLength()
                 val outFile = File(context.cacheDir, asset.name)
-                body.byteStream().use { input ->
-                    outFile.outputStream().use { output ->
-                        input.copyTo(output)
+                val partFile = File(context.cacheDir, "${asset.name}.part")
+
+                try {
+                    if (partFile.exists()) partFile.delete()
+
+                    body.byteStream().use { input ->
+                        partFile.outputStream().use { output ->
+                            val buffer = ByteArray(16 * 1024)
+                            var downloaded = 0L
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                output.write(buffer, 0, read)
+                                downloaded += read
+                                onProgress?.invoke(downloaded, contentLength)
+                            }
+                            output.flush()
+                        }
                     }
+
+                    // Guardrail 1: Verifieer dat het gedownloade bestand een geldig VT5 APK-pakket is.
+                    val archiveInfo = readArchiveInfo(context, partFile)
+                    val archivePackage = archiveInfo?.packageName.orEmpty()
+
+                    if (archivePackage != context.packageName) {
+                        error("APK pakket-identiteit komt niet overeen met VT5 ($archivePackage)")
+                    }
+
+                    // Guardrail 2: Checksum verificatie met ondersteuning voor hotfixes (re-uploaded builds)
+                    val actualSha = sha256(partFile).lowercase()
+                    val expectedSha = asset.sha256?.lowercase()
+
+                    if (!expectedSha.isNullOrBlank() && actualSha != expectedSha) {
+                        AppDataStore.setUpdateSnapshot(
+                            context = context,
+                            updateAvailable = true,
+                            latestVersion = asset.displayVersion,
+                            latestUrl = asset.downloadUrl,
+                            latestSha256 = actualSha,
+                            latestUpdatedAtIso = asset.updatedAtIso,
+                            checkedAt = System.currentTimeMillis()
+                        )
+                    }
+
+                    // Ruim verouderde APK-downloads in cacheDir op
+                    context.cacheDir.listFiles()?.forEach { cached ->
+                        if (cached.isFile && cached.name != outFile.name && cached.name != partFile.name && apkPattern.matches(cached.name)) {
+                            cached.delete()
+                        }
+                    }
+
+                    if (outFile.exists()) outFile.delete()
+                    if (!partFile.renameTo(outFile)) {
+                        partFile.copyTo(outFile, overwrite = true)
+                        partFile.delete()
+                    }
+
+                    outFile
+                } catch (ex: Exception) {
+                    if (partFile.exists()) partFile.delete()
+                    throw ex
                 }
+            }
+        }
+    }
 
-                // Guardrail 1: Verifieer dat het gedownloade bestand een geldig VT5 APK-pakket is.
-                val archiveInfo = readArchiveInfo(context, outFile)
-                val archivePackage = archiveInfo?.packageName.orEmpty()
+    fun getInstalledVersionCode(context: Context): Long = readInstalledVersion(context).versionCode
 
-                if (archivePackage != context.packageName) {
-                    outFile.delete()
-                    error("APK pakket-identiteit komt niet overeen met VT5 ($archivePackage)")
-                }
+    fun getInstalledVersionName(context: Context): String = readInstalledVersion(context).versionName
 
-                // Guardrail 2: Checksum verificatie met ondersteuning voor hotfixes (re-uploaded builds)
-                val actualSha = sha256(outFile).lowercase()
-                val expectedSha = asset.sha256?.lowercase()
-
-                if (!expectedSha.isNullOrBlank() && actualSha != expectedSha) {
-                    AppDataStore.setUpdateSnapshot(
-                        context = context,
-                        updateAvailable = true,
-                        latestVersion = asset.displayVersion,
-                        latestUrl = asset.downloadUrl,
-                        latestSha256 = actualSha,
-                        checkedAt = System.currentTimeMillis()
-                    )
-                }
-
-                outFile
+    fun cleanupCachedApks(context: Context) {
+        context.cacheDir.listFiles()?.forEach { cached ->
+            if (!cached.isFile) return@forEach
+            val matchesApk = apkPattern.matches(cached.name)
+            val matchesPart = cached.name.endsWith(".part") &&
+                apkPattern.matches(cached.name.removeSuffix(".part"))
+            if (matchesApk || matchesPart) {
+                cached.delete()
             }
         }
     }

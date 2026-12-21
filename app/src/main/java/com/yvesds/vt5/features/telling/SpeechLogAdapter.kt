@@ -17,16 +17,8 @@ import java.util.Locale
 /**
  * SpeechLogAdapter: light-weight RecyclerView adapter for speech logs.
  *
- * Changes:
- * - Default showPartialsInRow = false (TellingScherm composes the partial text; adapter stays cheap).
- * - No regex allocations in onBindViewHolder anymore.
- * - Rows are colorized by row.bron:
- *     - "final" -> bright green
- *     - "partial" -> subtle gray
- *     - "alias"  -> amber (example)
- *     - others  -> default text color
- * - Keeps minimal work in onBindViewHolder and relies on TellingScherm to provide already-processed row.tekst.
- * - Lettergrootte is nu configureerbaar via InstellingenScherm (gecached voor performance)
+ * Uses official VT5 resource colors, scales tvTime proportionally with tvMsg,
+ * and triggers targeted redraws when text size or colors change in settings.
  */
 class SpeechLogAdapter :
     ListAdapter<TellingScherm.SpeechLogRow, SpeechLogAdapter.VH>(Diff) {
@@ -34,7 +26,7 @@ class SpeechLogAdapter :
     init {
         setHasStableIds(true)
     }
-    
+
     private data class LogUpdatePayload(val row: TellingScherm.SpeechLogRow)
 
     // Gecachede lettergrootte en stijlkleuren voor betere performance
@@ -44,8 +36,8 @@ class SpeechLogAdapter :
     private var cachedPartialsTextColor: Int = android.graphics.Color.WHITE
     private var cachedUnmatchedPartialsTextColor: Int = InstellingenScherm.DEFAULT_UNMATCHED_PARTIALS_TEXT_COLOR
     private var cachedFinalsTextColor: Int = android.graphics.Color.WHITE
-    private val pendingColor: Int = android.graphics.Color.rgb(255, 183, 77)
-    private val errorColor: Int = android.graphics.Color.RED
+    private var pendingColor: Int = android.graphics.Color.rgb(239, 105, 41)
+    private var errorColor: Int = android.graphics.Color.RED
 
     object Diff : DiffUtil.ItemCallback<TellingScherm.SpeechLogRow>() {
         override fun areItemsTheSame(
@@ -80,47 +72,89 @@ class SpeechLogAdapter :
     private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.getDefault())
     private val zoneId: ZoneId = ZoneId.systemDefault()
 
-    /**
-     * If TellingScherm already composes the display text, set to false to avoid
-     * additional work here. Default false for cheaper binds.
-     */
     var showPartialsInRow: Boolean = false
-    
+
     /**
-     * Update de gecachede lettergrootte. Roep dit aan bij onResume van de Activity.
+     * Batch-update voor alle stijlinstellingen met hooguit één gerichte redraw.
      */
+    fun applyStyleSettings(
+        partialsTextSizeSp: Int,
+        finalsTextSizeSp: Int,
+        partialsTextColor: Int,
+        unmatchedPartialsTextColor: Int,
+        finalsTextColor: Int
+    ) {
+        val newPartialsSize = partialsTextSizeSp.toFloat()
+        val newFinalsSize = finalsTextSizeSp.toFloat()
+        val changed = stylePrefsLoaded && (
+            cachedPartialsTextSizeSp != newPartialsSize ||
+                cachedFinalsTextSizeSp != newFinalsSize ||
+                cachedPartialsTextColor != partialsTextColor ||
+                cachedUnmatchedPartialsTextColor != unmatchedPartialsTextColor ||
+                cachedFinalsTextColor != finalsTextColor
+            )
+        cachedPartialsTextSizeSp = newPartialsSize
+        cachedFinalsTextSizeSp = newFinalsSize
+        cachedPartialsTextColor = partialsTextColor
+        cachedUnmatchedPartialsTextColor = unmatchedPartialsTextColor
+        cachedFinalsTextColor = finalsTextColor
+        stylePrefsLoaded = true
+        if (changed && itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount)
+        }
+    }
+
     fun updateTextSize(textSizeSp: Int) {
-        cachedPartialsTextSizeSp = textSizeSp.toFloat()
-        cachedFinalsTextSizeSp = textSizeSp.toFloat()
+        val newSize = textSizeSp.toFloat()
+        val changed = stylePrefsLoaded && (cachedPartialsTextSizeSp != newSize || cachedFinalsTextSizeSp != newSize)
+        cachedPartialsTextSizeSp = newSize
+        cachedFinalsTextSizeSp = newSize
+        stylePrefsLoaded = true
+        if (changed && itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount)
+        }
     }
 
     fun updatePartialsTextSize(textSizeSp: Int) {
-        cachedPartialsTextSizeSp = textSizeSp.toFloat()
+        val newSize = textSizeSp.toFloat()
+        val changed = stylePrefsLoaded && cachedPartialsTextSizeSp != newSize
+        cachedPartialsTextSizeSp = newSize
+        if (changed && itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount)
+        }
     }
 
     fun updateFinalsTextSize(textSizeSp: Int) {
-        cachedFinalsTextSizeSp = textSizeSp.toFloat()
+        val newSize = textSizeSp.toFloat()
+        val changed = stylePrefsLoaded && cachedFinalsTextSizeSp != newSize
+        cachedFinalsTextSizeSp = newSize
+        if (changed && itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount)
+        }
     }
 
-    /**
-     * Update de gecachede tekstkleur voor partials logregels.
-     */
     fun updatePartialsTextColor(argb: Int) {
+        val changed = stylePrefsLoaded && cachedPartialsTextColor != argb
         cachedPartialsTextColor = argb
+        if (changed && itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount)
+        }
     }
 
-    /**
-     * Update de gecachede tekstkleur voor niet-herkende partials logregels.
-     */
     fun updateUnmatchedPartialsTextColor(argb: Int) {
+        val changed = stylePrefsLoaded && cachedUnmatchedPartialsTextColor != argb
         cachedUnmatchedPartialsTextColor = argb
+        if (changed && itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount)
+        }
     }
 
-    /**
-     * Update de gecachede tekstkleur voor finals logregels.
-     */
     fun updateFinalsTextColor(argb: Int) {
+        val changed = stylePrefsLoaded && cachedFinalsTextColor != argb
         cachedFinalsTextColor = argb
+        if (changed && itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount)
+        }
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -133,6 +167,8 @@ class SpeechLogAdapter :
             cachedFinalsTextColor = InstellingenScherm.getFinalsTextColor(context)
             stylePrefsLoaded = true
         }
+        pendingColor = context.getColor(R.color.vt5_orange)
+        errorColor = context.getColor(R.color.vt5_red)
         val vb = ItemSpeechLogBinding.inflate(LayoutInflater.from(context), parent, false)
         return VH(vb)
     }
@@ -164,7 +200,6 @@ class SpeechLogAdapter :
         val defaultPartials = cachedPartialsTextColor
         val unmatchedPartials = cachedUnmatchedPartialsTextColor
         val defaultFinals = cachedFinalsTextColor
-        val uploadedIconColor = holder.vb.tvDeliveryState.currentTextColor
 
         holder.vb.tvDeliveryState.text = ""
         holder.vb.tvDeliveryState.contentDescription = null
@@ -174,6 +209,10 @@ class SpeechLogAdapter :
             "final" -> {
                 if (applyTextSize) {
                     holder.vb.tvMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, cachedFinalsTextSizeSp)
+                    holder.vb.tvTime.setTextSize(
+                        TypedValue.COMPLEX_UNIT_SP,
+                        (cachedFinalsTextSizeSp * 0.85f).coerceAtLeast(10f)
+                    )
                 }
                 val finalColor = when (row.deliveryState) {
                     TellingScherm.ObservationDeliveryState.PENDING -> pendingColor
@@ -185,34 +224,35 @@ class SpeechLogAdapter :
                 if (row.isUploadedToServer) {
                     holder.vb.tvDeliveryState.text = holder.itemView.context.getString(R.string.finals_log_uploaded_icon)
                     holder.vb.tvDeliveryState.contentDescription = holder.itemView.context.getString(R.string.finals_log_uploaded_content_description)
-                    holder.vb.tvDeliveryState.setTextColor(uploadedIconColor)
                     holder.vb.tvDeliveryState.visibility = android.view.View.VISIBLE
                 }
             }
             "partial" -> {
                 if (applyTextSize) {
                     holder.vb.tvMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, cachedPartialsTextSizeSp)
+                    holder.vb.tvTime.setTextSize(
+                        TypedValue.COMPLEX_UNIT_SP,
+                        (cachedPartialsTextSizeSp * 0.85f).coerceAtLeast(10f)
+                    )
                 }
                 val partialColor = if (row.isError) unmatchedPartials else defaultPartials
                 holder.vb.tvMsg.setTextColor(partialColor)
                 holder.vb.tvTime.setTextColor(partialColor)
             }
-            "alias", "raw", "systeem", "manueel" -> {
-                if (applyTextSize) {
-                    holder.vb.tvMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, cachedPartialsTextSizeSp)
-                }
-                holder.vb.tvMsg.setTextColor(defaultPartials)
-                holder.vb.tvTime.setTextColor(defaultPartials)
-            }
             else -> {
                 if (applyTextSize) {
                     holder.vb.tvMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, cachedPartialsTextSizeSp)
+                    holder.vb.tvTime.setTextSize(
+                        TypedValue.COMPLEX_UNIT_SP,
+                        (cachedPartialsTextSizeSp * 0.85f).coerceAtLeast(10f)
+                    )
                 }
                 holder.vb.tvMsg.setTextColor(defaultPartials)
                 holder.vb.tvTime.setTextColor(defaultPartials)
             }
         }
     }
+
     override fun getItemId(position: Int): Long {
         val item = getItem(position)
         val key = item.rowKey

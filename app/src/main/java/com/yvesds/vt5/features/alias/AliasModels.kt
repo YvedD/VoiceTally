@@ -40,6 +40,34 @@ import kotlinx.serialization.Serializable
 
 const val SPECIES_ID_DIR_RETURN = "_DIR_RETURN_"
 const val SPECIES_NAME_DIR_RETURN = "Richting: Terug"
+const val SPECIES_ID_DIR_LOCAL = "_DIR_LOCAL_"
+const val SPECIES_NAME_DIR_LOCAL = "Richting: Lokaal"
+
+val RESERVED_DIRECTION_SPECIES_IDS: Set<String> = setOf(
+    SPECIES_ID_DIR_RETURN,
+    SPECIES_ID_DIR_LOCAL
+)
+
+val FORBIDDEN_LOCAL_ALIASES: Set<String> = setOf("tp", "lok")
+
+val DEFAULT_RETURN_SEED_ALIASES: List<String> = listOf(
+    "terug",
+    "omgekeerd",
+    "back",
+    "reverse"
+)
+
+val DEFAULT_LOCAL_SEED_ALIASES: List<String> = listOf(
+    "lokaal",
+    "ter plaatse",
+    "terplaatse",
+    "plaatselijk"
+)
+
+fun isReservedDirectionSpecies(speciesId: String): Boolean = speciesId in RESERVED_DIRECTION_SPECIES_IDS
+
+fun isForbiddenLocalAlias(rawText: String): Boolean =
+    com.yvesds.vt5.utils.TextUtils.normalizeLowerNoDiacritics(rawText) in FORBIDDEN_LOCAL_ALIASES
 
 /*═══════════════════════════════════════════════════════════════════════
  * PERSISTENT STORAGE MODELS (aliases_master.json)

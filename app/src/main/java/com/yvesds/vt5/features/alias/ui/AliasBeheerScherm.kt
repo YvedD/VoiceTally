@@ -35,8 +35,11 @@ import com.yvesds.vt5.databinding.ItemAliasMissedBinding
 import com.yvesds.vt5.databinding.ItemAliasSpeciesBinding
 import com.yvesds.vt5.features.alias.AliasManager
 import com.yvesds.vt5.features.alias.AliasMaster
-import com.yvesds.vt5.features.alias.SPECIES_ID_DIR_RETURN
+import com.yvesds.vt5.features.alias.SPECIES_ID_DIR_LOCAL
 import com.yvesds.vt5.features.alias.SpeciesEntry
+import com.yvesds.vt5.features.alias.isForbiddenLocalAlias
+import com.yvesds.vt5.features.alias.isReservedDirectionSpecies
+import com.yvesds.vt5.features.alias.toAliasIndex
 import com.yvesds.vt5.features.alias.helpers.AliasMasterIO
 import com.yvesds.vt5.features.alias.helpers.AliasTrainingParser
 import com.yvesds.vt5.features.alias.helpers.MissedUtteranceAnalyzer
@@ -62,6 +65,7 @@ class AliasBeheerScherm : AppCompatActivity() {
     companion object {
         private const val PREFS_STUDIO = "alias_studio_prefs"
         private const val KEY_HIDE_WELCOME_INFO = "hide_welcome_info_v1"
+        private const val KEY_HIDE_LOCAL_INFO = "hide_local_direction_info_v1"
         private const val PREFS_VT5 = "vt5_prefs"
         private const val PREF_ASR_SILENCE_MS = "pref_asr_silence_ms"
         private const val DEFAULT_SILENCE_MS = 1500
@@ -170,7 +174,13 @@ class AliasBeheerScherm : AppCompatActivity() {
     private fun setupListeners() {
         binding.btnTerug.setOnClickListener { handleBackAction() }
         binding.btnRefresh.setOnClickListener { loadMasterAndMissed(initialLoad = false) }
-        binding.btnInfoAliasStudio.setOnClickListener { showInfoDialog(isAutomatic = false) }
+        binding.btnInfoAliasStudio.setOnClickListener {
+            if (selectedSpeciesId == SPECIES_ID_DIR_LOCAL) {
+                showLocalDirectionInfoDialog(isAutomatic = false)
+            } else {
+                showInfoDialog(isAutomatic = false)
+            }
+        }
 
         binding.btnTabTrainer.setOnClickListener { switchTab(ActiveTab.TRAINER) }
         binding.btnTabMissed.setOnClickListener { switchTab(ActiveTab.MISSED) }
@@ -320,6 +330,33 @@ class AliasBeheerScherm : AppCompatActivity() {
         )
     }
 
+    private fun maybeShowLocalDirectionInfoDialog() {
+        val prefs = getSharedPreferences(PREFS_STUDIO, MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_HIDE_LOCAL_INFO, false)) {
+            showLocalDirectionInfoDialog(isAutomatic = true)
+        }
+    }
+
+    private fun showLocalDirectionInfoDialog(isAutomatic: Boolean) {
+        val prefs = getSharedPreferences(PREFS_STUDIO, MODE_PRIVATE)
+        val initialHide = prefs.getBoolean(KEY_HIDE_LOCAL_INFO, false)
+
+        FloatingInfoDialog.show(
+            context = this,
+            title = getString(R.string.alias_local_info_title),
+            bodyText = getString(R.string.alias_local_info_body),
+            iconResId = R.drawable.ic_info_circle_exclamation,
+            headerDrawableResId = R.drawable.kraanvogels_bckgrnd,
+            closeButtonText = getString(R.string.sluiten),
+            showDontShowAgainOption = isAutomatic || initialHide,
+            dontShowAgainText = getString(R.string.alias_local_info_dont_show),
+            initialDontShowAgainChecked = initialHide,
+            onDontShowAgainChecked = { checked ->
+                prefs.edit { putBoolean(KEY_HIDE_LOCAL_INFO, checked) }
+            }
+        )
+    }
+
     private fun loadMasterAndMissed(initialLoad: Boolean) {
         binding.progressBar.visibility = View.VISIBLE
         lifecycleScope.launch {
@@ -330,10 +367,10 @@ class AliasBeheerScherm : AppCompatActivity() {
                 return@launch
             }
 
-            val loadedMaster = withContext(Dispatchers.IO) {
+            val (rawMaster, loadedMaster) = withContext(Dispatchers.IO) {
                 val raw = AliasMasterIO.readMasterFromAssets(this@AliasBeheerScherm, vt5)
                     ?: AliasMasterIO.readMasterFromBinaries(this@AliasBeheerScherm, vt5)
-                raw?.let { AliasManager.ensureDirectionSpecies(it) }
+                raw to raw?.let { AliasManager.ensureDirectionSpecies(it) }
             }
 
             if (loadedMaster == null) {
@@ -343,7 +380,17 @@ class AliasBeheerScherm : AppCompatActivity() {
             }
 
             withContext(Dispatchers.IO) {
-                runCatching { AliasManager.ensureIndexLoadedSuspend(this@AliasBeheerScherm, saf) }
+                if (loadedMaster !== rawMaster) {
+                    runCatching {
+                        AliasMasterIO.writeMasterAndCbor(this@AliasBeheerScherm, loadedMaster, vt5, saf)
+                        AliasManager.publishIndex(loadedMaster.toAliasIndex())
+                    }
+                } else {
+                    runCatching { AliasManager.ensureIndexLoadedSuspend(this@AliasBeheerScherm, saf) }
+                    if (AliasManager.indexFlow.value?.json?.none { it.speciesid == SPECIES_ID_DIR_LOCAL } == true) {
+                        runCatching { AliasManager.publishIndex(loadedMaster.toAliasIndex()) }
+                    }
+                }
             }
 
             val recentIds = withContext(Dispatchers.IO) {
@@ -464,7 +511,7 @@ class AliasBeheerScherm : AppCompatActivity() {
                         .sortedByDescending { sp -> sp.aliases.count { it.source == AliasManager.SOURCE_USER_TRAINING } }
                 }
                 SpeciesFilter.DIRECTION -> {
-                    allSpecies.filter { it.speciesId == SPECIES_ID_DIR_RETURN }
+                    allSpecies.filter { isReservedDirectionSpecies(it.speciesId) }
                 }
                 SpeciesFilter.ALL -> allSpecies
             }
@@ -493,6 +540,10 @@ class AliasBeheerScherm : AppCompatActivity() {
         renderSelectedSpeciesWorkspace()
         resetSpeechPromptArea()
         applyFilter()
+
+        if (entry.speciesId == SPECIES_ID_DIR_LOCAL) {
+            maybeShowLocalDirectionInfoDialog()
+        }
     }
 
     private fun getSelectedSpeciesEntry(): SpeciesEntry? {
@@ -751,6 +802,9 @@ class AliasBeheerScherm : AppCompatActivity() {
     }
 
     private fun isSelectableCandidate(item: AliasTrainingParser.EvaluatedCandidate): Boolean {
+        if (selectedSpeciesId == SPECIES_ID_DIR_LOCAL && isForbiddenLocalAlias(item.text)) {
+            return false
+        }
         return when (item.status) {
             AliasTrainingParser.CandidateStatus.NEW_CANDIDATE,
             AliasTrainingParser.CandidateStatus.PHONETIC_MATCH_TARGET,
@@ -929,7 +983,16 @@ class AliasBeheerScherm : AppCompatActivity() {
     private fun saveSelectedCandidates() {
         if (isBusySaving) return
         val entry = getSelectedSpeciesEntry() ?: return
-        val chosen = lastCandidates.filter { isSelectableCandidate(it) && it.norm in selectedCandidateNorms }
+        val rawChosen = lastCandidates.filter { isSelectableCandidate(it) && it.norm in selectedCandidateNorms }
+        val chosen = if (entry.speciesId == SPECIES_ID_DIR_LOCAL) {
+            val forbidden = rawChosen.filter { isForbiddenLocalAlias(it.text) }
+            if (forbidden.isNotEmpty()) {
+                Toast.makeText(this, getString(R.string.alias_local_forbidden_short_error), Toast.LENGTH_LONG).show()
+            }
+            rawChosen.filterNot { isForbiddenLocalAlias(it.text) }
+        } else {
+            rawChosen
+        }
         if (chosen.isEmpty()) return
 
         val conflicts = chosen.filter {
@@ -1039,6 +1102,10 @@ class AliasBeheerScherm : AppCompatActivity() {
         val raw = binding.etManualAlias.text?.toString().orEmpty().trim()
         if (raw.isBlank()) return
         val cleaned = AliasTrainingParser.cleanUtteranceToAliasPhrase(raw).ifBlank { raw.lowercase() }
+        if (entry.speciesId == SPECIES_ID_DIR_LOCAL && isForbiddenLocalAlias(cleaned)) {
+            Toast.makeText(this, getString(R.string.alias_local_forbidden_short_error), Toast.LENGTH_LONG).show()
+            return
+        }
         saveSingleAlias(entry, cleaned, replaceConflict = false, fromMissedTab = false, clearManualInput = true)
     }
 
@@ -1051,6 +1118,10 @@ class AliasBeheerScherm : AppCompatActivity() {
         fromMissedTab: Boolean,
         clearManualInput: Boolean = false
     ) {
+        if (targetEntry.speciesId == SPECIES_ID_DIR_LOCAL && isForbiddenLocalAlias(aliasText)) {
+            Toast.makeText(this, getString(R.string.alias_local_forbidden_short_error), Toast.LENGTH_LONG).show()
+            return
+        }
         if (isBusySaving) return
         isBusySaving = true
         binding.progressBar.visibility = View.VISIBLE

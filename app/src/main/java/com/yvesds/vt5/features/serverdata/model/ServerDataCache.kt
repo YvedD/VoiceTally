@@ -43,6 +43,23 @@ object ServerDataCache {
     fun getCachedOrNull(): DataSnapshot? = cached
 
     /**
+     * Voegt een lokaal bevestigde telpostsoort O(1) in-memory toe zonder de cache te invalideren.
+     */
+    fun addLocalSiteSpeciesInMemory(telpostId: String, soortId: String) {
+        val tid = telpostId.trim()
+        val sid = soortId.trim()
+        if (tid.isBlank() || sid.isBlank()) return
+        synchronized(this) {
+            val cur = cached ?: return
+            val existingList = cur.siteSpeciesBySite[tid].orEmpty()
+            if (existingList.any { it.soortid == sid }) return
+            val updatedMap = cur.siteSpeciesBySite.toMutableMap()
+            updatedMap[tid] = existingList + SiteSpeciesItem(telpostid = tid, soortid = sid)
+            cached = cur.copy(siteSpeciesBySite = updatedMap)
+        }
+    }
+
+    /**
      * Twee-fase opstart:
      * Fase 1: Laad minimale metadata (telposten + codes)
      * Fase 2: Laad de rest in de achtergrond

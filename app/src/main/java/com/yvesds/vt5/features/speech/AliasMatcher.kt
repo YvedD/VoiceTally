@@ -41,11 +41,12 @@ internal object AliasMatcher {
     @Volatile private var aliasMap: Map<String, List<AliasRecord>>? = null
     @Volatile private var phoneticCache: Map<String, String>? = null
     @Volatile private var firstCharBuckets: Map<Char, List<String>>? = null
-    @Volatile private var bloomFilter: Set<Long>? = null
+    @Volatile private var firstCodeBuckets: Map<Char, List<String>>? = null
 
     // Synchronization and loader state
     private val cborMissingWarned = AtomicBoolean(false)
     private val loaderScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private const val SHORTLIST_CAP = 400
 
     init {
         // Observe AliasManager's indexFlow to keep matcher maps in sync
@@ -60,12 +61,9 @@ internal object AliasMatcher {
         }
     }
 
-    // Reusable regex for tokenization
-    private val WHITESPACE = Regex("\\s+")
-
     /**
      * Bouwt de zoektabellen op de achtergrond en wisselt ze in één atomaire stap om.
-     * Zo zijn aliasMap/phoneticCache/buckets/bloomFilter NOOIT tijdelijk null tijdens live gebruik.
+     * Zo zijn aliasMap/phoneticCache/buckets/codeBuckets NOOIT tijdelijk null tijdens live gebruik.
      */
     suspend fun applyIndex(index: RepoAliasIndex) {
         val maps = withContext(Dispatchers.Default) { buildIndexMaps(index) }
@@ -73,7 +71,7 @@ internal object AliasMatcher {
             aliasMap = maps.map
             phoneticCache = maps.phonCache
             firstCharBuckets = maps.buckets
-            bloomFilter = maps.bloom
+            firstCodeBuckets = maps.codeBuckets
             loadedIndex = index
         }
     }
@@ -140,56 +138,59 @@ internal object AliasMatcher {
         topN: Int = 6,
         threshold: Double = 0.40
     ): List<Pair<AliasRecord, Double>> = withContext(Dispatchers.Default) {
-        val t0 = System.nanoTime()
-
         val map = aliasMap
+        val phonCache = phoneticCache
         val buckets = firstCharBuckets
-        val bloom = bloomFilter
-        if (map == null || buckets == null || bloom == null) {
+        val codeBuckets = firstCodeBuckets
+        if (map == null || phonCache == null || buckets == null || codeBuckets == null) {
             AliasManager.ensureIndexLoadedSuspend(context, saf)
             return@withContext emptyList()
         }
 
-        val q = phrase.trim().lowercase()
+        val q = TextUtils.normalizeLowerNoDiacritics(phrase)
         if (q.isEmpty()) return@withContext emptyList()
 
-        // Pre-split tokens using precompiled regex to avoid allocations in tight loops
-        val tokens = WHITESPACE.split(q).filter { it.isNotBlank() && it.toIntOrNull() == null }
+        val qLen = q.length
+        val maxLenDiff = max(2, qLen / 3)
+        val qCol = runCatching { ColognePhonetic.encode(q) }.getOrDefault("")
 
-        if (tokens.isNotEmpty()) {
-            val anyTokenMatches = tokens.any { token -> token.hashCode().toLong() in bloom }
-            if (!anyTokenMatches) {
-                return@withContext emptyList()
+        // Dedupliceerde shortlist via equivalente beginletters en eerste Cologne-code
+        val shortlistKeys = LinkedHashSet<String>(64)
+        for (ch in equivalentFirstChars(q[0])) {
+            val bucket = buckets[ch] ?: continue
+            for (key in bucket) {
+                if (kotlin.math.abs(key.length - qLen) <= maxLenDiff) {
+                    shortlistKeys.add(key)
+                    if (shortlistKeys.size >= SHORTLIST_CAP) break
+                }
+            }
+            if (shortlistKeys.size >= SHORTLIST_CAP) break
+        }
+
+        if (qCol.isNotEmpty() && shortlistKeys.size < SHORTLIST_CAP) {
+            val codeBucket = codeBuckets[qCol[0]]
+            if (codeBucket != null) {
+                for (key in codeBucket) {
+                    if (kotlin.math.abs(key.length - qLen) <= maxLenDiff) {
+                        shortlistKeys.add(key)
+                        if (shortlistKeys.size >= SHORTLIST_CAP) break
+                    }
+                }
             }
         }
 
-        val firstChar = q[0]
-        val bucket = buckets[firstChar] ?: emptyList()
-        val len = q.length
+        if (shortlistKeys.isEmpty()) return@withContext emptyList()
 
-        // Build shortlist but cap its size to avoid huge buckets blowing up CPU
-        val SHORTLIST_CAP = 300 // tune if necessary
-        val shortlistList = bucket.asSequence()
-            .filter { key ->
-                val l = key.length
-                val diff = kotlin.math.abs(l - len)
-                diff <= max(2, len / 3)
-            }
-            .take(SHORTLIST_CAP)
-            .toList()
-
-        if (bucket.size > SHORTLIST_CAP) {
-        }
-
-        val scored = mutableListOf<Pair<AliasRecord, Double>>()
+        val bestByRecord = HashMap<String, Pair<AliasRecord, Double>>(minOf(shortlistKeys.size, 128))
 
         // phonemize query once if needed
         var qPh: String? = null
         var qPhComputed = false
 
-        for (k in shortlistList) {
+        for (k in shortlistKeys) {
             val lev = LevenshteinUtils.normalizedRatio(q, k)
-            val colSim = runCatching { ColognePhonetic.similarity(q, k) }.getOrDefault(0.0)
+            val kCol = phonCache[k] ?: runCatching { ColognePhonetic.encode(k) }.getOrDefault("")
+            val colSim = ColognePhonetic.similarityEncoded(qCol, kCol)
             val recs = map[k] ?: continue
             for (r in recs) {
                 val phonSim = if (!r.phonemes.isNullOrBlank()) {
@@ -201,23 +202,26 @@ internal object AliasMatcher {
                 } else 0.0
 
                 val score = (0.45 * lev + 0.35 * colSim + 0.20 * phonSim).coerceIn(0.0, 1.0)
-                if (score >= threshold) scored += Pair(r, score)
+                if (score >= threshold) {
+                    val recKey = r.aliasid.ifBlank { "${r.speciesid}|${r.norm.ifBlank { r.alias }}" }
+                    val existing = bestByRecord[recKey]
+                    if (existing == null || score > existing.second) {
+                        bestByRecord[recKey] = Pair(r, score)
+                    }
+                }
             }
-            // Optional: small early exit if we've already collected too many scored candidates
-            if (scored.size > 1000) break
         }
 
-        scored.sortByDescending { it.second }
-        val result = scored.take(topN)
-        val t1 = System.nanoTime()
-        return@withContext result
+        if (bestByRecord.isEmpty()) return@withContext emptyList()
+        return@withContext bestByRecord.values
+            .sortedByDescending { it.second }
+            .take(topN)
     }
 
     /**
      * Hot-patch: add a minimal AliasRecord in-memory so new alias is immediately visible.
      *
-     * This implementation tries to be incremental: only touches the keys that are affected
-     * and avoids copying entire maps where possible.
+     * Keeps first-char and first-code buckets deduplicated and updates phoneticCache.
      */
     fun addAliasHotpatch(speciesId: String, aliasRaw: String, canonical: String? = null, tilename: String? = null) {
         try {
@@ -245,27 +249,28 @@ internal object AliasMatcher {
                 // Working copies
                 val currentMap = aliasMap?.mapValues { it.value.toMutableList() }?.toMutableMap() ?: mutableMapOf()
                 val currentPhon = phoneticCache?.toMutableMap() ?: mutableMapOf()
-                val currentBuckets = firstCharBuckets?.mapValues { it.value.toMutableList() }?.toMutableMap() ?: mutableMapOf()
-                val currentBloom = bloomFilter?.toMutableSet() ?: mutableSetOf()
+                val currentBuckets = firstCharBuckets?.mapValues { it.value.toCollection(LinkedHashSet()) }?.toMutableMap() ?: mutableMapOf()
+                val currentCodeBuckets = firstCodeBuckets?.mapValues { it.value.toCollection(LinkedHashSet()) }?.toMutableMap() ?: mutableMapOf()
 
-                val keys = listOf(aliasLower, (record.canonical ?: "").trim().lowercase(), norm)
+                val keys = listOf(aliasLower, record.canonical.trim().lowercase(), norm)
                 for (k in keys) {
                     if (k.isBlank()) continue
                     val list = currentMap.getOrPut(k) { mutableListOf() }
                     list.add(record)
-                    currentMap[k] = list
-                    val colForKey = runCatching { ColognePhonetic.encode(k) }.getOrDefault("")
-                    currentPhon[k] = colForKey
-                    val first = k[0]
-                    currentBuckets.getOrPut(first) { mutableListOf() }.add(k)
-                    currentBloom.add(k.hashCode().toLong())
+                    val colForKey = currentPhon.getOrPut(k) {
+                        runCatching { ColognePhonetic.encode(k) }.getOrDefault("")
+                    }
+                    currentBuckets.getOrPut(k[0]) { LinkedHashSet() }.add(k)
+                    if (colForKey.isNotEmpty()) {
+                        currentCodeBuckets.getOrPut(colForKey[0]) { LinkedHashSet() }.add(k)
+                    }
                 }
 
                 // Atomic-ish swap: assign immutable views
                 aliasMap = currentMap.mapValues { it.value.toList() }
                 phoneticCache = currentPhon.toMap()
                 firstCharBuckets = currentBuckets.mapValues { it.value.toList() }
-                bloomFilter = currentBloom.toSet()
+                firstCodeBuckets = currentCodeBuckets.mapValues { it.value.toList() }
             }
 
         } catch (ex: Exception) {
@@ -277,18 +282,27 @@ internal object AliasMatcher {
     // Internal helpers
     // ----------------------
 
+    private fun equivalentFirstChars(c: Char): CharArray {
+        return when (c) {
+            'f', 'v', 'w' -> charArrayOf('f', 'v', 'w')
+            's', 'z' -> charArrayOf('s', 'z')
+            'c', 'k', 'g' -> charArrayOf('c', 'k', 'g')
+            else -> charArrayOf(c)
+        }
+    }
+
     private data class IndexMaps(
         val map: Map<String, List<AliasRecord>>,
         val phonCache: Map<String, String>,
         val buckets: Map<Char, List<String>>,
-        val bloom: Set<Long>
+        val codeBuckets: Map<Char, List<String>>
     )
 
     private fun buildIndexMaps(idx: RepoAliasIndex): IndexMaps {
         val map = mutableMapOf<String, MutableList<AliasRecord>>()
         val phonCache = mutableMapOf<String, String>()
-        val buckets = mutableMapOf<Char, MutableList<String>>()
-        val bloomSet = mutableSetOf<Long>()
+        val buckets = mutableMapOf<Char, LinkedHashSet<String>>()
+        val codeBuckets = mutableMapOf<Char, LinkedHashSet<String>>()
 
         for (r in idx.json) {
             val keys = mutableSetOf<String>()
@@ -299,11 +313,13 @@ internal object AliasMatcher {
             for (k in keys) {
                 map.getOrPut(k) { mutableListOf() }.add(r)
                 if (k.isNotEmpty()) {
-                    val first = k[0]
-                    buckets.getOrPut(first) { mutableListOf() }.add(k)
-                    val col = runCatching { ColognePhonetic.encode(k) }.getOrDefault("")
-                    phonCache[k] = col
-                    bloomSet.add(k.hashCode().toLong())
+                    buckets.getOrPut(k[0]) { LinkedHashSet() }.add(k)
+                    val col = phonCache.getOrPut(k) {
+                        runCatching { ColognePhonetic.encode(k) }.getOrDefault("")
+                    }
+                    if (col.isNotEmpty()) {
+                        codeBuckets.getOrPut(col[0]) { LinkedHashSet() }.add(k)
+                    }
                 }
             }
         }
@@ -312,7 +328,7 @@ internal object AliasMatcher {
             map = map.mapValues { it.value.toList() },
             phonCache = phonCache.toMap(),
             buckets = buckets.mapValues { it.value.toList() },
-            bloom = bloomSet.toSet()
+            codeBuckets = codeBuckets.mapValues { it.value.toList() }
         )
     }
 }

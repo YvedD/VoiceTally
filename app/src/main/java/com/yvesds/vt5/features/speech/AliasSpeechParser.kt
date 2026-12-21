@@ -138,9 +138,13 @@ class AliasSpeechParser(
         val filteredPartials = filterPartials(partials)
 
         // === FAST-PATH: Try exact match for top hypotheses ===
-        for ((hyp, asrConf) in normalizedHyps.take(FAST_N_HYPOTHESES)) {
+        // Voorkom dat hypothese #2/#3 een rijkere hypothese #1 (met richting of meerdere soorten) kaapt.
+        val topHyp = normalizedHyps.firstOrNull()?.first.orEmpty()
+        for ((idx, pair) in normalizedHyps.take(FAST_N_HYPOTHESES).withIndex()) {
             ensureActive()
+            val (hyp, asrConf) = pair
             if (hyp.isEmpty()) continue
+            if (idx > 0 && shouldSkipFastPathForSecondaryHyp(topHyp, hyp)) continue
 
             val fastResult = fastPathMatcher.tryFastMatch(hyp, asrConf, matchContext)
             if (fastResult != null) {
@@ -152,11 +156,14 @@ class AliasSpeechParser(
         // === HEAVY-PATH: Try fuzzy match with timeout ===
         var bestCombined = Double.NEGATIVE_INFINITY
         var bestResult: MatchResult = MatchResult.NoMatch(hypotheses.first().first, "none")
+        var hasMatchedResult = false
         var enqueuedAny = false
 
-        for ((hyp, asrConf) in normalizedHyps.take(HEAVY_HYP_COUNT)) {
+        for ((idx, pair) in normalizedHyps.take(HEAVY_HYP_COUNT).withIndex()) {
             ensureActive()
+            val (hyp, asrConf) = pair
             if (hyp.isEmpty()) continue
+            if (idx > 0 && shouldSkipFastPathForSecondaryHyp(topHyp, hyp)) continue
 
             val heavyResult = heavyPathMatcher.tryHeavyMatchInline(hyp, asrConf, matchContext, asrWeight)
 
@@ -164,32 +171,42 @@ class AliasSpeechParser(
                 is HeavyPathMatcher.HeavyMatchResult.Completed -> {
                     val mr = heavyResult.matchResult
 
-                    // Immediate return for high-quality matches
-                    if (mr is MatchResult.AutoAccept || mr is MatchResult.MultiMatch) {
+                    // Immediate return for high-quality matches (never let shorter secondary hyps steal idx=0 exact/auto-add)
+                    if (
+                        mr is MatchResult.AutoAccept ||
+                        mr is MatchResult.MultiMatch ||
+                        (idx == 0 && mr is MatchResult.AutoAcceptAddPopup && (mr.candidate.autoAddToTiles || mr.candidate.source.startsWith("exact_")))
+                    ) {
+                        if (enqueuedAny) {
+                            pendingBuffer.cancelPendingForUtterance(utteranceId)
+                        }
                         logger.logMatchResult(hyp, mr, filteredPartials, asrHypotheses = hypotheses)
                         return@withContext mr
                     }
 
-                    // Track best result
-                    if (heavyResult.combinedScore > bestCombined) {
+                    // Track best matched result (never let a NoMatch shadow a queued pending item)
+                    if (mr !is MatchResult.NoMatch && heavyResult.combinedScore > bestCombined) {
                         bestCombined = heavyResult.combinedScore
                         bestResult = mr
+                        hasMatchedResult = true
                     }
                 }
                 is HeavyPathMatcher.HeavyMatchResult.TimedOut -> {
-                    // Enqueue to pending buffer
-                    val pendingId = pendingBuffer.enqueuePending(utteranceId, hyp, asrConf, matchContext, filteredPartials)
-                    if (pendingId != null) {
-                        enqueuedAny = true
-                        logger.logMatchResult(hyp, MatchResult.NoMatch(hyp, "queued"), filteredPartials, asrHypotheses = hypotheses)
-                    } else {
-                        // Buffer full - try inline fallback
-                        val fallback = heavyPathMatcher.tryInlineFallback(hyp, matchContext)
-                        if (fallback != null) {
-                            logger.logMatchResult(hyp, fallback, filteredPartials, asrHypotheses = hypotheses)
-                            return@withContext fallback
+                    if (!enqueuedAny) {
+                        // Enqueue at most one pending item per utteranceId
+                        val pendingId = pendingBuffer.enqueuePending(utteranceId, hyp, asrConf, matchContext, filteredPartials)
+                        if (pendingId != null) {
+                            enqueuedAny = true
+                            logger.logMatchResult(hyp, MatchResult.NoMatch(hyp, "queued"), filteredPartials, asrHypotheses = hypotheses)
+                        } else {
+                            // Buffer full - try inline fallback
+                            val fallback = heavyPathMatcher.tryInlineFallback(hyp, matchContext)
+                            if (fallback != null) {
+                                logger.logMatchResult(hyp, fallback, filteredPartials, asrHypotheses = hypotheses)
+                                return@withContext fallback
+                            }
+                            Log.w(TAG, "Pending buffer full and fallback failed for: '$hyp'")
                         }
-                        Log.w(TAG, "Pending buffer full and fallback failed for: '$hyp'")
                     }
                 }
                 null -> continue
@@ -197,11 +214,15 @@ class AliasSpeechParser(
         }
 
         // === QUICK EXACT MATCH: Check remaining hypotheses ===
-        if (bestCombined == Double.NEGATIVE_INFINITY) {
+        if (!hasMatchedResult) {
             for ((hyp, _) in normalizedHyps.drop(HEAVY_HYP_COUNT)) {
                 ensureActive()
+                if (hyp.isEmpty() || shouldSkipFastPathForSecondaryHyp(topHyp, hyp)) continue
                 val quickResult = heavyPathMatcher.tryQuickExactMatch(hyp, matchContext)
                 if (quickResult != null) {
+                    if (enqueuedAny) {
+                        pendingBuffer.cancelPendingForUtterance(utteranceId)
+                    }
                     logger.logMatchResult(hyp, quickResult, filteredPartials, asrHypotheses = hypotheses)
                     return@withContext quickResult
                 }
@@ -213,7 +234,15 @@ class AliasSpeechParser(
         Log.i(TAG, "parseSpokenWithHypotheses: bestHyp='${bestResult.hypothesis}' type=${bestResult::class.simpleName} timeMs=${t1 - t0}")
 
         val firstHypText = hypotheses.firstOrNull()?.first ?: ""
-        if (enqueuedAny && bestCombined == Double.NEGATIVE_INFINITY) {
+        if (hasMatchedResult) {
+            if (enqueuedAny) {
+                pendingBuffer.cancelPendingForUtterance(utteranceId)
+            }
+            logger.logMatchResult(firstHypText, bestResult, filteredPartials, asrHypotheses = hypotheses)
+            return@withContext bestResult
+        }
+
+        if (enqueuedAny) {
             val result = MatchResult.NoMatch(firstHypText, "queued")
             logger.logMatchResult(firstHypText, result, filteredPartials, asrHypotheses = hypotheses)
             return@withContext result
@@ -221,6 +250,35 @@ class AliasSpeechParser(
 
         logger.logMatchResult(firstHypText, bestResult, filteredPartials, asrHypotheses = hypotheses)
         return@withContext bestResult
+    }
+
+    private fun shouldSkipFastPathForSecondaryHyp(topHyp: String, candidateHyp: String): Boolean {
+        val topNorm = TextUtils.normalizeLowerNoDiacritics(topHyp)
+        if (topNorm.isBlank()) return false
+        val candNorm = TextUtils.normalizeLowerNoDiacritics(candidateHyp)
+        if (candNorm.isBlank()) return false
+
+        val topTokens = topNorm.split(' ').filter { it.isNotBlank() }
+        val candTokens = candNorm.split(' ').filter { it.isNotBlank() }
+
+        var topNonNumCount = 0
+        var topNumberGroupCount = 0
+        var inNumberGroup = false
+        for (token in topTokens) {
+            val isNum = token.toIntOrNull() != null || NumberPatterns.isNumberWord(token)
+            if (isNum) {
+                if (!inNumberGroup) {
+                    topNumberGroupCount++
+                    inNumberGroup = true
+                }
+            } else {
+                inNumberGroup = false
+                topNonNumCount++
+            }
+        }
+        val candNonNumCount = candTokens.count { it.toIntOrNull() == null && !NumberPatterns.isNumberWord(it) }
+
+        return topNonNumCount > candNonNumCount || topNumberGroupCount >= 2
     }
 
     /**

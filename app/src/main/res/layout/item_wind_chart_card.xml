@@ -3,122 +3,142 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    app:cardBackgroundColor="@color/vt5_dark_gray"
-    app:cardCornerRadius="8dp"
-    app:strokeColor="@color/vt5_light_blue"
-    app:strokeWidth="1dp">
+    android:layout_marginBottom="10dp"
+    app:cardBackgroundColor="@color/vt5_glass_card_bg"
+    app:cardCornerRadius="14dp"
+    app:cardElevation="2dp"
+    app:strokeColor="@color/vt5_glass_cyan_stroke"
+    app:strokeWidth="1.2dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="8dp">
+        android:orientation="vertical">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:background="@drawable/bg_vt5_glass_top_highlight" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_marginBottom="4dp">
+            android:orientation="vertical"
+            android:padding="10dp">
 
-            <TextView
-                android:id="@+id/tvDirectionHeader"
-                android:layout_width="0dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="3dp"
-                android:layout_weight="1"
-                android:textColor="@color/vt5_white"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <RadioGroup
-                android:id="@+id/rgSeason"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
-                <RadioButton
-                    android:id="@+id/rbYear"
+
+                <TextView
+                    android:id="@+id/tvDirectionHeader"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:textColor="@color/vt5_glass_title_text"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <RadioGroup
+                    android:id="@+id/rgSeason"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Jaar"
-                    android:textColor="@color/vt5_white"
-                    android:textSize="10sp"
+                    android:orientation="horizontal">
+
+                    <RadioButton
+                        android:id="@+id/rbYear"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/vt5_glass_cyan_bright"
+                        android:checked="true"
+                        android:text="Jaar"
+                        android:textColor="@color/vt5_glass_title_text"
+                        android:textSize="11sp" />
+
+                    <RadioButton
+                        android:id="@+id/rbSpring"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/vt5_glass_cyan_bright"
+                        android:text="V"
+                        android:textColor="@color/vt5_glass_title_text"
+                        android:textSize="11sp" />
+
+                    <RadioButton
+                        android:id="@+id/rbAutumn"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/vt5_glass_cyan_bright"
+                        android:text="N"
+                        android:textColor="@color/vt5_glass_title_text"
+                        android:textSize="11sp" />
+                </RadioGroup>
+
+                <ImageView
+                    android:id="@+id/btnExportChart"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:layout_marginStart="6dp"
+                    android:background="?selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:contentDescription="Grafiek Exporteren"
+                    android:focusable="true"
+                    android:padding="4dp"
+                    android:src="@android:drawable/ic_menu_save"
+                    app:tint="@color/vt5_glass_cyan_bright" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.google.android.material.checkbox.MaterialCheckBox
+                    android:id="@+id/cbShowTrek"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:checked="true"
-                    android:buttonTint="@color/vt5_white" />
-                <RadioButton
-                    android:id="@+id/rbSpring"
+                    android:paddingStart="6dp"
+                    android:text="@string/chart_show_trek"
+                    android:textColor="@color/vt5_glass_title_text"
+                    app:buttonTint="@color/vt5_glass_cyan_bright" />
+
+                <com.google.android.material.checkbox.MaterialCheckBox
+                    android:id="@+id/cbShowReturn"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="V"
-                    android:textColor="@color/vt5_white"
-                    android:textSize="10sp"
-                    android:buttonTint="@color/vt5_white" />
-                <RadioButton
-                    android:id="@+id/rbAutumn"
+                    android:layout_marginStart="14dp"
+                    android:checked="true"
+                    android:paddingStart="6dp"
+                    android:text="@string/chart_show_return"
+                    android:textColor="@color/vt5_glass_title_text"
+                    app:buttonTint="@color/vt5_orange" />
+
+                <com.google.android.material.checkbox.MaterialCheckBox
+                    android:id="@+id/cbShowWind"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="N"
-                    android:textColor="@color/vt5_white"
-                    android:textSize="10sp"
-                    android:buttonTint="@color/vt5_white" />
-            </RadioGroup>
+                    android:layout_marginStart="14dp"
+                    android:checked="true"
+                    android:paddingStart="6dp"
+                    android:text="@string/chart_show_wind"
+                    android:textColor="@color/vt5_glass_title_text"
+                    app:buttonTint="@color/vt5_green" />
+            </LinearLayout>
 
-            <ImageView
-                android:id="@+id/btnExportChart"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:layout_marginStart="6dp"
-                android:background="?selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:contentDescription="Grafiek Exporteren"
-                android:focusable="true"
-                android:padding="3dp"
-                android:src="@android:drawable/ic_menu_save"
-                app:tint="@color/vt5_light_blue" />
+            <com.patrykandpatrick.vico.views.cartesian.CartesianChartView
+                android:id="@+id/chartDirection"
+                android:layout_width="match_parent"
+                android:layout_height="210dp"
+                android:background="@drawable/bg_vt5_glass_subpanel"
+                android:padding="6dp" />
         </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_marginBottom="6dp">
-
-            <com.google.android.material.checkbox.MaterialCheckBox
-                android:id="@+id/cbShowTrek"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/chart_show_trek"
-                android:checked="true"
-                android:paddingStart="8dp" />
-
-            <com.google.android.material.checkbox.MaterialCheckBox
-                android:id="@+id/cbShowReturn"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:text="@string/chart_show_return"
-                android:checked="true"
-                android:paddingStart="8dp" />
-
-            <com.google.android.material.checkbox.MaterialCheckBox
-                android:id="@+id/cbShowWind"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:text="@string/chart_show_wind"
-                android:checked="true"
-                android:paddingStart="8dp" />
-
-        </LinearLayout>
-
-        <com.patrykandpatrick.vico.views.cartesian.CartesianChartView
-            android:id="@+id/chartDirection"
-            android:layout_width="match_parent"
-            android:layout_height="210dp"
-            android:background="#000000"
-            android:backgroundTint="#739B9B"
-            android:padding="4dp" />
     </LinearLayout>
 
 </com.google.android.material.card.MaterialCardView>

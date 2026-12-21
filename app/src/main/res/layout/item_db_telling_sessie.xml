@@ -3,48 +3,51 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginHorizontal="8dp"
-    android:layout_marginVertical="4dp"
-    app:cardBackgroundColor="@color/vt5_dark_gray"
-    app:cardCornerRadius="8dp"
-    app:strokeColor="@color/vt5_light_blue"
-    app:strokeWidth="1dp"
-    app:cardElevation="2dp">
+    android:layout_marginHorizontal="6dp"
+    android:layout_marginVertical="5dp"
+    app:cardBackgroundColor="@color/vt5_glass_tile_bg"
+    app:cardCornerRadius="14dp"
+    app:cardElevation="1dp"
+    app:strokeColor="@color/vt5_glass_cyan_stroke"
+    app:strokeWidth="1.2dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@drawable/bg_vt5_glass_tile_sheen"
         android:orientation="vertical"
         android:padding="12dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <CheckBox
                 android:id="@+id/cbSelect"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:buttonTint="@color/vt5_light_blue" />
+                android:layout_marginEnd="6dp"
+                android:buttonTint="@color/vt5_glass_cyan_bright" />
 
             <TextView
                 android:id="@+id/tvTellingId"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textColor="@color/vt5_on_surface"
-                android:textSize="16sp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/vt5_glass_title_text"
+                android:textSize="15sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tvStats"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:textColor="@color/vt5_light_blue"
+                android:layout_marginHorizontal="8dp"
+                android:textColor="@color/vt5_glass_cyan_bright"
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
@@ -52,10 +55,10 @@
                 android:id="@+id/tvStatus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:paddingHorizontal="8dp"
+                android:background="@drawable/bg_vt5_glass_badge"
+                android:paddingHorizontal="9dp"
                 android:paddingVertical="2dp"
-                android:background="@color/vt5_light_blue"
-                android:textColor="@color/vt5_white"
+                android:textColor="@color/vt5_glass_cyan_bright"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -65,22 +68,20 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:textColor="@color/vt5_light_gray"
-            android:textSize="14sp" />
+            android:textColor="@color/vt5_glass_subtitle_text"
+            android:textSize="13sp" />
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:layout_marginVertical="8dp"
-            android:alpha="0.2"
-            android:background="@color/vt5_on_surface" />
+            android:background="@color/vt5_glass_divider" />
 
         <TextView
             android:id="@+id/tvTijd"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:textColor="@color/vt5_on_surface"
+            android:textColor="@color/vt5_glass_subtitle_text"
             android:textSize="13sp" />
 
         <com.google.android.material.button.MaterialButton
@@ -91,10 +92,11 @@
             android:layout_gravity="end"
             android:layout_marginTop="8dp"
             android:minWidth="0dp"
-            android:paddingHorizontal="12dp"
+            android:minHeight="40dp"
+            android:paddingHorizontal="14dp"
             android:text="@string/db_telling_reopen_button"
+            android:textAllCaps="false"
             android:textSize="12sp" />
-
 
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

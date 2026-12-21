@@ -1,29 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="12dp"
-    android:layout_marginBottom="12dp"
+    android:layout_marginVertical="8dp"
     android:orientation="vertical"
     android:padding="16dp">
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
+        android:layout_marginBottom="4dp"
         android:gravity="center"
-        android:text="AI Prognose Evalueren"
-        android:textAppearance="@style/TextAppearance.Material3.TitleLarge"
-        android:textColor="@android:color/white" />
+        android:text="BSI Prognose Evalueren"
+        android:textColor="@color/vt5_glass_title_text"
+        android:textSize="19sp"
+        android:textStyle="bold" />
 
     <TextView
         android:id="@+id/tvEvalContext"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="16dp"
+        android:layout_marginBottom="12dp"
         android:gravity="center"
-        android:textColor="@color/vt5_light_blue" />
+        android:textColor="@color/vt5_glass_cyan_bright"
+        android:textSize="13sp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginBottom="10dp"
+        android:background="@color/vt5_glass_divider" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvSpeciesEval"

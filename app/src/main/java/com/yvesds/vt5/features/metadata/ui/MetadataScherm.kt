@@ -7,31 +7,34 @@ import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
 import android.util.Log
+import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.yvesds.vt5.R
 import com.yvesds.vt5.core.opslag.AppDataStore
 import com.yvesds.vt5.core.opslag.SaFStorageHelper
-import com.yvesds.vt5.features.recent.RecentSpeciesStore
+import com.yvesds.vt5.core.ui.DialogStyler
 import com.yvesds.vt5.core.ui.ProgressDialogHelper
 import com.yvesds.vt5.databinding.SchermMetadataBinding
 import com.yvesds.vt5.features.alias.AliasManager
-import com.yvesds.vt5.features.metadata.helpers.MetadataFormManager
-import com.yvesds.vt5.features.metadata.helpers.TellingStarter
-import com.yvesds.vt5.features.metadata.helpers.WeatherDataFetcher
-import com.yvesds.vt5.features.masterClient.McRuntimePermissions
 import com.yvesds.vt5.features.masterClient.MasterClientPrefs
 import com.yvesds.vt5.features.masterClient.MasterClientRuntimeStore
+import com.yvesds.vt5.features.masterClient.McRuntimePermissions
+import com.yvesds.vt5.features.metadata.helpers.MetadataFormManager
+import com.yvesds.vt5.features.metadata.helpers.MetadataFormSnapshot
+import com.yvesds.vt5.features.metadata.helpers.TellingStarter
+import com.yvesds.vt5.features.metadata.helpers.WeatherDataFetcher
 import com.yvesds.vt5.features.opstart.usecases.TrektellenAuth
+import com.yvesds.vt5.features.recent.RecentSpeciesStore
 import com.yvesds.vt5.features.serverdata.model.DataSnapshot
 import com.yvesds.vt5.features.serverdata.model.ServerDataCache
 import com.yvesds.vt5.features.serverdata.model.ServerDataRepository
 import com.yvesds.vt5.features.soort.ui.SoortSelectieScherm
 import com.yvesds.vt5.features.telling.TellingSessionManager
 import com.yvesds.vt5.utils.SessionRemarksMarker
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -40,24 +43,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Metadata invoerscherm - REFACTORED with helper classes.
- * 
- * This screen now delegates to specialized helpers:
- * - MetadataFormManager: Form field management and validation
- * - WeatherDataFetcher: Weather API integration
- * - TellingStarter: Start telling API logic
- * 
- * Maintains all original functionality with cleaner architecture.
+ * Metadata invoerscherm in de VT5 Glassmorphic huisstijl.
+ *
+ * Delegeert naar:
+ * - [MetadataFormManager]: formuliervelden, glas-dropdowns, datum-/tijddialogen en snapshot
+ * - [WeatherDataFetcher]: actuele weer-API integratie en statusfeedback
+ * - [TellingStarter]: thread-safe start-envelop en Room shadow write
  */
 class MetadataScherm : AppCompatActivity() {
     companion object {
         private const val TAG = "MetadataScherm"
-        
-        /**
-         * Extra key for vervolgtelling: contains the eindtijd of the previous telling
-         * as epoch seconds string. When present, this will be used as the begintijd
-         * for the new telling, and the weather "Auto" button will be enabled.
-         */
+
         const val EXTRA_VERVOLG_BEGINTIJD_EPOCH = "EXTRA_VERVOLG_BEGINTIJD_EPOCH"
         const val EXTRA_PRESERVE_MASTER_CLIENT_SESSION = "EXTRA_PRESERVE_MASTER_CLIENT_SESSION"
     }
@@ -65,17 +61,16 @@ class MetadataScherm : AppCompatActivity() {
     private lateinit var binding: SchermMetadataBinding
     private var snapshot: DataSnapshot = DataSnapshot()
 
-    // Scope voor achtergrondtaken
-    private val uiScope = CoroutineScope(Job() + Dispatchers.Main)
     private var backgroundLoadJob: Job? = null
-    
-    // Track if weather fetch is in progress to prevent duplicate calls
-    private var isWeatherFetching = false
 
-    // SAF helper for alias manager access
+    // Guards tegen dubbele netwerk-/start-acties
+    private var hasAutoFetchedWeather = false
+    private var isWeatherFetching = false
+    private var isStartingTelling = false
+    private var isAiFetching = false
+
     private lateinit var saf: SaFStorageHelper
-    
-    // Helper managers
+
     private lateinit var formManager: MetadataFormManager
     private lateinit var weatherFetcher: WeatherDataFetcher
     private lateinit var tellingStarter: TellingStarter
@@ -87,9 +82,13 @@ class MetadataScherm : AppCompatActivity() {
     ) { result ->
         McRuntimePermissions.cachePermissionResults(this, result)
         val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-                result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (granted) onWeerAutoClicked()
-        else Toast.makeText(this, getString(R.string.metadata_error_location_denied), Toast.LENGTH_SHORT).show()
+            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            onWeerAutoClicked()
+        } else {
+            weatherFetcher.setWeatherErrorState(getString(R.string.meta_weer_status_handmatig))
+            Toast.makeText(this, getString(R.string.metadata_error_location_denied), Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -107,70 +106,70 @@ class MetadataScherm : AppCompatActivity() {
         }
         TellingSessionManager.clear()
 
-        // Initialize SAF helper
         saf = SaFStorageHelper(this)
-        
-        // Initialize helper managers
-        formManager = MetadataFormManager(this, binding)
+
+        formManager = MetadataFormManager(this, binding, lifecycleScope)
         weatherFetcher = WeatherDataFetcher(this, binding, formManager)
         val prefs = getSharedPreferences("vt5_prefs", MODE_PRIVATE)
-        tellingStarter = TellingStarter(this, binding, formManager, prefs)
+        tellingStarter = TellingStarter(this, prefs)
 
-        // geen keyboard voor datum/tijd
+        // Geen keyboard voor datum/tijd
         binding.etDatum.inputType = InputType.TYPE_NULL
         binding.etTijd.inputType = InputType.TYPE_NULL
 
-        // pickers + defaults
+        // Pickers + defaults
         formManager.initDateTimePickers()
         formManager.prefillCurrentDateTime()
         applySessionRemarksMarker()
-        
-        // Check for vervolgtelling: if begintijd is passed from previous telling,
-        // use it to preset the time field and ensure weather button is enabled
+
         handleVervolgtellingIntent()
+        updateSessionBadge()
 
         // Acties
+        binding.btnTerug.setOnClickListener { finish() }
         binding.btnVerder.setOnClickListener { onVerderClicked() }
         binding.btnAnnuleer.setOnClickListener { finish() }
         binding.btnWeerAuto.setOnClickListener { ensureLocationPermissionThenFetch() }
         binding.btnAiCurrentForecast.setOnClickListener { onAiCurrentForecastClicked() }
 
-        uiScope.launch {
+        lifecycleScope.launch {
             val enabled = AppDataStore.isAiEnabled(this@MetadataScherm)
-            binding.btnAiCurrentForecast.visibility = if (enabled) android.view.View.VISIBLE else android.view.View.GONE
+            binding.btnAiCurrentForecast.visibility = if (enabled) View.VISIBLE else View.GONE
         }
 
-        // Start het laden in stappen:
-        // 1. Eerst de essentiële codes (snel)
-        // 2. Later, terwijl de gebruiker bezig is, de rest van de data
+        // Start het laden in stappen (eerste auto-weer fetch gebeurt éénmalig zodra dropdowns klaar zijn)
         loadEssentialData()
+    }
 
-        // 3. Automatisch weer ophalen (zoals gevraagd)
-        uiScope.launch {
-            delay(800) // Wacht even tot de UI en data geladen zijn
-            ensureLocationPermissionThenFetch()
+    private fun updateSessionBadge() {
+        val isVervolg = !intent.getStringExtra(EXTRA_VERVOLG_BEGINTIJD_EPOCH).isNullOrBlank()
+        val isMc = MasterClientRuntimeStore.hasActiveRuntime()
+        val badgeRes = when {
+            isVervolg && isMc -> R.string.meta_badge_vervolg_mc
+            isVervolg -> R.string.meta_badge_vervolg
+            isMc -> R.string.meta_badge_master_client
+            else -> null
+        }
+        if (badgeRes != null) {
+            binding.tvSessionBadge.setText(badgeRes)
+            binding.tvSessionBadge.visibility = View.VISIBLE
+        } else {
+            binding.tvSessionBadge.visibility = View.GONE
         }
     }
-    
-    /**
-     * Handle vervolgtelling intent: if this activity was started from TellingScherm
-     * after a successful upload with "Vervolgtelling aanmaken", the begintijd
-     * of the previous telling's eindtijd will be preset.
-     */
+
     private fun handleVervolgtellingIntent() {
         val vervolgBegintijdEpoch = intent.getStringExtra(EXTRA_VERVOLG_BEGINTIJD_EPOCH)
         if (!vervolgBegintijdEpoch.isNullOrBlank()) {
             try {
                 val epochSeconds = vervolgBegintijdEpoch.toLongOrNull()
                 if (epochSeconds != null && epochSeconds > 0) {
-                    // Set the date/time fields to match the eindtijd of the previous telling
                     val date = java.util.Date(epochSeconds * 1000L)
                     val dateFmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
                     val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
                     binding.etDatum.setText(dateFmt.format(date))
                     binding.etTijd.setText(timeFmt.format(date))
-                    
-                    // Update formManager's startEpochSec to reflect this
+
                     formManager.startEpochSec = epochSeconds
                 }
             } catch (e: Exception) {
@@ -188,36 +187,23 @@ class MetadataScherm : AppCompatActivity() {
         }
     }
 
-    /**
-     * Eerste fase: laad alleen de noodzakelijke data voor het vullen van de dropdown menus
-     * Dit zorgt voor een veel snellere initiële lading
-     *
-     * OPTIMIZATION: Added progress feedback during minimal load
-     */
     private fun loadEssentialData() {
-        uiScope.launch {
+        lifecycleScope.launch {
             try {
-                // Check eerst of we al volledige data in cache hebben
                 val cachedData = ServerDataCache.getCachedOrNull()
                 if (cachedData?.hasMetadataEssentials() == true) {
                     snapshot = cachedData
                     initializeDropdowns()
-                    
-                    // Prefill Tellers field with user's fullname from checkuser.json
                     formManager.prefillTellersFromSnapshot(cachedData)
-
-                    // Start het laden van de volledige data in de achtergrond
+                    triggerInitialWeatherFetchOnce()
                     scheduleBackgroundLoading()
                     return@launch
                 }
 
-                // OPTIMIZATION: Detailed progress feedback during load
                 val progressDialog = ProgressDialogHelper.show(this@MetadataScherm, "Codes laden...")
                 try {
-                    // Laad de minimale data
                     val repo = ServerDataRepository(this@MetadataScherm)
 
-                    // Update progress: loading codes
                     withContext(Dispatchers.Main) {
                         ProgressDialogHelper.updateMessage(progressDialog, "Telposten laden...")
                     }
@@ -228,17 +214,15 @@ class MetadataScherm : AppCompatActivity() {
                     }
                     snapshot = minimal
 
-                    // Update progress: initializing UI
                     withContext(Dispatchers.Main) {
                         ProgressDialogHelper.updateMessage(progressDialog, "Interface voorbereiden...")
                         initializeDropdowns()
-                        ensureLocationPermissionThenFetch()
+                        triggerInitialWeatherFetchOnce()
                     }
 
-                    // Start het laden van de volledige data in de achtergrond
                     scheduleBackgroundLoading()
                 } finally {
-                    progressDialog.dismiss()
+                    ProgressDialogHelper.dismissSafely(progressDialog)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error loading essential data: ${e.message}")
@@ -247,41 +231,23 @@ class MetadataScherm : AppCompatActivity() {
         }
     }
 
-    /**
-     * Plant het laden van de volledige data in de achtergrond
-     * terwijl de gebruiker bezig is met het formulier in te vullen
-     *
-     * Performance: Gebruikt low-priority dispatcher en delay om UI responsiveness te behouden
-     *
-     * UPDATE: Laadt nu ook de alias index voor SoortSelectieScherm, zodat de complete
-     * soortenlijst (alle species uit site_species.json) beschikbaar is voor snelle toegang.
-     */
     private fun scheduleBackgroundLoading() {
-        // Cancel bestaande job als die er is
         backgroundLoadJob?.cancel()
 
-        // Start nieuwe job met vertraging om eerst de UI te laten renderen
-        backgroundLoadJob = uiScope.launch {
+        backgroundLoadJob = lifecycleScope.launch {
             try {
-                // Korte vertraging zodat de UI eerst kan renderen
                 delay(50)
 
-                // Haal volledige data als die er nog niet is
-                // Performance: gebruik IO dispatcher voor file I/O operaties
                 withContext(Dispatchers.IO) {
                     if (isActive) {
                         val fullData = ServerDataCache.getOrLoad(this@MetadataScherm)
                         if (isActive) {
                             withContext(Dispatchers.Main) {
                                 snapshot = fullData
-                                
-                                // Prefill Tellers field with user's fullname from checkuser.json
                                 formManager.prefillTellersFromSnapshot(fullData)
                             }
                         }
 
-                        // Also preload alias index for SoortSelectieScherm
-                        // This ensures the complete species list is ready
                         if (isActive) {
                             try {
                                 AliasManager.ensureIndexLoadedSuspend(this@MetadataScherm, saf)
@@ -293,14 +259,10 @@ class MetadataScherm : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Background data loading failed: ${e.message}")
-                // Geen toast hier, het is een achtergrondtaak die de gebruiker niet hoeft te storen
             }
         }
     }
 
-    /**
-     * Initialiseert de dropdowns met de beschikbare gegevens
-     */
     private fun initializeDropdowns() {
         formManager.bindTelpostDropdown(snapshot)
         formManager.bindWeatherDropdowns(snapshot)
@@ -308,23 +270,31 @@ class MetadataScherm : AppCompatActivity() {
 
     /* ---------- Permissie → weer auto ---------- */
 
+    private fun triggerInitialWeatherFetchOnce() {
+        if (hasAutoFetchedWeather) return
+        hasAutoFetchedWeather = true
+        ensureLocationPermissionThenFetch()
+    }
+
     private fun ensureLocationPermissionThenFetch() {
         if (weatherFetcher.hasLocationPermission()) {
             onWeerAutoClicked()
         } else {
-            requestLocationPerms.launch(arrayOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            ))
+            requestLocationPerms.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
         }
     }
 
     private fun onWeerAutoClicked() {
-        // Prevent duplicate weather fetch calls
         if (isWeatherFetching) return
         isWeatherFetching = true
-        
-        uiScope.launch {
+        weatherFetcher.setWeatherLoadingState()
+
+        lifecycleScope.launch {
             try {
                 val currentSnapshot = if (!snapshot.hasMetadataEssentials()) {
                     withContext(Dispatchers.IO) { ServerDataCache.getOrLoad(this@MetadataScherm) }
@@ -333,21 +303,23 @@ class MetadataScherm : AppCompatActivity() {
                 }
                 snapshot = currentSnapshot
 
-                // Get location first
                 val loc = com.yvesds.vt5.utils.weather.WeatherManager.getLastKnownLocation(this@MetadataScherm)
                 if (loc != null) {
-                    val (current, _) = weatherFetcher.fetchCurrentAndHourly(loc.latitude, loc.longitude)
-                    
+                    val current = weatherFetcher.fetchCurrentWeather(loc.latitude, loc.longitude)
+
                     if (current != null) {
                         weatherFetcher.applyWeatherToForm(current, currentSnapshot)
                     } else {
+                        weatherFetcher.setWeatherErrorState(getString(R.string.meta_weer_status_fout))
                         Toast.makeText(this@MetadataScherm, getString(R.string.metadata_error_weather_fetch), Toast.LENGTH_SHORT).show()
                     }
                 } else {
+                    weatherFetcher.setWeatherErrorState(getString(R.string.meta_weer_status_geen_locatie))
                     Toast.makeText(this@MetadataScherm, getString(R.string.metadata_error_no_location), Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error fetching weather: ${e.message}")
+                weatherFetcher.setWeatherErrorState(getString(R.string.meta_weer_status_fout))
                 Toast.makeText(
                     this@MetadataScherm,
                     getString(R.string.metadata_error_weather_fetch_short),
@@ -360,40 +332,52 @@ class MetadataScherm : AppCompatActivity() {
     }
 
     private fun onAiCurrentForecastClicked() {
-        uiScope.launch {
+        if (isAiFetching) return
+        isAiFetching = true
+        binding.btnAiCurrentForecast.isEnabled = false
+
+        lifecycleScope.launch {
             try {
                 val loc = com.yvesds.vt5.utils.weather.WeatherManager.getLastKnownLocation(this@MetadataScherm)
-                if (loc != null) {
-                    val cur = com.yvesds.vt5.utils.weather.WeatherManager.fetchCurrent(loc.latitude, loc.longitude)
-                    if (cur != null) {
-                        val selectedHour = try {
-                            val timeStr = binding.etTijd.text?.toString() ?: ""
-                            timeStr.substringBefore(':').toInt()
-                        } catch (_: Exception) { null }
-
-                        com.yvesds.vt5.ai.AiSuggestieFetcher.fetchAndShow(this@MetadataScherm, cur, hour = selectedHour)
-                    } else {
-                        Toast.makeText(this@MetadataScherm, "Kon weergegevens niet ophalen", Toast.LENGTH_SHORT).show()
-                    }
+                if (loc == null) {
+                    Toast.makeText(this@MetadataScherm, getString(R.string.metadata_error_no_location), Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val cur = com.yvesds.vt5.utils.weather.WeatherManager.fetchCurrent(loc.latitude, loc.longitude)
+                if (cur != null) {
+                    val selectedHour = weatherFetcher.parseHourFromText(binding.etTijd.text?.toString())
+                    com.yvesds.vt5.ai.AiSuggestieFetcher.fetchAndShow(this@MetadataScherm, cur, hour = selectedHour)
+                } else {
+                    Toast.makeText(this@MetadataScherm, getString(R.string.metadata_error_weather_fetch_short), Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Current AI failed: ${e.message}")
+                Log.e(TAG, "Current BSI forecast failed: ${e.message}")
+                Toast.makeText(this@MetadataScherm, getString(R.string.metadata_error_weather_fetch_short), Toast.LENGTH_SHORT).show()
+            } finally {
+                isAiFetching = false
+                binding.btnAiCurrentForecast.isEnabled = true
             }
         }
     }
 
-    /* Note: Date/time picker and dropdown methods moved to MetadataFormManager */
-
     /* ---------------- Verder → counts_save (header) → SoortSelectieScherm ---------------- */
 
     private fun onVerderClicked() {
+        if (isStartingTelling) return
+
+        // Bewaar eventuele wijzigingen in Teller(s) ook zonder eerst focus te verlaten
+        formManager.persistTellersNow()
+
         val telpostId = formManager.gekozenTelpostId
         if (telpostId.isNullOrBlank()) {
-            Toast.makeText(this, getString(R.string.metadata_error_no_telpost), Toast.LENGTH_SHORT).show()
+            val msg = getString(R.string.metadata_error_no_telpost)
+            binding.tilTelpost.error = msg
+            binding.rootScroll.smoothScrollTo(0, binding.cardTellingBasis.top)
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             return
         }
+        binding.tilTelpost.error = null
 
-        // Credentials ophalen
         val creds = TrektellenAuth.getSavedCredentials(this)
         val username = creds?.first
         val password = creds?.second
@@ -402,11 +386,11 @@ class MetadataScherm : AppCompatActivity() {
             return
         }
 
-        // Start directly in live mode (no dialog)
-        startTellingAndOpenSoortSelectie(telpostId, username = username, password = password)
+        // Thread-safe snapshot op Dispatchers.Main vóór de IO-upload start
+        val formSnapshot = formManager.captureSnapshot()
+        startTellingAndOpenSoortSelectie(telpostId, username = username, password = password, formSnapshot = formSnapshot)
     }
 
-    // Launcher voor SoortSelectieScherm (multi-select)
     private val soortSelectieLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { res ->
@@ -419,47 +403,44 @@ class MetadataScherm : AppCompatActivity() {
         }
     }
 
-    /**
-     * Start telling - REFACTORED to use TellingStarter helper.
-     * This now delegates the complex logic to TellingStarter.
-     */
-    private fun startTellingAndOpenSoortSelectie(telpostId: String, username: String, password: String) {
-        uiScope.launch {
+    private fun startTellingAndOpenSoortSelectie(
+        telpostId: String,
+        username: String,
+        password: String,
+        formSnapshot: MetadataFormSnapshot
+    ) {
+        isStartingTelling = true
+        binding.btnVerder.isEnabled = false
+
+        lifecycleScope.launch {
             try {
                 ProgressDialogHelper.withProgress(this@MetadataScherm, getString(R.string.metadata_preparing)) {
-                    // Forceer volledige load en vang specifieke fouten op
                     val fullSnapshot = try {
                         ServerDataCache.getOrLoad(this@MetadataScherm)
                     } catch (ex: IllegalStateException) {
                         withContext(Dispatchers.Main) {
-                            AlertDialog.Builder(this@MetadataScherm)
-                                .setTitle("Serverdata Incompleet")
-                                .setMessage("${ex.message}\n\nGa terug naar het installatiescherm en haal de serverdata opnieuw op.")
-                                .setPositiveButton(getString(R.string.dlg_ok), null)
-                                .show()
+                            showGlassErrorDialog(
+                                title = "Serverdata Incompleet",
+                                message = "${ex.message}\n\nGa terug naar het installatiescherm en haal de serverdata opnieuw op."
+                            )
                         }
                         return@withProgress
                     }
-                    
-                    // Start the telling via TellingStarter helper
-                    val result = tellingStarter.startTelling(telpostId, username, password, fullSnapshot)
-                    
+
+                    val result = tellingStarter.startTelling(telpostId, username, password, formSnapshot, fullSnapshot)
+
                     if (!result.success) {
-                        // Show error dialog
                         withContext(Dispatchers.Main) {
-                            AlertDialog.Builder(this@MetadataScherm)
-                                .setTitle(getString(R.string.metadata_error_start_failed_title))
-                                .setMessage(getString(R.string.metadata_error_start_failed_msg, result.errorMessage ?: "Unknown error"))
-                                .setPositiveButton(getString(R.string.dlg_ok), null)
-                                .show()
+                            showGlassErrorDialog(
+                                title = getString(R.string.metadata_error_start_failed_title),
+                                message = getString(R.string.metadata_error_start_failed_msg, result.errorMessage ?: "Unknown error")
+                            )
                         }
                         return@withProgress
                     }
-                    
-                    // Success! Record effective telpost for today's follow-up tellings
+
                     AppDataStore.recordTellingTelpost(this@MetadataScherm, telpostId)
 
-                    // Check if user configured to skip species selection screen (in Demo mode, species selection is ALWAYS active)
                     val isDemo = com.yvesds.vt5.core.secure.CredentialsStore(this@MetadataScherm).isDemoAccount()
                     val skipSpeciesSelection = if (isDemo) false else AppDataStore.getSkipSpeciesSelection(this@MetadataScherm)
 
@@ -524,35 +505,38 @@ class MetadataScherm : AppCompatActivity() {
                         Toast.LENGTH_LONG
                     ).show()
                 }
+            } finally {
+                isStartingTelling = false
+                binding.btnVerder.isEnabled = true
             }
         }
     }
 
-    /* Note: computeBeginEpochSec and parseOnlineIdFromResponse moved to TellingStarter helper */
-
-
+    private fun showGlassErrorDialog(title: String, message: String) {
+        val dlg = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(getString(R.string.dlg_ok), null)
+            .create()
+        dlg.setOnShowListener { DialogStyler.apply(dlg) }
+        dlg.show()
+    }
 
     override fun onDestroy() {
         if (preserveMasterClientSession && !preserveMasterClientSessionCommitted) {
             MasterClientRuntimeStore.clearAll()
         }
-        super.onDestroy()
-        // Annuleer alle achtergrondtaken
         backgroundLoadJob?.cancel()
+        super.onDestroy()
     }
-    
-    /**
-     * Handle new intent when activity is reused (FLAG_ACTIVITY_SINGLE_TOP).
-     * This is essential for vervolgtelling to work correctly when MetadataScherm
-     * is already in the back stack.
-     */
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         preserveMasterClientSession = intent.getBooleanExtra(EXTRA_PRESERVE_MASTER_CLIENT_SESSION, false) ||
             MasterClientRuntimeStore.hasActiveRuntime()
 
-        // Re-check for vervolgtelling intent data
         handleVervolgtellingIntent()
+        updateSessionBadge()
     }
 }

@@ -6,6 +6,8 @@ package com.yvesds.vt5.features.speech
  */
 class ColognePhonetic {
     companion object {
+        private val NON_ALPHA_REGEX = Regex("[^a-zäöüß\\s]")
+
         /**
          * Zet een woord om naar een fonetische code volgens het Keulen Phonetisch algoritme
          * met aanpassingen voor het Nederlands.
@@ -13,8 +15,7 @@ class ColognePhonetic {
         fun encode(input: String): String {
             if (input.isEmpty()) return ""
 
-            val text = input.lowercase()
-                .replace(Regex("[^a-zäöüß\\s]"), "")
+            val text = NON_ALPHA_REGEX.replace(input.lowercase(), "")
                 .replace("ä", "ae")
                 .replace("ö", "oe")
                 .replace("ü", "ue")
@@ -74,13 +75,9 @@ class ColognePhonetic {
         }
 
         /**
-         * Berekent de fonetische gelijkenis tussen twee strings
-         * (0.0 = totaal verschillend, 1.0 = identiek)
+         * Berekent de fonetische gelijkenis op reeds gecodeerde Cologne-strings.
          */
-        fun similarity(s1: String, s2: String): Double {
-            val p1 = encode(s1)
-            val p2 = encode(s2)
-
+        fun similarityEncoded(p1: String, p2: String): Double {
             if (p1.isEmpty() && p2.isEmpty()) return 1.0
             if (p1.isEmpty() || p2.isEmpty()) return 0.0
 
@@ -102,6 +99,14 @@ class ColognePhonetic {
             val firstLetterBonus = if (firstLetterMatch) 0.1 else 0.0
 
             return (baseScore - lenPenalty + firstLetterBonus).coerceIn(0.0, 1.0)
+        }
+
+        /**
+         * Berekent de fonetische gelijkenis tussen twee strings
+         * (0.0 = totaal verschillend, 1.0 = identiek)
+         */
+        fun similarity(s1: String, s2: String): Double {
+            return similarityEncoded(encode(s1), encode(s2))
         }
     }
 }

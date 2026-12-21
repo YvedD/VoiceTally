@@ -143,7 +143,22 @@ class TellingInitializer(
 
         val tiles = tilesIds ?: emptySet()
 
-        val siteAllowed = snapshot.speciesById.keys
+        val telpostId = TellingSessionManager.preselectState.value.telpostId
+        val telpostSiteSpecies = telpostId?.takeIf { it.isNotBlank() }
+            ?.let { snapshot.siteSpeciesBySite[it] }
+            ?.mapNotNull { item -> item.soortid.takeIf { id -> id.isNotBlank() && id in snapshot.speciesById } }
+            ?.toSet()
+            .orEmpty()
+        val allSiteSpecies = if (telpostSiteSpecies.isNotEmpty()) {
+            telpostSiteSpecies
+        } else {
+            snapshot.siteSpeciesBySite.values
+                .asSequence()
+                .flatten()
+                .mapNotNull { item -> item.soortid.takeIf { id -> id.isNotBlank() && id in snapshot.speciesById } }
+                .toSet()
+        }
+        val siteAllowed = allSiteSpecies.ifEmpty { snapshot.speciesById.keys }
 
         val recents = RecentSpeciesStore.getRecents(activity).map { it.first }.toSet()
 

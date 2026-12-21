@@ -1,338 +1,424 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/vt5_dark_gray"
-    android:orientation="vertical"
-    android:padding="32dp">
+    android:fitsSystemWindows="true">
 
-    <!-- Header -->
+    <com.yvesds.vt5.core.ui.AdaptiveBackdropView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        app:backdropBlurRadius="24dp"
+        app:backdropDimAlpha="0.24"
+        app:backdropSrc="@drawable/settings" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/vt5_glass_overlay_bg_strong" />
+
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:layout_marginBottom="24dp">
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="24dp">
 
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="BirdNET-GO Configuratie"
-            android:textSize="28sp"
-            android:textStyle="bold"
-            android:textColor="@android:color/white" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnTerug"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Terug"
-            android:minWidth="120dp" />
-    </LinearLayout>
-
-    <!-- Main Content: Two Column Layout -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:orientation="horizontal"
-        android:spacing="24dp">
-
-        <!-- LEFT COLUMN: Discovery & IP Presets -->
+        <!-- Header -->
         <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <!-- Auto-Discovery Section -->
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Netwerk &amp; IP Auto-Discovery"
-                android:textSize="18sp"
-                android:textStyle="bold"
-                android:textColor="@android:color/white"
-                android:layout_marginBottom="12dp" />
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnBirdNetAutoDiscover"
-                android:layout_width="match_parent"
+                android:id="@+id/btnTerug"
+                style="@style/Widget.VT5.Button.Outlined"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Scan Netwerk &amp; IP-adressen (Subnet Scan)"
-                android:layout_marginBottom="12dp" />
-
-            <ProgressBar
-                android:id="@+id/progressBirdNetDiscovery"
-                android:layout_width="match_parent"
-                android:layout_height="6dp"
-                android:visibility="gone"
-                android:layout_marginBottom="12dp"
-                style="?android:attr/progressBarStyleHorizontal" />
+                android:minWidth="52dp"
+                android:minHeight="46dp"
+                android:text="@string/instellingen_back_arrow"
+                android:textSize="20sp" />
 
             <TextView
-                android:id="@+id/tvBirdNetDiscoveryResults"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text=""
-                android:textSize="13sp"
-                android:textColor="#FFE0E0E0"
-                android:background="#22FFFFFF"
-                android:padding="8dp"
-                android:layout_marginBottom="8dp" />
+                android:layout_marginStart="16dp"
+                android:layout_weight="1"
+                android:text="BirdNET-GO Configuratie"
+                android:textColor="@color/vt5_glass_title_text"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
-            <ScrollView
-                android:layout_width="match_parent"
-                android:layout_height="140dp"
-                android:layout_marginBottom="8dp"
-                android:background="#22FFFFFF"
-                android:padding="8dp">
+        <!-- Two Column Glass Layout -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+
+            <!-- LEFT COLUMN: Discovery & IP Presets -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="10dp"
+                android:layout_weight="1"
+                app:cardBackgroundColor="@color/vt5_glass_card_bg"
+                app:cardCornerRadius="18dp"
+                app:cardElevation="2dp"
+                app:strokeColor="@color/vt5_glass_cyan_stroke"
+                app:strokeWidth="1.5dp">
 
                 <LinearLayout
-                    android:id="@+id/llDiscoveryList"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical" />
-            </ScrollView>
+                    android:layout_height="match_parent"
+                    android:orientation="vertical">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnApplyDiscoveryResult"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Pas Geselecteerde Server Toe"
-                android:enabled="false"
-                android:layout_marginBottom="16dp" />
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="2dp"
+                        android:background="@drawable/bg_vt5_glass_top_highlight" />
 
-            <!-- Quick IP Presets -->
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Snelle IP-Snelkoppelingen (Telpost Hotspots)"
-                android:textSize="15sp"
-                android:textStyle="bold"
-                android:textColor="#FF4CAF50"
-                android:layout_marginBottom="8dp" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:orientation="vertical"
+                        android:padding="18dp">
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="10dp"
+                            android:letterSpacing="0.08"
+                            android:text="NETWERK &amp; IP AUTO-DISCOVERY"
+                            android:textColor="@color/vt5_glass_cyan_bright"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnPresetBirdNetLocal"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="birdnet.local"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_marginEnd="4dp" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnBirdNetAutoDiscover"
+                            style="@style/Widget.VT5.Button"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="10dp"
+                            android:text="Scan Netwerk &amp; IP-adressen (Subnet Scan)"
+                            android:textAllCaps="false" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnPresetHotspot"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="192.168.43.1"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_marginEnd="4dp" />
+                        <ProgressBar
+                            android:id="@+id/progressBirdNetDiscovery"
+                            style="?android:attr/progressBarStyleHorizontal"
+                            android:layout_width="match_parent"
+                            android:layout_height="6dp"
+                            android:layout_marginBottom="10dp"
+                            android:visibility="gone" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnPresetPiAp"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="10.42.0.1"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_marginEnd="4dp" />
+                        <TextView
+                            android:id="@+id/tvBirdNetDiscoveryResults"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="8dp"
+                            android:background="@drawable/bg_vt5_glass_subpanel"
+                            android:padding="10dp"
+                            android:text=""
+                            android:textColor="@color/vt5_glass_subtitle_text"
+                            android:textSize="13sp" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnPresetLan"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="192.168.1.100"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
-            </LinearLayout>
+                        <ScrollView
+                            android:layout_width="match_parent"
+                            android:layout_height="140dp"
+                            android:layout_marginBottom="10dp"
+                            android:background="@drawable/bg_vt5_glass_subpanel"
+                            android:padding="8dp">
 
-            <!-- Recently Used IP Addresses -->
-            <TextView
-                android:id="@+id/tvHistoryHeader"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Eerder Gebruikte IP-adressen (Historie)"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:textColor="#FF64B5F6"
-                android:layout_marginTop="12dp"
-                android:visibility="gone" />
+                            <LinearLayout
+                                android:id="@+id/llDiscoveryList"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical" />
+                        </ScrollView>
 
-            <LinearLayout
-                android:id="@+id/llHistoryContainer"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:layout_marginTop="4dp" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnApplyDiscoveryResult"
+                            style="@style/Widget.VT5.Button.Outlined"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="14dp"
+                            android:enabled="false"
+                            android:text="Pas Geselecteerde Server Toe"
+                            android:textAllCaps="false" />
 
-        </LinearLayout>
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="8dp"
+                            android:text="Snelle IP-Snelkoppelingen (Telpost Hotspots)"
+                            android:textColor="@color/vt5_green"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
 
-        <!-- RIGHT COLUMN: Manual Config, Actions & Info -->
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:orientation="vertical">
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
 
-            <!-- Status Section -->
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Status"
-                android:textSize="18sp"
-                android:textStyle="bold"
-                android:textColor="@android:color/white"
-                android:layout_marginBottom="8dp" />
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnPresetBirdNetLocal"
+                                style="@style/Widget.VT5.Button.Outlined"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="1"
+                                android:minHeight="42dp"
+                                android:paddingHorizontal="4dp"
+                                android:text="birdnet.local"
+                                android:textAllCaps="false"
+                                android:textSize="11.5sp" />
 
-            <TextView
-                android:id="@+id/tvBirdNetStatus"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Niet geconfigureerd"
-                android:textSize="14sp"
-                android:textColor="#FFC0C0C0"
-                android:background="#22FFFFFF"
-                android:padding="12dp"
-                android:layout_marginBottom="16dp" />
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnPresetHotspot"
+                                style="@style/Widget.VT5.Button.Outlined"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="1"
+                                android:minHeight="42dp"
+                                android:paddingHorizontal="4dp"
+                                android:text="192.168.43.1"
+                                android:textAllCaps="false"
+                                android:textSize="11.5sp" />
 
-            <!-- Manual Configuration Section -->
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Handmatige Configuratie"
-                android:textSize="18sp"
-                android:textStyle="bold"
-                android:textColor="@android:color/white"
-                android:layout_marginBottom="8dp" />
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnPresetPiAp"
+                                style="@style/Widget.VT5.Button.Outlined"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="1"
+                                android:minHeight="42dp"
+                                android:paddingHorizontal="4dp"
+                                android:text="10.42.0.1"
+                                android:textAllCaps="false"
+                                android:textSize="11.5sp" />
 
-            <RadioGroup
-                android:id="@+id/rgBirdNetProtocol"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginBottom="8dp">
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnPresetLan"
+                                style="@style/Widget.VT5.Button.Outlined"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:minHeight="42dp"
+                                android:paddingHorizontal="4dp"
+                                android:text="192.168.1.100"
+                                android:textAllCaps="false"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
 
-                <RadioButton
-                    android:id="@+id/rbHttp"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="HTTP"
-                    android:textColor="@android:color/white"
-                    android:buttonTint="@android:color/white" />
+                        <TextView
+                            android:id="@+id/tvHistoryHeader"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="Eerder Gebruikte IP-adressen (Historie)"
+                            android:textColor="@color/vt5_glass_cyan_bright"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
 
-                <RadioButton
-                    android:id="@+id/rbHttps"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="HTTPS"
-                    android:textColor="@android:color/white"
-                    android:buttonTint="@android:color/white" />
-            </RadioGroup>
+                        <LinearLayout
+                            android:id="@+id/llHistoryContainer"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:orientation="vertical" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
-            <EditText
-                android:id="@+id/etBirdNetHost"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="bijv. 192.168.1.50, 192.168.43.1 of birdnet.local"
-                android:textSize="14sp"
-                android:textColor="@android:color/white"
-                android:textColorHint="#FF808080"
-                android:background="#22FFFFFF"
-                android:inputType="text"
-                android:padding="12dp"
-                android:layout_marginBottom="8dp" />
+            <!-- RIGHT COLUMN: Manual Config, Actions & Info -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                app:cardBackgroundColor="@color/vt5_glass_card_bg"
+                app:cardCornerRadius="18dp"
+                app:cardElevation="2dp"
+                app:strokeColor="@color/vt5_glass_cyan_stroke"
+                app:strokeWidth="1.5dp">
 
-            <NumberPicker
-                android:id="@+id/npBirdNetPort"
-                android:layout_width="match_parent"
-                android:layout_height="90dp"
-                android:layout_marginBottom="8dp" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Minimale Betrouwbaarheid Filter (%)"
-                android:textSize="13sp"
-                android:textColor="@android:color/white"
-                android:layout_marginBottom="4dp" />
-
-            <NumberPicker
-                android:id="@+id/npBirdNetMinConfidence"
-                android:layout_width="match_parent"
-                android:layout_height="90dp"
-                android:layout_marginBottom="8dp" />
-
-            <!-- Action Buttons -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginBottom="16dp">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnBirdNetTestConnection"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Testen"
-                    android:layout_marginEnd="8dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnBirdNetSave"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Opslaan"
-                    android:layout_marginEnd="8dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnBirdNetClear"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Wissen"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
-            </LinearLayout>
-
-            <!-- Information Section -->
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="ℹ Informatie &amp; Telpost Advies"
-                android:textSize="15sp"
-                android:textStyle="bold"
-                android:textColor="@android:color/white"
-                android:layout_marginBottom="8dp" />
-
-            <ScrollView
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1">
-
-                <TextView
+                <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Chrome op Android gebruikt een eigen mDNS-resolver, waardoor 'birdnet.local' in Chrome wel werkt, maar in Android apps niet.\n\nGebruik de knop 'Scan Netwerk &amp; IP-adressen' om direct het IP-adres van de Raspberry Pi te vinden op het netwerk of de hotspot. Zodra het IP-adres is ingesteld (bijv. 192.168.43.1 of 192.168.1.42), verbindt VoiceTally direct met BirdNET-GO."
-                    android:textSize="12sp"
-                    android:textColor="#FFB0B0B0"
-                    android:background="#22FFFFFF"
-                    android:padding="12dp" />
-            </ScrollView>
+                    android:layout_height="match_parent"
+                    android:orientation="vertical">
 
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="2dp"
+                        android:background="@drawable/bg_vt5_glass_top_highlight" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="6dp"
+                            android:letterSpacing="0.08"
+                            android:text="STATUS"
+                            android:textColor="@color/vt5_glass_cyan_bright"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvBirdNetStatus"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="14dp"
+                            android:background="@drawable/bg_vt5_glass_subpanel"
+                            android:padding="12dp"
+                            android:text="Niet geconfigureerd"
+                            android:textColor="@color/vt5_glass_title_text"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="6dp"
+                            android:letterSpacing="0.08"
+                            android:text="HANDMATIGE CONFIGURATIE"
+                            android:textColor="@color/vt5_glass_cyan_bright"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+
+                        <RadioGroup
+                            android:id="@+id/rgBirdNetProtocol"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="8dp"
+                            android:orientation="horizontal">
+
+                            <RadioButton
+                                android:id="@+id/rbHttp"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:buttonTint="@color/vt5_glass_cyan_bright"
+                                android:text="HTTP"
+                                android:textColor="@color/vt5_glass_title_text" />
+
+                            <RadioButton
+                                android:id="@+id/rbHttps"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:buttonTint="@color/vt5_glass_cyan_bright"
+                                android:text="HTTPS"
+                                android:textColor="@color/vt5_glass_title_text" />
+                        </RadioGroup>
+
+                        <EditText
+                            android:id="@+id/etBirdNetHost"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="8dp"
+                            android:background="@drawable/vt5_input_background"
+                            android:hint="bijv. 192.168.1.50, 192.168.43.1 of birdnet.local"
+                            android:inputType="text"
+                            android:padding="12dp"
+                            android:textColor="@color/vt5_glass_title_text"
+                            android:textColorHint="@color/vt5_glass_subtitle_text"
+                            android:textSize="14sp" />
+
+                        <NumberPicker
+                            android:id="@+id/npBirdNetPort"
+                            android:layout_width="match_parent"
+                            android:layout_height="90dp"
+                            android:layout_marginBottom="8dp" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="4dp"
+                            android:text="Minimale Betrouwbaarheid Filter (%)"
+                            android:textColor="@color/vt5_glass_subtitle_text"
+                            android:textSize="13sp" />
+
+                        <NumberPicker
+                            android:id="@+id/npBirdNetMinConfidence"
+                            android:layout_width="match_parent"
+                            android:layout_height="90dp"
+                            android:layout_marginBottom="10dp" />
+
+                        <!-- Action Buttons -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="12dp"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnBirdNetTestConnection"
+                                style="@style/Widget.VT5.Button.Outlined"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:text="Testen"
+                                android:textAllCaps="false" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnBirdNetSave"
+                                style="@style/Widget.Material3.Button"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/vt5_btn_glass_primary"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:minHeight="48dp"
+                                android:text="Opslaan"
+                                android:textAllCaps="false"
+                                android:textColor="@color/vt5_white"
+                                android:textStyle="bold"
+                                app:backgroundTint="@null" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnBirdNetClear"
+                                style="@style/Widget.VT5.Button.Outlined"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Wissen"
+                                android:textAllCaps="false"
+                                android:textColor="@color/vt5_red"
+                                app:strokeColor="@color/vt5_red" />
+                        </LinearLayout>
+
+                        <ScrollView
+                            android:layout_width="match_parent"
+                            android:layout_height="0dp"
+                            android:layout_weight="1">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_vt5_glass_subpanel"
+                                android:padding="12dp"
+                                android:text="Chrome op Android gebruikt een eigen mDNS-resolver, waardoor 'birdnet.local' in Chrome wel werkt, maar in Android apps niet.\n\nGebruik de knop 'Scan Netwerk &amp; IP-adressen' om direct het IP-adres van de Raspberry Pi te vinden op het netwerk of de hotspot. Zodra het IP-adres is ingesteld (bijv. 192.168.43.1 of 192.168.1.42), verbindt VoiceTally direct met BirdNET-GO."
+                                android:textColor="@color/vt5_glass_subtitle_text"
+                                android:textSize="12sp" />
+                        </ScrollView>
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
-
     </LinearLayout>
-
-</LinearLayout>
+</FrameLayout>

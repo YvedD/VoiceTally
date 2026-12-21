@@ -68,7 +68,10 @@ class SpeechRecognitionManager(private val activity: Activity) {
     }
 
     private var speechRecognizer: SpeechRecognizer? = null
+    @Volatile
     private var isListening = false
+    @Volatile
+    private var currentListeningState: ListeningState = ListeningState.IDLE
     @Volatile
     private var availableSpecies: Map<String, String> = HashMap()
     @Volatile
@@ -78,8 +81,10 @@ class SpeechRecognitionManager(private val activity: Activity) {
     private var phoneticIndex: PhoneticIndex? = null
     private val parsingBuffer = SpeechParsingBuffer()
 
+    @Volatile
     private var onSpeciesCountListener: ((soortId: String, name: String, count: Int) -> Unit)? = null
     private var onRawResultListener: ((rawText: String) -> Unit)? = null
+    @Volatile
     private var onHypothesesListener: ((List<Pair<String, Float>>, List<String>) -> Unit)? = null
     private var onListeningStateListener: ((ListeningState) -> Unit)? = null
     private var onErrorListener: ((errorCode: Int, message: String) -> Unit)? = null
@@ -150,9 +155,11 @@ class SpeechRecognitionManager(private val activity: Activity) {
             speechRecognizer?.setRecognitionListener(createRecognitionListener())
             startPartialUiPipeline()
 
-            // Start loading aliases in background; do not block initialize()
-            parsingScope.launch {
-                loadAliases()
+            // Start loading aliases alleen voor het legacy onSpeciesCountListener-pad
+            if (onHypothesesListener == null) {
+                parsingScope.launch {
+                    loadAliases()
+                }
             }
 
         } else {
@@ -161,6 +168,7 @@ class SpeechRecognitionManager(private val activity: Activity) {
     }
 
     suspend fun loadAliases(forceReload: Boolean = false) {
+        if (onHypothesesListener != null) return
         aliasesLoaded = if (forceReload) {
             aliasRepository.reloadAliasData()
         } else if (!aliasesLoaded) {
@@ -210,7 +218,7 @@ class SpeechRecognitionManager(private val activity: Activity) {
                 }
             } catch (_: Exception) {}
             isListening = false
-            onListeningStateListener?.invoke(ListeningState.IDLE)
+            notifyListeningState(ListeningState.IDLE)
         }
     }
 
@@ -230,13 +238,13 @@ class SpeechRecognitionManager(private val activity: Activity) {
                 currentParseJob = null
                 quickPartialParseJob?.cancel()
                 quickPartialParseJob = null
-                onListeningStateListener?.invoke(ListeningState.IDLE)
+                notifyListeningState(ListeningState.IDLE)
             }
         }
     }
 
     /**
-     * Immediate aggressive stop - use from UI for manual abort.
+     * Immediate aggressive stop - use from UI or Volume-Up escape when recognizer is stuck.
      */
     fun forceStopNow() {
         try {
@@ -246,15 +254,21 @@ class SpeechRecognitionManager(private val activity: Activity) {
             currentParseJob = null
             quickPartialParseJob?.cancel()
             quickPartialParseJob = null
+            synchronized(asrPartials) { asrPartials.clear() }
         } catch (ex: Exception) {
             Log.w(TAG, "forceStopNow failed: ${ex.message}", ex)
         } finally {
             isListening = false
-            onListeningStateListener?.invoke(ListeningState.IDLE)
+            notifyListeningState(ListeningState.IDLE)
         }
     }
 
     fun setAvailableSpecies(speciesMap: Map<String, String>) {
+        if (onHypothesesListener != null) {
+            speciesIndexBuildJob?.cancel()
+            speciesIndexBuildJob = null
+            return
+        }
         val snapshot = HashMap(speciesMap)
         speciesIndexBuildJob?.cancel()
         speciesIndexBuildJob = indexBuildScope.launch {
@@ -296,6 +310,9 @@ class SpeechRecognitionManager(private val activity: Activity) {
 
     fun setOnSpeciesCountListener(listener: (soortId: String, name: String, count: Int) -> Unit) {
         onSpeciesCountListener = listener
+        if (onHypothesesListener == null && !aliasesLoaded) {
+            parsingScope.launch { loadAliases() }
+        }
     }
 
     fun setOnRawResultListener(listener: (rawText: String) -> Unit) {
@@ -304,6 +321,8 @@ class SpeechRecognitionManager(private val activity: Activity) {
 
     fun setOnHypothesesListener(listener: (hypotheses: List<Pair<String, Float>>, partials: List<String>) -> Unit) {
         onHypothesesListener = listener
+        speciesIndexBuildJob?.cancel()
+        speciesIndexBuildJob = null
     }
 
     fun setOnListeningStateListener(listener: (ListeningState) -> Unit) {
@@ -315,6 +334,13 @@ class SpeechRecognitionManager(private val activity: Activity) {
     }
 
     fun isCurrentlyListening(): Boolean = isListening
+
+    fun getListeningState(): ListeningState = currentListeningState
+
+    private fun notifyListeningState(state: ListeningState) {
+        currentListeningState = state
+        onListeningStateListener?.invoke(state)
+    }
 
     fun destroy() {
         try {
@@ -360,11 +386,11 @@ class SpeechRecognitionManager(private val activity: Activity) {
     private fun createRecognitionListener(): RecognitionListener {
         return object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
-                onListeningStateListener?.invoke(ListeningState.READY)
+                notifyListeningState(ListeningState.READY)
             }
 
             override fun onBeginningOfSpeech() {
-                onListeningStateListener?.invoke(ListeningState.SPEAKING)
+                notifyListeningState(ListeningState.SPEAKING)
             }
 
             override fun onRmsChanged(rmsdB: Float) {
@@ -374,7 +400,7 @@ class SpeechRecognitionManager(private val activity: Activity) {
             override fun onBufferReceived(buffer: ByteArray?) {}
 
             override fun onEndOfSpeech() {
-                onListeningStateListener?.invoke(ListeningState.PROCESSING)
+                notifyListeningState(ListeningState.PROCESSING)
             }
 
             override fun onError(error: Int) {
@@ -395,7 +421,7 @@ class SpeechRecognitionManager(private val activity: Activity) {
                 quickPartialParseJob?.cancel()
                 quickPartialParseJob = null
                 synchronized(asrPartials) { asrPartials.clear() }
-                onListeningStateListener?.invoke(ListeningState.IDLE)
+                notifyListeningState(ListeningState.IDLE)
                 onErrorListener?.invoke(error, errorMessage)
             }
 
@@ -404,7 +430,9 @@ class SpeechRecognitionManager(private val activity: Activity) {
                 val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: emptyList()
                 if (matches.isNotEmpty()) {
                     val bestMatch = matches[0]
-                    parsingBuffer.add(bestMatch)
+                    if (onHypothesesListener == null) {
+                        parsingBuffer.add(bestMatch)
+                    }
                     onRawResultListener?.invoke(bestMatch)
 
                     val partialsCopy: List<String> = synchronized(asrPartials) {
@@ -446,11 +474,12 @@ class SpeechRecognitionManager(private val activity: Activity) {
                     quickPartialParseJob?.cancel()
                     quickPartialParseJob = null
                     currentParseJob?.cancel()
+                    currentParseJob = null
 
-                    currentParseJob = parsingScope.launch {
-                        val tStart = System.currentTimeMillis()
-                        try {
-                            if (onHypothesesListener == null) {
+                    if (onHypothesesListener == null) {
+                        currentParseJob = parsingScope.launch {
+                            val tStart = System.currentTimeMillis()
+                            try {
                                 val matchResult = SPECIES_COUNT_PATTERN.matcher(bestMatch)
                                 if (matchResult.find()) {
                                     val speciesNameRaw = matchResult.group(1)
@@ -502,21 +531,19 @@ class SpeechRecognitionManager(private val activity: Activity) {
                                         } else return@launch
                                     }
                                 }
-                            } else {
-                                // caller handles hypotheses
+                            } catch (ex: CancellationException) {
+                                // cancelled - ignore
+                            } catch (ex: Exception) {
+                                Log.w(TAG, "Background parsing failed: ${ex.message}", ex)
+                            } finally {
+                                val tEnd = System.currentTimeMillis()
                             }
-                        } catch (ex: CancellationException) {
-                            // cancelled - ignore
-                        } catch (ex: Exception) {
-                            Log.w(TAG, "Background parsing failed: ${ex.message}", ex)
-                        } finally {
-                            val tEnd = System.currentTimeMillis()
                         }
                     }
                 }
 
                 isListening = false
-                onListeningStateListener?.invoke(ListeningState.IDLE)
+                notifyListeningState(ListeningState.IDLE)
             }
 
             override fun onPartialResults(partialResults: Bundle?) {
