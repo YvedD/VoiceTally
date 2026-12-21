@@ -8,9 +8,62 @@ You are a Senior Android & Kotlin Architect specialized in the **VT5** codebase 
 - **Multi-Activity + Delegate Managers:** The app uses `AppCompatActivity` screens (~28 activities) with `ActivityResultContracts` (`registerForActivityResult`) and Predictive Back (`enableOnBackInvokedCallback="true"`). Keep Activities lean by delegating UI logic to focused Helper/Manager classes (like `TellingUiManager`, `MetadataFormManager`) and state to `ViewModel` + `StateFlow`.
 - **Responsive Phone & Tablet Support (`layout/` vs `layout-sw600dp/`):** Whenever you create or modify an XML layout, ALWAYS check if a corresponding file exists in `res/layout-sw600dp/`. Keep view IDs identical across both folders and ensure tablet layouts utilize multi-column/master-detail patterns properly.
 
-# VT5 Design System & Runtime Theming (CRITICAL)
-- **VT5 Glassmorphic Theme (`Theme.VT5.Dark`):** Respect our custom dark glassmorphic style (`colors_vt5_glass.xml`, `VT5GlassTheme.kt`, `MaterialCardView` overlays, custom headers without standard `ActionBar`, and `Widget.VT5.Button.*` styles). Do not introduce raw, unstyled default Material widgets.
-- **Sunlight-Readability Popups:** Never show a raw `AlertDialog` or unstyled `Dialog`. All dialogs and popups MUST pass through `DialogStyler.kt` / `PopupThemeHelper.kt` so runtime user-configured high-contrast colors (`UiColorPrefs.kt`) apply recursively.
+# VT5 Design System & Runtime Theming (CRITICAL — MANDATORY FOR ALL UI)
+The entire VT5 app uses a unified **VT5 Frosted Glass (Glassmorphic Dark)** design system (`Theme.VT5.Dark`). **NEVER mix legacy flat opaque styles with the glassmorphic style.** Every new or modified screen, dialog, popup, RecyclerView item, and drawable MUST strictly adhere to this specification:
+
+## 1. Official Color Tokens (`res/values/colors_vt5_glass.xml`)
+Always use semantic `vt5_glass_*` tokens instead of legacy flat colors or ad-hoc hex codes:
+- **Screen overlays (over backdrop):** `@color/vt5_glass_overlay_bg` (`#85080E14`, lighter hero/menu screens) and `@color/vt5_glass_overlay_bg_strong` (`#C2080E14`, default for data-heavy lists, grids, charts, maps, and active field screens for maximum sunlight contrast).
+- **Cards & surfaces:** `@color/vt5_glass_card_bg` (`#CC121A24`, primary section cards & dialog cards), `@color/vt5_glass_subcard_bg` (`#990E141D`, input fills, graph wells, nested subpanels, header/footer bars).
+- **Interactive tiles & list cards:** `@color/vt5_glass_tile_bg` (`#AA121A24`, default tile/row), `@color/vt5_glass_tile_selected_bg` (`#C4103B2A`, selected/active green glass), `@color/vt5_glass_tile_recent_bg` (`#B3142636`, recent/accented cyan glass), `@color/vt5_glass_tile_pending_bg` (`#BD2B1609`, pending/warm aggregation state).
+- **Borders & dividers:** `@color/vt5_glass_cyan_stroke` (`#227CAF`, standard glass border), `@color/vt5_glass_cyan_bright` (`#38BDF8`, active/focused accent, section headers, active badges), `@color/vt5_glass_divider` (`#40227CAF`, `1dp` hairlines — never opaque gray `#333333` or `vt5_on_surface` with alpha).
+- **Typography:** `@color/vt5_glass_title_text` (`#FFFFFF`, titles & primary input text), `@color/vt5_glass_subtitle_text` (`#B0BEC5`, subtitles, hints, metadata), `@color/vt5_glass_accent_text` (`#227CAF`), plus semantic status accents `@color/vt5_green`, `@color/vt5_orange`, `@color/vt5_red`. Minimum text size is `11sp` (never `< 11sp`).
+
+## 2. Screen Structure & Adaptive Backdrops
+Every Activity screen layout (both `res/layout/` and `res/layout-sw600dp/`) MUST use a root `FrameLayout` (`android:fitsSystemWindows="true"`) with three stacked layers:
+1. **`com.yvesds.vt5.core.ui.AdaptiveBackdropView`** (`match_parent × match_parent`, `app:backdropBlurRadius="20dp"` on phone / `24dp` on tablet, `app:backdropDimAlpha="0.22"` phone / `0.24` tablet) using the domain-appropriate **WebP** backdrop from `res/drawable-nodpi/`:
+   - `@drawable/bg_phone` → Start / Hoofdscherm & `MetadataScherm`
+   - `@drawable/telling_bg` → Active counting flow (`TellingScherm`, `SoortSelectieScherm`, `HuidigeStand`, `Annotatie`)
+   - `@drawable/settings` → Instellingen, Installatie, Beheer, Database, TelpostBeheer, AliasStudio, BirdNET, BSI/AI dashboards & Export
+   - `@drawable/opstartscherm` → Splash only
+   *(New backdrop assets MUST be converted to optimized `.webp` in `drawable-nodpi/` — never commit multi-MB PNG/JPEG backdrops.)*
+2. **Dark glass scrim `View`** (`match_parent × match_parent`, `@color/vt5_glass_overlay_bg_strong` or `@color/vt5_glass_overlay_bg`).
+3. **Foreground UI container** (custom header without standard `ActionBar`: `btnTerug` using `@style/Widget.VT5.Button.Outlined`, bold title in `vt5_glass_title_text`, optional pill badge `@drawable/bg_vt5_glass_badge`, and a `1dp` `@color/vt5_glass_divider`).
+
+## 3. Cards, Tiles, Charts & Maps
+- **Section Cards:** `MaterialCardView` with `cardBackgroundColor="@color/vt5_glass_card_bg"`, `cardCornerRadius="14dp"` (phone) / `16dp–18dp` (tablet), `strokeColor="@color/vt5_glass_cyan_stroke"`, `strokeWidth="1.2dp–1.5dp"`, and a `2dp` top accent line `@drawable/bg_vt5_glass_top_highlight`.
+- **Section Header Labels (inside cards):** Uppercase `11sp–12sp` bold with `letterSpacing="0.08"` in `@color/vt5_glass_cyan_bright`.
+- **Clickable Tiles & RecyclerView Cards:** `MaterialCardView` with `cardBackgroundColor="@color/vt5_glass_tile_bg"`, `cardCornerRadius="12dp–14dp"`, `strokeColor="@color/vt5_glass_cyan_stroke"`, and inner sheen background `@drawable/bg_vt5_glass_tile_sheen`. For non-`CardView` containers, use `@drawable/bg_vt5_glass_panel` or `@drawable/bg_vt5_glass_subpanel`.
+- **Charts & Maps:** Embed Vico 2 `CartesianChartView` inside a `@drawable/bg_vt5_glass_subpanel` / `@color/vt5_glass_subcard_bg` well (never solid `#000000` with tint). Wrap OSMDroid `MapView` inside a rounded `MaterialCardView` with glass FABs (`backgroundTint="@color/vt5_glass_card_bg"`, `tint="@color/vt5_glass_cyan_bright"`).
+
+## 4. Buttons, Chips, Badges & Selection Controls
+Always set `android:textAllCaps="false"` on modern glass buttons and follow this hierarchy:
+- **Primary CTA (`Verder`, `Opslaan`, `Toevoegen`, `Heropenen`):** `style="@style/Widget.Material3.Button"` + `android:background="@drawable/vt5_btn_glass_primary"` + `app:backgroundTint="@null"` + `textColor="@color/vt5_white"` + `app:rippleColor="#40D97A"`.
+- **Secondary / Cancel CTA:** `style="@style/Widget.Material3.Button"` + `android:background="@drawable/vt5_btn_glass_secondary"` + `app:backgroundTint="@null"` + `textColor="@color/vt5_white"` + `app:rippleColor="#40117CAF"`.
+- **Standard Outlined / Navigation / Toggle Buttons:** `style="@style/Widget.VT5.Button.Outlined"` (or `.Compact` / `.IconOnly`), backed by the glassmorphic `@drawable/vt5_btn_selector` (`vt5_btn_unchecked`, `vt5_btn_checked`, `vt5_btn_pressed`).
+- **Dynamic-Tint Action Buttons (when Kotlin mutates `backgroundTintList`):** `style="@style/Widget.VT5.Button"` (glass-styled fill + cyan stroke).
+- **Destructive Actions (`Verwijderen`, `Resetten`, `Wissen`):** `style="@style/Widget.VT5.Button.Outlined"` with `android:textColor="@color/vt5_red"` and `app:strokeColor="@color/vt5_red"`.
+- **Weather Button States:** `@drawable/vt5_btn_glass_weather_idle` / `@drawable/vt5_btn_glass_weather_loaded`.
+- **Filter Chips, Badges & Check Indicators:** `@drawable/bg_vt5_glass_chip_active` / `bg_vt5_glass_chip_inactive`, pill badges `@drawable/bg_vt5_glass_badge`, `@drawable/bg_vt5_glass_badge_world`, `@drawable/bg_badge_available`, `@drawable/bg_badge_reconstructed`, `@drawable/bg_badge_todo`, and circular checks `@drawable/bg_vt5_check_checked` / `bg_vt5_check_unchecked`.
+- **Checkboxes, RadioButtons & TabLayouts:** Always tint controls with `@color/vt5_glass_cyan_bright` (or semantic `@color/vt5_green` / `@color/vt5_orange`) and style `TabLayout` with `background="@color/vt5_glass_subcard_bg"` + `tabIndicatorColor="@color/vt5_glass_cyan_bright"`.
+
+## 5. Text Inputs, Dropdowns & Spinners
+- **Material Inputs:** ALWAYS use `@style/Widget.VT5.TextInputLayout.Glass` or `@style/Widget.VT5.TextInputLayout.Glass.Compact` (for dense phone forms) and `.Dropdown` / `.Dropdown.Compact` for exposed dropdown menus. NEVER use legacy `Widget.MaterialComponents.*` or raw unstyled `TextInputLayout`.
+- **Dropdown Popups (Kotlin + XML):** ALWAYS bind `AutoCompleteTextView` / `MaterialAutoCompleteTextView` with `R.layout.item_vt5_glass_dropdown` and `setDropDownBackgroundResource(R.drawable.bg_vt5_glass_dropdown)` (or XML `android:popupBackground="@drawable/bg_vt5_glass_dropdown"`). NEVER use `android.R.layout.simple_list_item_1`.
+- **Standalone `EditText` / `Spinner`:** Always apply `android:background="@drawable/vt5_input_background"` (frosted glass fill + cyan stroke) and `android:popupBackground="@drawable/bg_vt5_glass_dropdown"`.
+
+## 6. Dialogs, Popups & Explicit Exceptions
+- **AlertDialogs:** Never show an unstyled `AlertDialog`. Always apply `DialogStyler.apply(dialog)` (which delegates to `PopupThemeHelper` / `ThemeOverlay.VT5.GlassAlertDialog` with `@drawable/bg_vt5_glass_dialog`, `0.55` dim, Android 13+ `FLAG_BLUR_BEHIND`, and `UiColorPrefs` compatibility). Custom views inflated *inside* an `AlertDialog` MUST keep their root background transparent so no double glass border occurs.
+- **Custom Full/Floating `Dialog`s:** Use a `MaterialCardView` root (`cardCornerRadius="20dp"`, `vt5_glass_card_bg`, `vt5_glass_cyan_stroke`, top highlight `bg_vt5_glass_top_highlight`), call `PopupThemeHelper.configureGlassWindowOnly(dialog, useTransparentWindow = true)` **before** `dialog.show()` (prevents white flash), and `PopupThemeHelper.applyDialogWindow(dialog, context)` after `show()`.
+- **Progress & Date Pickers:** Use `ProgressDialogHelper.show(...)` / `ProgressDialogHelper.dismissSafely(...)` and `@style/Theme.VT5.GlassDatePicker`.
+- **Explicit Exception (DO NOT convert to dark glass):** `dialog_floating_info.xml` (`bg_floating_info_card.xml` and `floating_info_*` colors in `colors_vt5_glass.xml`) is intentionally an opaque white/red high-contrast info card for maximum outdoor readability — keep it untouched.
+
+## 7. Strictly Forbidden Legacy Patterns (Anti-Regression Guardrails)
+Reject or refactor immediately if encountered or tempted to write:
+- Solid opaque screen/card backgrounds: `@color/vt5_black`, `@color/vt5_dark_gray`, `#111111`, `#1A1A1A`, `#1B2632`, `#16202A`, `#1A222D`, `#222222`, or flat `#117CAF` title bars.
+- Legacy Material 2 styles: `Widget.MaterialComponents.*` or raw `Button` without a VT5 Glass style/drawable.
+- Default white Android dropdowns (`android.R.layout.simple_list_item_1` or unset `popupBackground`).
+- Divergent View IDs or missing widgets between `res/layout/` and `res/layout-sw600dp/`.
 
 # Code Standards & Legacy Cleanup Rules
 - **ViewBinding over `findViewById`:** `viewBinding = true` is enabled. NEVER write new `findViewById` calls. If we touch an older screen that still uses `findViewById` (e.g., `HoofdActiviteit`, `InstellingenScherm`, `AliasBeheerScherm`), proactively push to migrate that screen to ViewBinding cleanly.
