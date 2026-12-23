@@ -63,14 +63,14 @@ object AiEvaluator {
                 withContext(Dispatchers.Main) {
                     val sdf = SimpleDateFormat("dd MMMM yyyy", Locale("nl", "BE"))
                     AlertDialog.Builder(context)
-                        .setTitle("Analyse Voltooid")
-                        .setMessage("Het AI-verslag voor ${sdf.format(cal.time)} is opgeslagen in het archief.")
-                        .setPositiveButton("BEKIJK") { _, _ ->
+                        .setTitle(context.getString(com.yvesds.vt5.R.string.bsi_eval_complete_title))
+                        .setMessage(context.getString(com.yvesds.vt5.R.string.bsi_eval_complete_msg, sdf.format(cal.time)))
+                        .setPositiveButton(context.getString(com.yvesds.vt5.R.string.bsi_eval_btn_view)) { _, _ ->
                             val intent = Intent(context, AiReportDetailsActiviteit::class.java)
                             intent.putExtra("date_millis", cal.timeInMillis)
                             context.startActivity(intent)
                         }
-                        .setNegativeButton("SLUITEN", null)
+                        .setNegativeButton(context.getString(com.yvesds.vt5.R.string.sluiten).uppercase(), null)
                         .show()
                 }
             } catch (e: Exception) {

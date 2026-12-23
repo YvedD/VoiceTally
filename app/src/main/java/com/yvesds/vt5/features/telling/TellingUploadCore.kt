@@ -66,7 +66,7 @@ class TellingUploadCore(
                 lokaal_plus = record.lokaal_plus.ifBlank { "0" },
                 markeren = record.markeren.ifBlank { "0" },
                 markerenlokaal = record.markerenlokaal.ifBlank { "0" },
-                totaalaantal = record.totaalaantal.ifBlank { calculatedTotal },
+                totaalaantal = calculatedTotal,
                 richting = record.richting.orEmpty(),
                 richtingterug = record.richtingterug.orEmpty(),
                 sightingdirection = record.sightingdirection.orEmpty(),
@@ -155,9 +155,9 @@ class TellingUploadCore(
                     success = false,
                     skipped = true,
                     preparedEnvelope = request.preparedEnvelope,
-                    responseText = "Upload niet toegestaan voor gearchiveerde data.",
+                    responseText = context.getString(com.yvesds.vt5.R.string.telling_upload_archived_blocked),
                     effectiveOnlineId = request.preparedEnvelope.onlineid,
-                    errorMessage = "Deze data is gearchiveerd en mag niet worden geüpload."
+                    errorMessage = context.getString(com.yvesds.vt5.R.string.telling_upload_archived_blocked_detail)
                 )
             }
         }

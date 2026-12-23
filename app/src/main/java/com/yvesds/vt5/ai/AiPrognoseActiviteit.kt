@@ -50,7 +50,7 @@ class AiPrognoseActiviteit : AppCompatActivity() {
             finish(); return
         }
 
-        findViewById<TextView>(R.id.tvCondities).text = "Condities: ${data.weerBeschrijving}"
+        findViewById<TextView>(R.id.tvCondities).text = getString(R.string.bsi_conditions_line, data.weerBeschrijving)
         findViewById<View>(R.id.btnTerug).setOnClickListener { finish() }
 
         // Bind Telpost Info & Change Button
@@ -69,8 +69,8 @@ class AiPrognoseActiviteit : AppCompatActivity() {
             val closestDist = closestSite?.let { BsiClusterManager.calculateDistanceKm(userLat, userLon, it.latitude, it.longitude) }
 
             val rawSiteId = closestSite?.telpostid
-            val activeName = if (rawSiteId != null) snapshot?.sitesById?.get(rawSiteId)?.telpostnaam ?: rawSiteId else "Onbekend"
-            findViewById<TextView>(R.id.tvTelpostPrognoseInfo)?.text = "📍 $activeName (GPS Dichtstbijzijnde ${String.format(Locale.US, "%.1f", closestDist ?: 0.0)} km)"
+            val activeName = if (rawSiteId != null) snapshot?.sitesById?.get(rawSiteId)?.telpostnaam ?: rawSiteId else getString(R.string.bsi_feedback_unknown)
+            findViewById<TextView>(R.id.tvTelpostPrognoseInfo)?.text = getString(R.string.bsi_forecast_gps_nearest, activeName, String.format(Locale.US, "%.1f", closestDist ?: 0.0))
         }
 
         findViewById<com.google.android.material.button.MaterialButton>(R.id.btnChangeTelpostPrognose)?.setOnClickListener {
@@ -173,7 +173,7 @@ class AiPrognoseActiviteit : AppCompatActivity() {
         val clGraph = view.findViewById<View>(R.id.clGraphContainer)
         
         if (item.isPioneer && !item.pioneerLabel.isNullOrBlank()) {
-            view.findViewById<TextView>(R.id.tvGuild).text = "${item.guildName} • ${item.pioneerLabel}"
+            view.findViewById<TextView>(R.id.tvGuild).text = getString(R.string.bsi_guild_pioneer_format, item.guildName, item.pioneerLabel)
             val pioneerColor = if (item.pioneerLabel.contains("Late")) Color.parseColor("#80D8FF") else Color.parseColor("#A7FFEB")
             view.findViewById<com.google.android.material.card.MaterialCardView>(R.id.cardSuggestion)?.strokeColor = pioneerColor
             view.findViewById<com.google.android.material.card.MaterialCardView>(R.id.cardSuggestion)?.strokeWidth = 3
@@ -185,8 +185,8 @@ class AiPrognoseActiviteit : AppCompatActivity() {
         
         val norm = item.expectedIndex ?: 0f
         val normFmt = if (norm in 0.00001f..0.00999f) String.format(Locale.US, "%.4f", norm) else String.format(Locale.US, "%.2f", norm)
-        tvExpected.text = "BpH: $normFmt"
-        tvScientific.text = "BSI Kans: ${item.kans}% | Norm: $normFmt ex/h"
+        tvExpected.text = getString(R.string.bsi_bph_label, normFmt)
+        tvScientific.text = getString(R.string.bsi_scientific_chance_norm, item.kans, normFmt)
 
         // Foto
         if (!item.latinName.isNullOrBlank()) {
@@ -212,7 +212,7 @@ class AiPrognoseActiviteit : AppCompatActivity() {
             // Pieken
             val spring = calculatePeak(distDays.filter { it.day <= 166 })
             val autumn = calculatePeak(distDays.filter { it.day > 166 })
-            tvHistoric.text = "Historische Pieken: [$spring] [$autumn]"
+            tvHistoric.text = getString(R.string.bsi_historic_peaks, spring, autumn)
             tvHistoric.visibility = View.VISIBLE
         } else {
             clGraph.visibility = View.GONE; tvHistoric.visibility = View.GONE
@@ -222,7 +222,7 @@ class AiPrognoseActiviteit : AppCompatActivity() {
     }
 
     private fun calculatePeak(dayCounts: List<DayCountRowClean>): String {
-        if (dayCounts.isEmpty()) return "onbekend"
+        if (dayCounts.isEmpty()) return getString(R.string.bsi_peak_unknown)
         val maxRow = dayCounts.maxByOrNull { it.count } ?: return "onbekend"
         if (maxRow.count <= 0L) return "onbekend"
         val threshold = maxRow.count * 0.5

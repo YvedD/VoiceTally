@@ -54,7 +54,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="12dp"
                     android:layout_weight="1"
-                    android:text="BirdNET-GO Configuratie"
+                    android:text="@string/birdnet_config_title"
                     android:textColor="@color/vt5_glass_title_text"
                     android:textSize="19sp"
                     android:textStyle="bold" />
@@ -91,7 +91,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:letterSpacing="0.08"
-                            android:text="STATUS"
+                            android:text="@string/birdnet_section_status"
                             android:textColor="@color/vt5_glass_cyan_bright"
                             android:textSize="11.5sp"
                             android:textStyle="bold" />
@@ -103,7 +103,7 @@
                             android:layout_marginTop="8dp"
                             android:background="@drawable/bg_vt5_glass_subpanel"
                             android:padding="12dp"
-                            android:text="Niet geconfigureerd"
+                            android:text="@string/birdnet_status_not_configured"
                             android:textColor="@color/vt5_glass_title_text"
                             android:textSize="14sp" />
                     </LinearLayout>
@@ -131,7 +131,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:letterSpacing="0.08"
-                        android:text="NETWERK &amp; IP AUTO-DISCOVERY"
+                        android:text="@string/birdnet_section_discovery"
                         android:textColor="@color/vt5_glass_cyan_bright"
                         android:textSize="11.5sp"
                         android:textStyle="bold" />
@@ -142,7 +142,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Scan Netwerk &amp; IP-adressen (Subnet Scan)"
+                        android:text="@string/birdnet_btn_subnet_scan"
                         android:textAllCaps="false" />
 
                     <ProgressBar
@@ -178,7 +178,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:enabled="false"
-                        android:text="Pas Geselecteerde Server Toe"
+                        android:text="@string/birdnet_btn_apply_server"
                         android:textAllCaps="false" />
 
                     <!-- Quick IP Presets -->
@@ -186,7 +186,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
-                        android:text="Snelle IP-Snelkoppelingen (Telpost Hotspots)"
+                        android:text="@string/birdnet_quick_ip_label"
                         android:textColor="@color/vt5_green"
                         android:textSize="13sp"
                         android:textStyle="bold" />
@@ -253,7 +253,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
-                        android:text="Eerder Gebruikte IP-adressen (Historie)"
+                        android:text="@string/birdnet_recent_ip_label"
                         android:textColor="@color/vt5_glass_cyan_bright"
                         android:textSize="13sp"
                         android:textStyle="bold"
@@ -289,7 +289,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:letterSpacing="0.08"
-                        android:text="HANDMATIGE CONFIGURATIE"
+                        android:text="@string/birdnet_section_manual"
                         android:textColor="@color/vt5_glass_cyan_bright"
                         android:textSize="11.5sp"
                         android:textStyle="bold" />
@@ -298,7 +298,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Protocol"
+                        android:text="@string/birdnet_label_protocol"
                         android:textColor="@color/vt5_glass_subtitle_text"
                         android:textSize="13sp" />
 
@@ -332,7 +332,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Host / IP-adres"
+                        android:text="@string/birdnet_label_host"
                         android:textColor="@color/vt5_glass_subtitle_text"
                         android:textSize="13sp" />
 
@@ -342,7 +342,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:background="@drawable/vt5_input_background"
-                        android:hint="bijv. 192.168.1.50, 192.168.43.1 of birdnet.local"
+                        android:hint="@string/birdnet_hint_host"
                         android:inputType="text"
                         android:padding="12dp"
                         android:textColor="@color/vt5_glass_title_text"
@@ -353,7 +353,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Poort"
+                        android:text="@string/birdnet_label_port"
                         android:textColor="@color/vt5_glass_subtitle_text"
                         android:textSize="13sp" />
 
@@ -367,7 +367,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Minimale Betrouwbaarheid Filter (%)"
+                        android:text="@string/birdnet_label_min_confidence"
                         android:textColor="@color/vt5_glass_subtitle_text"
                         android:textSize="13sp" />
 
@@ -383,7 +383,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
-                        android:text="Verbinding Testen"
+                        android:text="@string/birdnet_btn_test_connection"
                         android:textAllCaps="false" />
 
                     <com.google.android.material.button.MaterialButton
@@ -396,7 +396,7 @@
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minHeight="48dp"
-                        android:text="Configuratie Opslaan"
+                        android:text="@string/birdnet_btn_save_config"
                         android:textAllCaps="false"
                         android:textColor="@color/vt5_white"
                         android:textStyle="bold"
@@ -408,7 +408,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Configuratie Wissen"
+                        android:text="@string/birdnet_btn_clear_config"
                         android:textAllCaps="false"
                         android:textColor="@color/vt5_red"
                         app:strokeColor="@color/vt5_red" />
@@ -422,7 +422,7 @@
                 android:layout_marginTop="4dp"
                 android:background="@drawable/bg_vt5_glass_subpanel"
                 android:padding="12dp"
-                android:text="Waarom werkt Chrome wel met 'birdnet.local' en de app niet?\n• Chrome heeft een eigen mDNS-resolver ingebouwd. Veel Android-toestellen ondersteunen geen .local domeinnamen in normale apps.\n\nOplossing op de telpost:\n1. Klik op 'Scan Netwerk &amp; IP-adressen'. De app scant nu automatisch alle IP-adressen (1..254) in je netwerk op zoek naar BirdNET-GO.\n2. Klik op het gevonden IP-adres (bijv. 192.168.1.42 of 192.168.43.1) om dit direct toe te passen.\n3. Als de Pi op een smartphone hotspot draait, is het IP-adres meestal 192.168.43.1 of 10.42.0.1.\n4. Sla de configuratie op en test de verbinding!"
+                android:text="@string/birdnet_mdns_help_phone"
                 android:textColor="@color/vt5_glass_subtitle_text"
                 android:textSize="12sp" />
 

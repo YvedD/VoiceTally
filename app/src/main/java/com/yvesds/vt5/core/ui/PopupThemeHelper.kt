@@ -106,7 +106,9 @@ object PopupThemeHelper {
     }
 
     private fun hasStandaloneGlassCard(dialog: AlertDialog): Boolean {
-        val customFrame = dialog.findViewById<FrameLayout>(android.R.id.custom) ?: return false
+        val customFrame = dialog.findViewById<FrameLayout>(androidx.appcompat.R.id.custom)
+            ?: dialog.findViewById(android.R.id.custom)
+            ?: return false
         if (customFrame.childCount == 0) return false
         return customFrame.getChildAt(0) is MaterialCardView
     }

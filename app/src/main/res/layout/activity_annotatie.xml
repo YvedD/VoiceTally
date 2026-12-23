@@ -685,7 +685,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="30dp"
                         android:padding="1dp"
-                        android:text="Schatting"
+                        android:text="@string/annotatie_estimate"
                         android:textSize="11sp" />
 
                     <CheckBox
@@ -694,7 +694,7 @@
                         android:layout_height="30dp"
                         android:layout_marginStart="12dp"
                         android:padding="1dp"
-                        android:text="Leeftijd niet te bepalen"
+                        android:text="@string/annotatie_age_undetermined"
                         android:textSize="11sp" />
                 </LinearLayout>
 
@@ -772,7 +772,7 @@
                             android:layout_height="40dp"
                             android:layout_margin="1dp"
                             android:contentDescription="@string/annotation_count_main"
-                            android:hint="0"
+                            android:hint="@string/dialog_default_zero"
                             android:inputType="number"
                             android:paddingStart="8dp"
                             android:paddingEnd="8dp"
@@ -801,7 +801,7 @@
                             android:layout_height="40dp"
                             android:layout_margin="1dp"
                             android:contentDescription="@string/annotation_count_return"
-                            android:hint="0"
+                            android:hint="@string/dialog_default_zero"
                             android:inputType="number"
                             android:paddingStart="8dp"
                             android:paddingEnd="8dp"
@@ -829,7 +829,7 @@
                             android:layout_height="40dp"
                             android:layout_margin="1dp"
                             android:contentDescription="@string/annotation_count_local"
-                            android:hint="0"
+                            android:hint="@string/dialog_default_zero"
                             android:inputType="number"
                             android:paddingStart="8dp"
                             android:paddingEnd="8dp"
@@ -848,7 +848,7 @@
                         <TextView
                             android:layout_width="120dp"
                             android:layout_height="wrap_content"
-                            android:text="Adult"
+                            android:text="@string/annotatie_adult"
                             android:textSize="16sp" />
 
                         <EditText
@@ -856,8 +856,8 @@
                             android:layout_width="100dp"
                             android:layout_height="40dp"
                             android:layout_margin="1dp"
-                            android:contentDescription="Adult count"
-                            android:hint="0"
+                            android:contentDescription="@string/annotatie_adult_count_desc"
+                            android:hint="@string/dialog_default_zero"
                             android:inputType="number"
                             android:paddingStart="8dp"
                             android:paddingEnd="8dp"
@@ -876,7 +876,7 @@
                         <TextView
                             android:layout_width="120dp"
                             android:layout_height="wrap_content"
-                            android:text="Niet-adult"
+                            android:text="@string/annotatie_non_adult"
                             android:textSize="16sp" />
 
                         <EditText
@@ -884,8 +884,8 @@
                             android:layout_width="100dp"
                             android:layout_height="40dp"
                             android:layout_margin="1dp"
-                            android:contentDescription="Niet-adult count"
-                            android:hint="0"
+                            android:contentDescription="@string/annotatie_non_adult_count_desc"
+                            android:hint="@string/dialog_default_zero"
                             android:inputType="number"
                             android:paddingStart="8dp"
                             android:paddingEnd="8dp"

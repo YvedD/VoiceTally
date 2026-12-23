@@ -50,7 +50,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Teldag Analyse"
+                android:text="@string/bsi_report_details_title"
                 android:textColor="@color/vt5_glass_title_text"
                 android:textSize="20sp"
                 android:textStyle="bold" />
@@ -104,7 +104,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:letterSpacing="0.08"
-                                android:text="HISTORISCHE CONDITIES"
+                                android:text="@string/bsi_report_details_conditions_title"
                                 android:textAllCaps="true"
                                 android:textColor="@color/vt5_green"
                                 android:textSize="11.5sp"

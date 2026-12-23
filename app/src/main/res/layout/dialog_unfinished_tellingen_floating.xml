@@ -35,7 +35,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="10dp"
                 android:layout_weight="1"
-                android:text="Onafgewerkte Tellingen Gevonden"
+                android:text="@string/unfinished_dialog_title"
                 android:textColor="@color/vt5_white"
                 android:textSize="18sp"
                 android:textStyle="bold" />
@@ -47,7 +47,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:layout_marginBottom="16dp"
-            android:text="Er staan nog niet-geüploade tellingen in het geheugen. Kies een telling om te hervatten:"
+            android:text="@string/unfinished_dialog_subtitle"
             android:textColor="@color/vt5_on_surface"
             android:textSize="13sp" />
 
@@ -69,7 +69,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="ALLES MARKEREN ALS AFGEWERKT &amp; NIEUWE STARTEN"
+            android:text="@string/unfinished_mark_all_and_start_new"
             android:textColor="#227CAF"
             android:textSize="11sp"
             android:textStyle="bold"

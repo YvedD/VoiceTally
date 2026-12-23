@@ -39,7 +39,7 @@
                 android:background="@drawable/bg_badge_todo"
                 android:paddingHorizontal="10dp"
                 android:paddingVertical="3dp"
-                android:text="TO-DO"
+                android:text="@string/bsi_report_badge_todo"
                 android:textColor="@color/vt5_white"
                 android:textSize="11sp"
                 android:textStyle="bold" />

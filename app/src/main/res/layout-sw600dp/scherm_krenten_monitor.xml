@@ -47,7 +47,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="20dp"
                 android:layout_weight="1"
-                android:text="Krenten Monitor (Expert Dashboard)"
+                android:text="@string/krenten_monitor_title_tablet"
                 android:textColor="@color/vt5_glass_title_text"
                 android:textSize="25sp"
                 android:textStyle="bold" />
@@ -62,7 +62,7 @@
                 android:insetBottom="0dp"
                 android:minHeight="52dp"
                 android:paddingHorizontal="22dp"
-                android:text="Instellingen opslaan"
+                android:text="@string/krenten_monitor_btn_save_tablet"
                 android:textAllCaps="false"
                 android:textColor="@color/vt5_white"
                 android:textSize="16sp"
@@ -84,7 +84,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:hint="Zoek soort…"
+                android:hint="@string/common_search_species_hint"
                 app:endIconMode="clear_text">
 
                 <com.google.android.material.textfield.TextInputEditText
@@ -102,7 +102,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="24dp"
-                android:text="Toon volledige soortenlijst"
+                android:text="@string/krenten_monitor_show_all_tablet"
                 android:textColor="@color/vt5_glass_title_text"
                 android:textSize="16sp" />
         </LinearLayout>

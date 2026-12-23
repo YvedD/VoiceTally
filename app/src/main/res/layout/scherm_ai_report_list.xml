@@ -46,7 +46,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
                 android:layout_weight="1"
-                android:text="Teldag Verslagen"
+                android:text="@string/bsi_report_list_title"
                 android:textColor="@color/vt5_glass_title_text"
                 android:textSize="20sp"
                 android:textStyle="bold" />
@@ -68,7 +68,7 @@
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:minHeight="48dp"
-            android:text="Reconstrueer alle ontbrekende verslagen"
+            android:text="@string/bsi_report_list_btn_reconstruct_all"
             android:textAllCaps="false"
             android:textColor="@color/vt5_white"
             android:textSize="13sp"

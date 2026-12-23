@@ -49,7 +49,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:minWidth="48dp"
-                    android:text="←"
+                    android:text="@string/instellingen_back_arrow"
                     android:textSize="18sp" />
 
                 <LinearLayout
@@ -63,7 +63,7 @@
                         android:id="@+id/tvTitel"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Trektellen Excel Export"
+                        android:text="@string/export_title"
                         android:textColor="@color/vt5_white"
                         android:textSize="22sp"
                         android:textStyle="bold" />
@@ -71,7 +71,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Automatische import van header- en data-bestanden"
+                        android:text="@string/export_subtitle"
                         android:textColor="#D0FFFFFF"
                         android:textSize="12sp" />
                 </LinearLayout>
@@ -84,7 +84,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
-                android:text="AUTHENTICATIE &amp; SESSIE"
+                android:text="@string/export_section_auth"
                 android:textColor="@color/vt5_white"
                 android:textSize="12sp"
                 android:textStyle="bold"
@@ -128,7 +128,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Opnieuw inloggen (Wis opgeslagen sessie)"
+                        android:text="@string/export_btn_relogin"
                         android:textSize="12sp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -140,7 +140,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
-                android:text="EXPORT PARAMETERS"
+                android:text="@string/export_section_params"
                 android:textColor="@color/vt5_white"
                 android:textSize="12sp"
                 android:textStyle="bold"
@@ -167,7 +167,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Selecteer Telpost:"
+                        android:text="@string/export_label_select_site"
                         android:textColor="#A0FFFFFF"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -192,7 +192,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Selecteer Jaartal:"
+                            android:text="@string/export_label_select_year"
                             android:textColor="#A0FFFFFF"
                             android:textSize="12sp"
                             android:textStyle="bold" />
@@ -200,7 +200,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Vroegste jaar: "
+                            android:text="@string/export_label_earliest_year"
                             android:textColor="#A0FFFFFF"
                             android:textSize="12sp" />
 
@@ -229,7 +229,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="16dp"
                         android:checked="true"
-                        android:text="Valideer binaire 'PK' Excel-handtekening"
+                        android:text="@string/export_cb_validate_pk"
                         android:textColor="@color/vt5_white"
                         android:textSize="13sp" />
 
@@ -240,7 +240,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:background="@drawable/vt5_btn_glass_primary"
-                        android:text="START BATCH DOWNLOAD"
+                        android:text="@string/export_btn_start_batch"
                         android:textColor="@color/vt5_white"
                         android:textSize="13sp"
                         android:textStyle="bold"
@@ -286,7 +286,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="RESULTAAT IMPORTSESSIE"
+                            android:text="@string/export_section_result"
                             android:textColor="#3DDC84"
                             android:textSize="13sp"
                             android:textStyle="bold" />

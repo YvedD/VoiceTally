@@ -46,7 +46,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:minWidth="48dp"
-                    android:text="←"
+                    android:text="@string/instellingen_back_arrow"
                     android:textSize="18sp" />
 
                 <ImageView
@@ -114,7 +114,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="Database status: 0 tellingen geladen"
+                        android:text="@string/bsi_dc_db_status_initial"
                         android:textColor="#A0FFFFFF"
                         android:textSize="12sp" />
 
@@ -147,7 +147,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
                 android:letterSpacing="0.08"
-                android:text="DE 4 BSI DATAPROCES STAPPEN"
+                android:text="@string/bsi_dc_section_steps"
                 android:textColor="@color/vt5_white"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -191,7 +191,7 @@
                             android:layout_marginStart="8dp"
                             android:background="?selectableItemBackgroundBorderless"
                             android:clickable="true"
-                            android:contentDescription="Info Stap 1"
+                            android:contentDescription="@string/bsi_dc_info_step1_desc"
                             android:focusable="true"
                             android:padding="4dp"
                             android:src="@drawable/ic_info_circle_exclamation"
@@ -204,7 +204,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Open Trektellen Export Downloader"
+                        android:text="@string/bsi_dc_btn_step1"
                         android:textSize="12sp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -248,7 +248,7 @@
                             android:layout_marginStart="8dp"
                             android:background="?selectableItemBackgroundBorderless"
                             android:clickable="true"
-                            android:contentDescription="Info Stap 2"
+                            android:contentDescription="@string/bsi_dc_info_step2_desc"
                             android:focusable="true"
                             android:padding="4dp"
                             android:src="@drawable/ic_info_circle_exclamation"
@@ -261,7 +261,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Start Excel Batch Import naar DB"
+                        android:text="@string/bsi_dc_btn_step2"
                         android:textSize="12sp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -305,7 +305,7 @@
                             android:layout_marginStart="8dp"
                             android:background="?selectableItemBackgroundBorderless"
                             android:clickable="true"
-                            android:contentDescription="Info Stap 3"
+                            android:contentDescription="@string/bsi_dc_info_step3_desc"
                             android:focusable="true"
                             android:padding="4dp"
                             android:src="@drawable/ic_info_circle_exclamation"
@@ -318,7 +318,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Weerdata Aanvullen via Yr.no"
+                        android:text="@string/bsi_dc_btn_step3"
                         android:textSize="12sp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -362,7 +362,7 @@
                             android:layout_marginStart="8dp"
                             android:background="?selectableItemBackgroundBorderless"
                             android:clickable="true"
-                            android:contentDescription="Info Stap 4"
+                            android:contentDescription="@string/bsi_dc_info_step4_desc"
                             android:focusable="true"
                             android:padding="4dp"
                             android:src="@drawable/ic_info_circle_exclamation"
@@ -375,7 +375,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="BSI Neuraal Netwerk Trainen"
+                        android:text="@string/bsi_dc_btn_step4"
                         android:textSize="12sp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -416,7 +416,7 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:letterSpacing="0.05"
-                            android:text="BIOLOGISCHE INTELLIGENTIE &amp; RESULTATEN"
+                            android:text="@string/bsi_dc_section_results"
                             android:textColor="@color/vt5_white"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -457,7 +457,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="3-Daagse Trekprognose"
+                                android:text="@string/bsi_dc_module_forecast"
                                 android:textSize="13sp" />
 
                             <ImageView
@@ -467,7 +467,7 @@
                                 android:layout_marginStart="8dp"
                                 android:background="?selectableItemBackgroundBorderless"
                                 android:clickable="true"
-                                android:contentDescription="Info Trekprognose"
+                                android:contentDescription="@string/bsi_dc_info_forecast_desc"
                                 android:focusable="true"
                                 android:padding="4dp"
                                 android:src="@drawable/ic_info_circle_exclamation"
@@ -488,7 +488,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="KrentenMonitor &amp; Fenologie"
+                                android:text="@string/bsi_dc_module_krenten"
                                 android:textSize="13sp" />
 
                             <ImageView
@@ -498,7 +498,7 @@
                                 android:layout_marginStart="8dp"
                                 android:background="?selectableItemBackgroundBorderless"
                                 android:clickable="true"
-                                android:contentDescription="Info KrentenMonitor"
+                                android:contentDescription="@string/bsi_dc_info_krenten_desc"
                                 android:focusable="true"
                                 android:padding="4dp"
                                 android:src="@drawable/ic_info_circle_exclamation"
@@ -519,7 +519,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Teldag Verslagen &amp; AI Analyses"
+                                android:text="@string/bsi_dc_module_reports"
                                 android:textSize="13sp" />
 
                             <ImageView
@@ -529,7 +529,7 @@
                                 android:layout_marginStart="8dp"
                                 android:background="?selectableItemBackgroundBorderless"
                                 android:clickable="true"
-                                android:contentDescription="Info Teldag Verslagen"
+                                android:contentDescription="@string/bsi_dc_info_reports_desc"
                                 android:focusable="true"
                                 android:padding="4dp"
                                 android:src="@drawable/ic_info_circle_exclamation"
@@ -550,7 +550,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Soortenanalyse &amp; Windrozen"
+                                android:text="@string/bsi_dc_module_species"
                                 android:textSize="13sp" />
 
                             <ImageView
@@ -560,7 +560,7 @@
                                 android:layout_marginStart="8dp"
                                 android:background="?selectableItemBackgroundBorderless"
                                 android:clickable="true"
-                                android:contentDescription="Info Soortenanalyse"
+                                android:contentDescription="@string/bsi_dc_info_species_desc"
                                 android:focusable="true"
                                 android:padding="4dp"
                                 android:src="@drawable/ic_info_circle_exclamation"
@@ -580,7 +580,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="AI-Historiek &amp; Auditlogs"
+                                android:text="@string/bsi_dc_module_logs"
                                 android:textSize="13sp" />
 
                             <ImageView
@@ -590,7 +590,7 @@
                                 android:layout_marginStart="8dp"
                                 android:background="?selectableItemBackgroundBorderless"
                                 android:clickable="true"
-                                android:contentDescription="Info AI Historiek"
+                                android:contentDescription="@string/bsi_dc_info_logs_desc"
                                 android:focusable="true"
                                 android:padding="4dp"
                                 android:src="@drawable/ic_info_circle_exclamation"

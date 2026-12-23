@@ -40,6 +40,8 @@ import com.yvesds.vt5.features.telling.TellingUploadFlags
 import com.yvesds.vt5.core.database.VoiceTallyDatabase
 import com.yvesds.vt5.core.database.entities.TellingHeader
 import com.yvesds.vt5.core.database.entities.Waarneming
+import com.yvesds.vt5.core.database.repository.HybridTellingRepository
+import com.yvesds.vt5.core.import.CsvImportPolicy
 import com.yvesds.vt5.core.database.ui.DatabaseBeheerScherm
 import com.yvesds.vt5.core.database.ui.DatabaseBeheerScherm.Companion.PREF_BATCH_IMPORT_ACTIVE
 import com.yvesds.vt5.core.database.ui.DatabaseTellingLijstActiviteit
@@ -195,10 +197,10 @@ class HoofdActiviteit : AppCompatActivity() {
             val aiLoaded = intent.getBooleanExtra("ai_model_loaded", false)
             val aiError = intent.getStringExtra("ai_model_error")
             if (aiLoaded) {
-                Toast.makeText(this, "AI-model geladen", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.hoofd_ai_model_loaded), Toast.LENGTH_SHORT).show()
             } else if (!aiError.isNullOrBlank()) {
                 val dlg = AlertDialog.Builder(this)
-                    .setTitle("AI-model fout")
+                    .setTitle(getString(R.string.hoofd_ai_model_error_title))
                     .setMessage(aiError)
                     .setPositiveButton(android.R.string.ok, null)
                     .show()
@@ -358,9 +360,15 @@ class HoofdActiviteit : AppCompatActivity() {
                 val filename = unsentDocFile?.name ?: unsentRawFile?.name ?: return@launch
 
                 val dlg = AlertDialog.Builder(this@HoofdActiviteit)
-                    .setTitle("Onverwachte crash gedetecteerd")
-                    .setMessage("VT5 is de vorige keer onverwacht afgesloten.\n\nWil je het foutdiagnose-logbestand ($filename) per e-mail verzenden naar ${if (targetEmail.isBlank()) "het gekozen e-mailadres" else targetEmail}?")
-                    .setPositiveButton("E-mailen") { _, _ ->
+                    .setTitle(getString(R.string.hoofd_crash_dialog_title))
+                    .setMessage(
+                        getString(
+                            R.string.hoofd_crash_dialog_message,
+                            filename,
+                            if (targetEmail.isBlank()) getString(R.string.hoofd_crash_default_email_label) else targetEmail
+                        )
+                    )
+                    .setPositiveButton(getString(R.string.common_email_action)) { _, _ ->
                         val sent = com.yvesds.vt5.core.opslag.ErrorLogEmailSender.sendErrorLogByEmail(
                             context = this@HoofdActiviteit,
                             targetEmail = targetEmail,
@@ -373,7 +381,7 @@ class HoofdActiviteit : AppCompatActivity() {
                             }
                         }
                     }
-                    .setNegativeButton("Nee", null)
+                    .setNegativeButton(getString(R.string.common_no), null)
                     .show()
                 DialogStyler.apply(dlg)
             } catch (ex: Exception) {
@@ -389,18 +397,13 @@ class HoofdActiviteit : AppCompatActivity() {
             try {
                 val db = VoiceTallyDatabase.getDatabase(this@HoofdActiviteit)
                 val unfinishedPairs = withContext(Dispatchers.IO) {
+                    com.yvesds.vt5.features.telling.TellingRecoveryManager(this@HoofdActiviteit)
+                        .scanAndRecoverAllUnfinishedSessions()
                     val dao = db.tellingDao()
-                    val allHeaders = dao.getAllHeaders()
-                    val result = mutableListOf<Pair<TellingHeader, List<Waarneming>>>()
-                    for (header in allHeaders) {
-                        val statusNorm = TellingStatus.normalize(header.status)
-                        val isSent = TellingUploadFlags.isSent(this@HoofdActiviteit, header.tellingid, header.onlineid)
-                        if (statusNorm != TellingStatus.GEUPLOAD && statusNorm != TellingStatus.GEARCHIVEERD && !isSent) {
-                            val records = dao.getWaarnemingenList(header.tellingid, header.onlineid)
-                            result.add(header to records)
-                        }
+                    val repo = HybridTellingRepository(this@HoofdActiviteit)
+                    repo.getUnfinishedHeaders().map { header ->
+                        header to dao.getWaarnemingenList(header.tellingid, header.onlineid)
                     }
-                    result.sortedByDescending { it.first.begintijd }
                 }
 
                 if (unfinishedPairs.isNotEmpty()) {
@@ -431,8 +434,13 @@ class HoofdActiviteit : AppCompatActivity() {
 
     private fun showUnfinishedTellingenFloatingDialog(
         unfinishedPairs: List<Pair<TellingHeader, List<Waarneming>>>,
-        button: View
+        button: View?,
+        startNewWhenEmptied: Boolean = true
     ) {
+        if (isFinishing || isDestroyed) {
+            button?.isEnabled = true
+            return
+        }
         val dialogView = layoutInflater.inflate(R.layout.dialog_unfinished_tellingen_floating, null)
         val dialog = AlertDialog.Builder(this)
             .setView(dialogView)
@@ -440,6 +448,7 @@ class HoofdActiviteit : AppCompatActivity() {
 
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
 
+        val tvFloatingSubtitle = dialogView.findViewById<TextView>(R.id.tvFloatingSubtitle)
         val container = dialogView.findViewById<LinearLayout>(R.id.containerFloatingCards)
         val btnMarkAllAndStartNew = dialogView.findViewById<MaterialButton>(R.id.btnMarkAllCompletedAndStartNew)
 
@@ -449,9 +458,17 @@ class HoofdActiviteit : AppCompatActivity() {
             container.removeAllViews()
             if (currentPairs.isEmpty()) {
                 dialog.dismiss()
-                button.isEnabled = true
-                startNewTellingFlow(button)
+                button?.isEnabled = true
+                if (startNewWhenEmptied && button != null) {
+                    startNewTellingFlow(button)
+                }
                 return
+            }
+
+            tvFloatingSubtitle?.text = if (currentPairs.size > 1) {
+                getString(R.string.unfinished_dialog_subtitle_multi, currentPairs.size)
+            } else {
+                getString(R.string.unfinished_dialog_subtitle)
             }
 
             refreshUnfinishedTellingenBadge()
@@ -469,38 +486,32 @@ class HoofdActiviteit : AppCompatActivity() {
 
                 val countRecords = records.size
                 val countBirds = records.sumOf { (it.aantal.toIntOrNull() ?: 0) + (it.aantalterug.toIntOrNull() ?: 0) }
-                val rawDate = header.begintijd.takeIf { it.isNotBlank() } ?: "Onbekende datum"
+                val rawDate = header.begintijd.takeIf { it.isNotBlank() } ?: getString(R.string.unfinished_card_unknown_date)
                 val formattedDate = com.yvesds.vt5.core.database.ui.SpeciesNameResolver.formatTimestamp(rawDate)
                 val dateText = if (formattedDate.isNotBlank()) formattedDate else rawDate
-                val telpostText = header.telpostid.ifBlank { "Telpost" }
+                val telpostText = header.telpostid.ifBlank { getString(R.string.unfinished_card_site_placeholder) }
 
-                tvTelpost.text = "📍 $telpostText"
-                tvDatumTijd.text = "📅 $dateText"
-                tvAantallen.text = "📊 $countRecords records ($countBirds vogels)"
+                tvTelpost.text = getString(R.string.unfinished_card_site_format, telpostText)
+                tvDatumTijd.text = getString(R.string.unfinished_card_date_format, dateText)
+                tvAantallen.text = getString(R.string.unfinished_card_counts_format, countRecords, countBirds)
 
                 btnHervatten.setOnClickListener {
                     dialog.dismiss()
-                    button.isEnabled = true
+                    button?.isEnabled = true
                     lifecycleScope.launch {
                         try {
-                            var freshRecords = withContext(Dispatchers.IO) {
-                                val db = VoiceTallyDatabase.getDatabase(this@HoofdActiviteit)
-                                db.tellingDao().getWaarnemingenList(header.tellingid, header.onlineid)
+                            val recovery = withContext(Dispatchers.IO) {
+                                com.yvesds.vt5.features.telling.TellingRecoveryManager(this@HoofdActiviteit)
+                                    .recoverTelling(header.tellingid, header.onlineid, includeFileBackups = true)
                             }
-                            if (freshRecords.isEmpty()) {
-                                val recovered = withContext(Dispatchers.IO) {
-                                    tryRecoverRecordsFromExportsInHoofd(header.tellingid, header.onlineid)
-                                }
-                                if (recovered.isNotEmpty()) {
-                                    freshRecords = withContext(Dispatchers.IO) {
-                                        val db = VoiceTallyDatabase.getDatabase(this@HoofdActiviteit)
-                                        db.tellingDao().getWaarnemingenList(header.tellingid, header.onlineid)
-                                    }
-                                }
+                            val effectiveHeader = recovery.header ?: header
+                            val freshRecords = withContext(Dispatchers.IO) {
+                                val db = VoiceTallyDatabase.getDatabase(this@HoofdActiviteit)
+                                db.tellingDao().getWaarnemingenList(effectiveHeader.tellingid, effectiveHeader.onlineid)
                             }
                             RoomTellingReopenLauncher.launch(
                                 activity = this@HoofdActiviteit,
-                                header = header,
+                                header = effectiveHeader,
                                 records = freshRecords,
                                 finishCurrent = false
                             )
@@ -519,22 +530,30 @@ class HoofdActiviteit : AppCompatActivity() {
                 }
 
                 btnAfgewerkt.setOnClickListener {
-                    lifecycleScope.launch {
-                        try {
-                            withContext(Dispatchers.IO) {
-                                val dao = VoiceTallyDatabase.getDatabase(this@HoofdActiviteit).tellingDao()
-                                val current = dao.getHeader(header.tellingid)
-                                if (current != null) {
-                                    dao.updateHeader(current.copy(status = TellingStatus.GEUPLOAD))
-                                    TellingUploadFlags.markSent(this@HoofdActiviteit, current.tellingid, current.onlineid)
+                    if (isFinishing || isDestroyed) return@setOnClickListener
+                    val confirmDlg = AlertDialog.Builder(this@HoofdActiviteit)
+                        .setTitle(getString(R.string.unfinished_mark_single_confirm_title))
+                        .setMessage(getString(R.string.unfinished_mark_single_confirm_msg, header.tellingid))
+                        .setPositiveButton(getString(R.string.common_yes)) { _, _ ->
+                            lifecycleScope.launch {
+                                try {
+                                    val marked = withContext(Dispatchers.IO) {
+                                        HybridTellingRepository(this@HoofdActiviteit)
+                                            .markTellingCompletedAndCleanup(header.tellingid)
+                                    }
+                                    if (marked) {
+                                        currentPairs.removeAll { it.first.tellingid == header.tellingid }
+                                        refreshUnfinishedTellingenBadge()
+                                        renderCards()
+                                    }
+                                } catch (ex: Exception) {
+                                    Log.e(TAG, "Marking header completed failed: ${ex.message}", ex)
                                 }
                             }
-                            currentPairs.removeAll { it.first.tellingid == header.tellingid }
-                            renderCards()
-                        } catch (ex: Exception) {
-                            Log.e(TAG, "Marking header completed failed: ${ex.message}", ex)
                         }
-                    }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                    DialogStyler.apply(confirmDlg)
                 }
 
                 container.addView(cardView)
@@ -542,172 +561,43 @@ class HoofdActiviteit : AppCompatActivity() {
         }
 
         btnMarkAllAndStartNew.setOnClickListener {
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) {
-                        val dao = VoiceTallyDatabase.getDatabase(this@HoofdActiviteit).tellingDao()
-                        for (pair in currentPairs) {
-                            val header = pair.first
-                            val current = dao.getHeader(header.tellingid)
-                            if (current != null) {
-                                dao.updateHeader(current.copy(status = TellingStatus.GEUPLOAD))
-                                TellingUploadFlags.markSent(this@HoofdActiviteit, current.tellingid, current.onlineid)
+            if (isFinishing || isDestroyed || currentPairs.isEmpty()) return@setOnClickListener
+            val count = currentPairs.size
+            val confirmAllDlg = AlertDialog.Builder(this@HoofdActiviteit)
+                .setTitle(getString(R.string.unfinished_mark_all_confirm_title, count))
+                .setMessage(getString(R.string.unfinished_mark_all_confirm_msg, count))
+                .setPositiveButton(getString(R.string.common_yes)) { _, _ ->
+                    lifecycleScope.launch {
+                        try {
+                            val idsToMark = currentPairs.map { it.first.tellingid }
+                            withContext(Dispatchers.IO) {
+                                val repo = HybridTellingRepository(this@HoofdActiviteit)
+                                idsToMark.forEach { tid ->
+                                    repo.markTellingCompletedAndCleanup(tid)
+                                }
                             }
+                            refreshUnfinishedTellingenBadge()
+                            dialog.dismiss()
+                            button?.isEnabled = true
+                            val startButton = button ?: findViewById(R.id.btnVerder)
+                            startNewTellingFlow(startButton)
+                        } catch (ex: Exception) {
+                            Log.e(TAG, "Marking all completed failed: ${ex.message}", ex)
                         }
                     }
-                    dialog.dismiss()
-                    button.isEnabled = true
-                    startNewTellingFlow(button)
-                } catch (ex: Exception) {
-                    Log.e(TAG, "Marking all completed failed: ${ex.message}", ex)
                 }
-            }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            DialogStyler.apply(confirmAllDlg)
         }
 
         dialog.setOnDismissListener {
-            button.isEnabled = true
+            button?.isEnabled = true
         }
 
         renderCards()
         dialog.show()
         DialogStyler.apply(dialog)
-    }
-
-    private suspend fun tryRecoverRecordsFromExportsInHoofd(targetTellingId: String, targetOnlineId: String): List<Waarneming> = withContext(Dispatchers.IO) {
-        val result = mutableListOf<Waarneming>()
-        try {
-            val safHelper = com.yvesds.vt5.core.opslag.SaFStorageHelper(this@HoofdActiviteit)
-            val exportsDir = safHelper.getExportsDirSuspend() ?: return@withContext emptyList()
-            val files = exportsDir.listFiles().filter { it.isFile }
-
-            val tidClean = targetTellingId.trim()
-            val oidClean = targetOnlineId.trim()
-            val dao = VoiceTallyDatabase.getDatabase(this@HoofdActiviteit).tellingDao()
-
-            for (file in files) {
-                val name = file.name ?: continue
-                if (!name.endsWith(".txt") && !name.endsWith(".json")) continue
-
-                val text = contentResolver.openInputStream(file.uri)?.use {
-                    it.bufferedReader(Charsets.UTF_8).readText()
-                } ?: continue
-
-                if (text.isBlank()) continue
-
-                var matchFound = false
-                if (tidClean.isNotBlank() && (text.contains("TellingId: $tidClean", ignoreCase = true) || text.contains("tellingid=$tidClean", ignoreCase = true))) {
-                    matchFound = true
-                }
-                if (!matchFound && oidClean.isNotBlank() && (text.contains("Onlineid: $oidClean", ignoreCase = true) || text.contains("onlineid=$oidClean", ignoreCase = true))) {
-                    matchFound = true
-                }
-
-                if (!matchFound) continue
-
-                val recordItem = parseTxtBackupRecordInHoofd(text) ?: continue
-                val tid = recordItem.tellingid.ifBlank { tidClean }
-                val oid = oidClean
-
-                var header = dao.getHeader(tid)
-                if (header == null && oid.isNotBlank()) header = dao.getHeader(oid)
-                if (header == null) {
-                    header = TellingHeader(
-                        tellingid = tid,
-                        onlineid = oid,
-                        telpostid = "Restored",
-                        begintijd = recordItem.tijdstip,
-                        status = TellingStatus.ACTIEF
-                    )
-                    dao.insertHeader(header)
-                }
-
-                val entity = Waarneming(
-                    idLocal = recordItem.idLocal,
-                    tellingid = tid,
-                    onlineid = oid,
-                    soortid = recordItem.soortid,
-                    aantal = recordItem.aantal,
-                    richting = recordItem.richting,
-                    aantalterug = recordItem.aantalterug,
-                    richtingterug = recordItem.richtingterug,
-                    sightingdirection = recordItem.sightingdirection,
-                    lokaal = recordItem.lokaal,
-                    geslacht = recordItem.geslacht,
-                    leeftijd = recordItem.leeftijd,
-                    kleed = recordItem.kleed,
-                    opmerkingen = recordItem.opmerkingen,
-                    tijdstip = recordItem.tijdstip
-                )
-                dao.insertWaarneming(entity)
-                result.add(entity)
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "tryRecoverRecordsFromExportsInHoofd error: ${e.message}", e)
-        }
-        return@withContext result
-    }
-
-    private fun parseTxtBackupRecordInHoofd(text: String): com.yvesds.vt5.net.ServerTellingDataItem? {
-        if (text.isBlank()) return null
-        val jsonParsed = runCatching {
-            com.yvesds.vt5.VT5App.json.decodeFromString(com.yvesds.vt5.net.ServerTellingDataItem.serializer(), text)
-        }.getOrNull()
-        if (jsonParsed != null && jsonParsed.idLocal.isNotBlank()) return jsonParsed
-
-        try {
-            var tellingId = ""
-            var onlineId = ""
-            var idLocal = ""
-            var soortId = ""
-            var aantal = "0"
-            var aantalterug = "0"
-            var timestamp = ""
-            var groupId = ""
-
-            val lines = text.lines()
-            for (line in lines) {
-                val trimmed = line.trim()
-                when {
-                    trimmed.startsWith("TellingId:", ignoreCase = true) -> tellingId = trimmed.substringAfter(":").trim()
-                    trimmed.startsWith("Onlineid:", ignoreCase = true) -> onlineId = trimmed.substringAfter(":").trim()
-                    trimmed.startsWith("IdLocal:", ignoreCase = true) -> idLocal = trimmed.substringAfter(":").trim()
-                    trimmed.startsWith("SoortId:", ignoreCase = true) -> soortId = trimmed.substringAfter(":").trim()
-                    trimmed.startsWith("Aantal:", ignoreCase = true) -> aantal = trimmed.substringAfter(":").trim()
-                    trimmed.startsWith("Aantal terug:", ignoreCase = true) -> aantalterug = trimmed.substringAfter(":").trim()
-                    trimmed.startsWith("Timestamp:", ignoreCase = true) -> timestamp = trimmed.substringAfter(":").trim()
-                    trimmed.startsWith("GroupId:", ignoreCase = true) -> groupId = trimmed.substringAfter(":").trim()
-                }
-            }
-
-            if (idLocal.isBlank() && text.contains("idLocal=")) {
-                idLocal = text.substringAfter("idLocal=").substringBefore(",").trim()
-            }
-            if (tellingId.isBlank() && text.contains("tellingid=")) {
-                tellingId = text.substringAfter("tellingid=").substringBefore(",").trim()
-            }
-            if (soortId.isBlank() && text.contains("soortid=")) {
-                soortId = text.substringAfter("soortid=").substringBefore(",").trim()
-            }
-            if (timestamp.isBlank() && text.contains("tijdstip=")) {
-                timestamp = text.substringAfter("tijdstip=").substringBefore(",").trim()
-            }
-            if (aantalterug.isBlank() && text.contains("aantalterug=")) {
-                aantalterug = text.substringAfter("aantalterug=").substringBefore(",").trim()
-            }
-
-            if (idLocal.isNotBlank() && (tellingId.isNotBlank() || onlineId.isNotBlank())) {
-                return com.yvesds.vt5.net.ServerTellingDataItem(
-                    idLocal = idLocal,
-                    tellingid = tellingId,
-                    soortid = soortId,
-                    aantal = aantal,
-                    aantalterug = aantalterug,
-                    tijdstip = timestamp,
-                    groupid = groupId.ifBlank { idLocal }
-                )
-            }
-        } catch (_: Exception) {}
-        return null
     }
 
     private fun startNewTellingFlow(button: View) {
@@ -737,20 +627,54 @@ class HoofdActiviteit : AppCompatActivity() {
                 val hasPending: Boolean
 
                 if (isHybrid) {
+                    val multiPairs = withContext(Dispatchers.IO) {
+                        com.yvesds.vt5.features.telling.TellingRecoveryManager(this@HoofdActiviteit)
+                            .scanAndRecoverAllUnfinishedSessions()
+                        val repo = HybridTellingRepository(this@HoofdActiviteit)
+                        val unfinishedHeaders = repo.getUnfinishedHeaders()
+                        if (unfinishedHeaders.size > 1) {
+                            val dao = VoiceTallyDatabase.getDatabase(this@HoofdActiviteit).tellingDao()
+                            unfinishedHeaders.map { h ->
+                                h to dao.getWaarnemingenList(h.tellingid, h.onlineid)
+                            }
+                        } else {
+                            emptyList()
+                        }
+                    }
+                    if (multiPairs.size > 1) {
+                        withContext(Dispatchers.Main) {
+                            if (!isFinishing && !isDestroyed) {
+                                pendingTellingDialogShown = true
+                                showUnfinishedTellingenFloatingDialog(
+                                    unfinishedPairs = multiPairs,
+                                    button = null,
+                                    startNewWhenEmptied = false
+                                )
+                            }
+                        }
+                        return@launch
+                    }
+
                     val prefs = getSharedPreferences("vt5_prefs", MODE_PRIVATE)
                     tellingId = prefs.getString("pref_telling_id", "") ?: ""
                     onlineId = prefs.getString("pref_online_id", "") ?: ""
-                    
+
                     if (tellingId.isBlank()) {
                         hasPending = false
                     } else {
                         val header = withContext(Dispatchers.IO) {
-                            VoiceTallyDatabase.getDatabase(this@HoofdActiviteit).tellingDao().getHeader(tellingId) 
+                            VoiceTallyDatabase.getDatabase(this@HoofdActiviteit).tellingDao().getHeader(tellingId)
                         }
-                        // Sessie is pending als status nog niet geupload is en er records zijn
-                        if (header != null && TellingStatus.isPendingUpload(header.status)) {
+                        // Sessie is pending als niet-geïmporteerd, status nog niet geupload is en er records zijn
+                        if (
+                            header != null &&
+                            !CsvImportPolicy.isUploadBlocked(header.status, header.bron) &&
+                            TellingStatus.isPendingUpload(header.status)
+                        ) {
+                            val effectiveOid = onlineId.ifBlank { header.onlineid }
                             val count = withContext(Dispatchers.IO) {
-                                VoiceTallyDatabase.getDatabase(this@HoofdActiviteit).tellingDao().getWaarnemingenList(tellingId).size 
+                                VoiceTallyDatabase.getDatabase(this@HoofdActiviteit).tellingDao()
+                                    .getWaarnemingenList(tellingId, effectiveOid).size
                             }
                             hasPending = count > 0
                         } else {
@@ -780,6 +704,9 @@ class HoofdActiviteit : AppCompatActivity() {
                         .setPositiveButton(getString(R.string.pending_telling_open)) { _, _ ->
                             val intent = Intent(this@HoofdActiviteit, TellingScherm::class.java)
                             intent.putExtra(TellingScherm.EXTRA_RESTORE_PENDING_TELLING, true)
+                            intent.putExtra(TellingScherm.EXTRA_RESTORE_TELLING_ID, tellingId)
+                            intent.putExtra(TellingScherm.EXTRA_RESTORE_ONLINE_ID, onlineId)
+                            intent.putExtra(TellingScherm.EXTRA_HISTORICAL_REOPEN, false)
                             startActivity(intent)
                         }
                         .setNegativeButton(getString(R.string.pending_telling_delete)) { _, _ ->
@@ -807,9 +734,11 @@ class HoofdActiviteit : AppCompatActivity() {
             envelopePersistence.clearSavedEnvelope()
             TellingUploadFlags.clearFlag(this@HoofdActiviteit, tellingId, onlineId)
 
-            // Database status bijwerken naar 'gearchiveerd'
+            // Database status bijwerken naar 'gearchiveerd' + pending_index opschonen
             if (!tellingId.isNullOrBlank()) {
                 withContext(Dispatchers.IO) {
+                    com.yvesds.vt5.features.telling.TellingRecoveryManager(this@HoofdActiviteit)
+                        .clearPendingIndexForTelling(tellingId)
                     val db = VoiceTallyDatabase.getDatabase(this@HoofdActiviteit)
                     val header = db.tellingDao().getHeader(tellingId)
                     if (header != null) {
@@ -1095,13 +1024,7 @@ class HoofdActiviteit : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val count = withContext(Dispatchers.IO) {
-                    val db = VoiceTallyDatabase.getDatabase(this@HoofdActiviteit)
-                    val allHeaders = db.tellingDao().getAllHeaders()
-                    allHeaders.count { header ->
-                        val statusNorm = TellingStatus.normalize(header.status)
-                        val isSent = TellingUploadFlags.isSent(this@HoofdActiviteit, header.tellingid, header.onlineid)
-                        statusNorm != TellingStatus.GEUPLOAD && statusNorm != TellingStatus.GEARCHIVEERD && !isSent
-                    }
+                    HybridTellingRepository(this@HoofdActiviteit).getUnfinishedHeaders().size
                 }
                 val badge = findViewById<TextView>(R.id.badgeUnfinishedTellingen)
                 if (count > 0) {
@@ -1178,17 +1101,17 @@ class HoofdActiviteit : AppCompatActivity() {
 
     private fun showAiPrerequisiteWarning() {
         val msg = if (!isDataEnriched && !isAiTrained) {
-            "De teldag verslagen kunnen nog niet geraadpleegd worden. U moet eerst de gegevens verrijken en de BSI trainen."
+            getString(R.string.hoofd_ai_prereq_both)
         } else if (!isDataEnriched) {
-            "De teldag verslagen kunnen nog niet geraadpleegd worden. U moet eerst de gegevens verrijken."
+            getString(R.string.hoofd_ai_prereq_enrich)
         } else {
-            "De teldag verslagen kunnen nog niet geraadpleegd worden. U moet eerst de BSI trainen."
+            getString(R.string.hoofd_ai_prereq_train)
         }
 
         val dlg = AlertDialog.Builder(this)
-            .setTitle("AI Actie Vereist")
+            .setTitle(getString(R.string.hoofd_ai_action_required_title))
             .setMessage(msg)
-            .setPositiveButton("OK", null)
+            .setPositiveButton(getString(R.string.dlg_ok), null)
             .show()
         DialogStyler.apply(dlg)
     }

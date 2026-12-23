@@ -54,19 +54,22 @@ object ErrorLogEmailSender {
                 if (!targetEmail.isNullOrBlank()) {
                     putExtra(Intent.EXTRA_EMAIL, arrayOf(targetEmail.trim()))
                 }
-                putExtra(Intent.EXTRA_SUBJECT, "[VT5 Foutdiagnose] Logbestand: $filename")
+                putExtra(Intent.EXTRA_SUBJECT, context.getString(com.yvesds.vt5.R.string.error_email_subject, filename))
                 putExtra(
                     Intent.EXTRA_TEXT,
-                    "In de bijlage vind je het geëxporteerde foutdiagnose-logbestand van VT5.\n\n" +
-                            "Bestand: $filename\n" +
-                            "Toestel: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\n" +
-                            "Android Versie: ${android.os.Build.VERSION.RELEASE}\n"
+                    context.getString(
+                        com.yvesds.vt5.R.string.error_email_body,
+                        filename,
+                        android.os.Build.MANUFACTURER,
+                        android.os.Build.MODEL,
+                        android.os.Build.VERSION.RELEASE
+                    )
                 )
                 putExtra(Intent.EXTRA_STREAM, fileUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
 
-            val chooser = Intent.createChooser(emailIntent, "Verzend foutdiagnose via e-mail...")
+            val chooser = Intent.createChooser(emailIntent, context.getString(com.yvesds.vt5.R.string.error_email_chooser))
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(chooser)
 

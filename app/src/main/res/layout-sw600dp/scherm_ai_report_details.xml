@@ -48,7 +48,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="20dp"
                 android:layout_weight="1"
-                android:text="BSI Teldag Analyse Dashboard"
+                android:text="@string/bsi_report_details_title_tablet"
                 android:textColor="@color/vt5_glass_title_text"
                 android:textSize="26sp"
                 android:textStyle="bold" />
@@ -103,7 +103,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:letterSpacing="0.08"
-                                android:text="WETENSCHAPPELIJKE CONTEXT &amp; CONDITIES"
+                                android:text="@string/bsi_report_details_conditions_title_tablet"
                                 android:textAllCaps="true"
                                 android:textColor="@color/vt5_green"
                                 android:textSize="13sp"

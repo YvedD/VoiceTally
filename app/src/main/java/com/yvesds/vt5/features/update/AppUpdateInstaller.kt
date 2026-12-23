@@ -247,7 +247,7 @@ class AppUpdateInstaller(private val activity: AppCompatActivity) {
             pendingAsset = null
             pendingOnFailure = null
             onFailure?.invoke()
-            Toast.makeText(activity, "Kan installatie-instellingen niet openen.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, activity.getString(R.string.install_error_open_settings), Toast.LENGTH_SHORT).show()
         }
     }
 

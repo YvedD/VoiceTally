@@ -38,7 +38,7 @@ class AiReportListActiviteit : AppCompatActivity() {
 
         lifecycleScope.launch {
             if (!com.yvesds.vt5.core.opslag.AppDataStore.isAiEnabled(this@AiReportListActiviteit)) {
-                android.widget.Toast.makeText(this@AiReportListActiviteit, "BSI / AI is uitgeschakeld in de Instellingen.", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this@AiReportListActiviteit, getString(R.string.bsi_disabled_toast), android.widget.Toast.LENGTH_SHORT).show()
                 finish()
             }
         }
@@ -75,7 +75,7 @@ class AiReportListActiviteit : AppCompatActivity() {
 
     private fun loadDays() {
         lifecycleScope.launch {
-            val progress = com.yvesds.vt5.core.ui.ProgressDialogHelper.show(this@AiReportListActiviteit, "Archief scannen...")
+            val progress = com.yvesds.vt5.core.ui.ProgressDialogHelper.show(this@AiReportListActiviteit, getString(R.string.bsi_report_list_scanning))
             
             withContext(Dispatchers.IO) {
                 // 1. Haal vederlichte metadata op
@@ -101,7 +101,7 @@ class AiReportListActiviteit : AppCompatActivity() {
                     if (year != currentYear) {
                         currentYear = year
                         withContext(Dispatchers.Main) {
-                            com.yvesds.vt5.core.ui.ProgressDialogHelper.updateMessage(progress, "Verwerken jaar $currentYear...")
+                            com.yvesds.vt5.core.ui.ProgressDialogHelper.updateMessage(progress, getString(R.string.bsi_report_list_processing_year, currentYear))
                         }
                     }
 
@@ -133,24 +133,24 @@ class AiReportListActiviteit : AppCompatActivity() {
 
     private fun showReconstructAllWarning() {
         AlertDialog.Builder(this)
-            .setTitle("Batch Analyse")
-            .setMessage("De app zal nu verslagen genereren voor alle openstaande dagen. Dit kan enige tijd duren.")
-            .setPositiveButton("START") { _, _ -> startBatchReconstruction() }
-            .setNegativeButton("ANNULEER", null)
+            .setTitle(getString(R.string.bsi_report_list_batch_title))
+            .setMessage(getString(R.string.bsi_report_list_batch_msg))
+            .setPositiveButton(getString(R.string.bsi_report_list_btn_start)) { _, _ -> startBatchReconstruction() }
+            .setNegativeButton(getString(R.string.dlg_cancel).uppercase(), null)
             .show()
     }
 
     private fun showDeleteConfirmation(item: DayItem) {
         AlertDialog.Builder(this)
-            .setTitle("Verslag Verwijderen")
-            .setMessage("Wilt u deze analyse wissen uit het archief?")
-            .setPositiveButton("WISSEN") { _, _ ->
+            .setTitle(getString(R.string.bsi_report_list_delete_title))
+            .setMessage(getString(R.string.bsi_report_list_delete_msg))
+            .setPositiveButton(getString(R.string.common_clear).uppercase()) { _, _ ->
                 lifecycleScope.launch(Dispatchers.IO) {
                     database.tellingDao().deleteDailyAnalysis(item.dateMillis / 1000)
                     withContext(Dispatchers.Main) { loadDays() }
                 }
             }
-            .setNegativeButton("ANNULEER", null)
+            .setNegativeButton(getString(R.string.dlg_cancel).uppercase(), null)
             .show()
     }
 
@@ -159,12 +159,12 @@ class AiReportListActiviteit : AppCompatActivity() {
         if (todoItems.isEmpty()) return
 
         lifecycleScope.launch {
-            val progress = com.yvesds.vt5.core.ui.ProgressDialogHelper.show(this@AiReportListActiviteit, "Batch Analyse...")
+            val progress = com.yvesds.vt5.core.ui.ProgressDialogHelper.show(this@AiReportListActiviteit, getString(R.string.bsi_report_list_batch_progress))
             withContext(Dispatchers.Default) {
                 todoItems.forEachIndexed { index, item ->
                     val dateStr = SimpleDateFormat("d MMMM yyyy", Locale("nl", "BE")).format(Date(item.dateMillis))
                     withContext(Dispatchers.Main) {
-                        com.yvesds.vt5.core.ui.ProgressDialogHelper.updateMessage(progress, "Bezig met (${index+1}/${todoItems.size}):\n$dateStr")
+                        com.yvesds.vt5.core.ui.ProgressDialogHelper.updateMessage(progress, getString(R.string.bsi_report_list_batch_item_progress, index + 1, todoItems.size, dateStr))
                     }
                     
                     AiEvaluator.reconstructAndSaveReport(this@AiReportListActiviteit, item.dateMillis)
@@ -180,7 +180,7 @@ class AiReportListActiviteit : AppCompatActivity() {
 
     private fun reconstructSingleDay(item: DayItem) {
         lifecycleScope.launch {
-            val progress = com.yvesds.vt5.core.ui.ProgressDialogHelper.show(this@AiReportListActiviteit, "Analyse uitvoeren...")
+            val progress = com.yvesds.vt5.core.ui.ProgressDialogHelper.show(this@AiReportListActiviteit, getString(R.string.bsi_report_list_single_progress))
             withContext(Dispatchers.Default) {
                 AiEvaluator.reconstructAndSaveReport(this@AiReportListActiviteit, item.dateMillis)
             }
@@ -217,13 +217,13 @@ class AiReportListActiviteit : AppCompatActivity() {
             
             when (item.status) {
                 "AVAILABLE" -> {
-                    holder.tvStatus.text = "BESCHIKBAAR"; holder.tvStatus.setBackgroundResource(R.drawable.bg_badge_available)
+                    holder.tvStatus.text = getString(R.string.bsi_report_badge_available); holder.tvStatus.setBackgroundResource(R.drawable.bg_badge_available)
                 }
                 "RECONSTRUCTED" -> {
-                    holder.tvStatus.text = "RECONSTRUCTIE"; holder.tvStatus.setBackgroundResource(R.drawable.bg_badge_reconstructed)
+                    holder.tvStatus.text = getString(R.string.bsi_report_badge_reconstructed); holder.tvStatus.setBackgroundResource(R.drawable.bg_badge_reconstructed)
                 }
                 else -> {
-                    holder.tvStatus.text = "TO-DO"; holder.tvStatus.setBackgroundResource(R.drawable.bg_badge_todo)
+                    holder.tvStatus.text = getString(R.string.bsi_report_badge_todo); holder.tvStatus.setBackgroundResource(R.drawable.bg_badge_todo)
                 }
             }
             holder.itemView.setOnClickListener { onClick(item) }

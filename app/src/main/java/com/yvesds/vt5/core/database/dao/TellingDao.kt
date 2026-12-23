@@ -19,14 +19,17 @@ data class SpeciesWindDatasetRow(
 
 @Dao
 interface TellingDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertHeader(header: TellingHeader)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertHeaders(headers: List<TellingHeader>)
 
     @Query("SELECT * FROM telling_headers WHERE tellingid = :tellingId")
     suspend fun getHeader(tellingId: String): TellingHeader?
+
+    @Query("SELECT * FROM telling_headers WHERE tellingid = :tellingId LIMIT 1")
+    fun getHeaderFlow(tellingId: String): Flow<TellingHeader?>
 
     @Query("SELECT * FROM telling_headers ORDER BY begintijd DESC")
     fun getAllHeadersFlow(): Flow<List<TellingHeader>>
@@ -66,7 +69,6 @@ interface TellingDao {
         WHERE tellingid = :tellingId 
            OR (:onlineId != '' AND tellingid = :onlineId)
            OR (:onlineId != '' AND onlineid = :onlineId)
-           OR (:tellingId != '' AND onlineid = :tellingId)
         ORDER BY CAST(tijdstip AS INTEGER) ASC, CAST(idLocal AS INTEGER) ASC
     """)
     fun getWaarnemingenFlow(tellingId: String, onlineId: String = ""): Flow<List<Waarneming>>
@@ -76,10 +78,22 @@ interface TellingDao {
         WHERE tellingid = :tellingId 
            OR (:onlineId != '' AND tellingid = :onlineId)
            OR (:onlineId != '' AND onlineid = :onlineId)
-           OR (:tellingId != '' AND onlineid = :tellingId)
         ORDER BY CAST(tijdstip AS INTEGER) ASC, CAST(idLocal AS INTEGER) ASC
     """)
     suspend fun getWaarnemingenList(tellingId: String, onlineId: String = ""): List<Waarneming>
+
+    @Query("""
+        SELECT * FROM waarnemingen
+        WHERE tellingid = :tellingId
+        ORDER BY CAST(tijdstip AS INTEGER) ASC, CAST(idLocal AS INTEGER) ASC
+    """)
+    suspend fun getWaarnemingenByTellingIdStrict(tellingId: String): List<Waarneming>
+
+    @Query("SELECT MAX(CAST(idLocal AS INTEGER)) FROM waarnemingen WHERE tellingid = :tellingId")
+    suspend fun getMaxNumericLocalId(tellingId: String): Long?
+
+    @Query("DELETE FROM waarnemingen WHERE idLocal = :idLocal AND tellingid = :tellingId")
+    suspend fun deleteWaarnemingByKey(idLocal: String, tellingId: String): Int
 
     @Query("SELECT * FROM waarnemingen WHERE soortid = :soortId ORDER BY tijdstip DESC")
     suspend fun getWaarnemingenBySoort(soortId: String): List<Waarneming>
@@ -110,6 +124,9 @@ interface TellingDao {
 
     @Query("DELETE FROM ai_logs")
     suspend fun clearAllAiLogs()
+
+    @Query("DELETE FROM ai_logs WHERE tellingid = :tellingId")
+    suspend fun deleteAiLogsForTelling(tellingId: String): Int
 
     @Query("SELECT COUNT(*) FROM ai_logs")
     suspend fun countAiLogs(): Int
@@ -276,6 +293,163 @@ interface TellingDao {
 
     @Query("SELECT MIN(52, (CAST(strftime('%j', datetime(CAST(h.begintijd AS INTEGER), 'unixepoch')) AS INTEGER) - 1) / 7 + 1) as week, COUNT(*) as count FROM telling_headers h WHERE h.telpostid = :siteId GROUP BY week ORDER BY week ASC")
     suspend fun getSessionCountsByWeekForSite(siteId: String): List<WeekCountRow>
+
+    @Query("""
+        SELECT MIN(52, (CAST(strftime('%j', datetime(startSec, 'unixepoch')) AS INTEGER) - 1) / 7 + 1) AS week,
+               SUM(birdTotal) AS count
+        FROM (
+            SELECT
+                CASE WHEN CAST(h.begintijd AS INTEGER) > 9999999999 THEN CAST(h.begintijd AS INTEGER) / 1000 ELSE CAST(h.begintijd AS INTEGER) END AS startSec,
+                (CAST(w.aantal AS INTEGER) + CAST(w.aantalterug AS INTEGER)) AS birdTotal
+            FROM waarnemingen w
+            INNER JOIN telling_headers h ON w.tellingid = h.tellingid
+            WHERE TRIM(h.telpostid) != '5177'
+              AND (:siteId IS NULL OR TRIM(h.telpostid) = :siteId)
+        )
+        WHERE startSec > 0
+          AND CAST(strftime('%Y', datetime(startSec, 'unixepoch')) AS INTEGER) IN (:years)
+        GROUP BY week
+        ORDER BY week ASC
+    """)
+    suspend fun getBirdCountsByWeekForYears(siteId: String?, years: List<Int>): List<WeekCountRow>
+
+    @Query("""
+        SELECT MIN(52, (CAST(strftime('%j', datetime(startSec, 'unixepoch')) AS INTEGER) - 1) / 7 + 1) AS week,
+               COUNT(*) AS count
+        FROM (
+            SELECT
+                CASE WHEN CAST(h.begintijd AS INTEGER) > 9999999999 THEN CAST(h.begintijd AS INTEGER) / 1000 ELSE CAST(h.begintijd AS INTEGER) END AS startSec
+            FROM telling_headers h
+            WHERE TRIM(h.telpostid) != '5177'
+              AND (:siteId IS NULL OR TRIM(h.telpostid) = :siteId)
+        )
+        WHERE startSec > 0
+          AND CAST(strftime('%Y', datetime(startSec, 'unixepoch')) AS INTEGER) IN (:years)
+        GROUP BY week
+        ORDER BY week ASC
+    """)
+    suspend fun getSessionCountsByWeekForYears(siteId: String?, years: List<Int>): List<WeekCountRow>
+
+    @Query("""
+        SELECT
+            year,
+            COUNT(*) AS sessionCount,
+            SUM(CASE WHEN endSec > startSec AND (endSec - startSec) BETWEEN 60 AND 72000 THEN 1 ELSE 0 END) AS validEffortSessionCount,
+            SUM(CASE WHEN endSec > startSec AND (endSec - startSec) BETWEEN 60 AND 72000 THEN (endSec - startSec) ELSE 0 END) AS totalValidEffortSeconds,
+            COUNT(DISTINCT countDay) AS countingDays
+        FROM (
+            SELECT
+                CASE WHEN CAST(h.begintijd AS INTEGER) > 9999999999 THEN CAST(h.begintijd AS INTEGER) / 1000 ELSE CAST(h.begintijd AS INTEGER) END AS startSec,
+                CASE WHEN CAST(h.eindtijd AS INTEGER) > 9999999999 THEN CAST(h.eindtijd AS INTEGER) / 1000 ELSE CAST(h.eindtijd AS INTEGER) END AS endSec,
+                strftime('%Y-%m-%d', datetime(CASE WHEN CAST(h.begintijd AS INTEGER) > 9999999999 THEN CAST(h.begintijd AS INTEGER) / 1000 ELSE CAST(h.begintijd AS INTEGER) END, 'unixepoch')) AS countDay,
+                CAST(strftime('%Y', datetime(CASE WHEN CAST(h.begintijd AS INTEGER) > 9999999999 THEN CAST(h.begintijd AS INTEGER) / 1000 ELSE CAST(h.begintijd AS INTEGER) END, 'unixepoch')) AS INTEGER) AS year
+            FROM telling_headers h
+            WHERE TRIM(h.telpostid) != '5177'
+              AND (:siteId IS NULL OR TRIM(h.telpostid) = :siteId)
+        )
+        WHERE startSec > 0 AND year BETWEEN 1950 AND 2100
+        GROUP BY year
+        ORDER BY year ASC
+    """)
+    suspend fun getSessionAndEffortByYear(siteId: String?): List<YearSessionEffortRow>
+
+    @Query("""
+        SELECT
+            year,
+            SUM(birdTotal) AS totalBirds,
+            SUM(CASE WHEN endSec > startSec AND (endSec - startSec) BETWEEN 60 AND 72000 THEN birdTotal ELSE 0 END) AS totalBirdsWithValidEffort
+        FROM (
+            SELECT
+                CASE WHEN CAST(h.begintijd AS INTEGER) > 9999999999 THEN CAST(h.begintijd AS INTEGER) / 1000 ELSE CAST(h.begintijd AS INTEGER) END AS startSec,
+                CASE WHEN CAST(h.eindtijd AS INTEGER) > 9999999999 THEN CAST(h.eindtijd AS INTEGER) / 1000 ELSE CAST(h.eindtijd AS INTEGER) END AS endSec,
+                strftime('%Y-%m-%d', datetime(CASE WHEN CAST(h.begintijd AS INTEGER) > 9999999999 THEN CAST(h.begintijd AS INTEGER) / 1000 ELSE CAST(h.begintijd AS INTEGER) END, 'unixepoch')) AS countDay,
+                CAST(strftime('%Y', datetime(CASE WHEN CAST(h.begintijd AS INTEGER) > 9999999999 THEN CAST(h.begintijd AS INTEGER) / 1000 ELSE CAST(h.begintijd AS INTEGER) END, 'unixepoch')) AS INTEGER) AS year,
+                (CAST(w.aantal AS INTEGER) + CAST(w.aantalterug AS INTEGER)) AS birdTotal
+            FROM waarnemingen w
+            INNER JOIN telling_headers h ON w.tellingid = h.tellingid
+            WHERE TRIM(h.telpostid) != '5177'
+              AND (:siteId IS NULL OR TRIM(h.telpostid) = :siteId)
+        )
+        WHERE startSec > 0 AND year BETWEEN 1950 AND 2100
+        GROUP BY year
+        ORDER BY year ASC
+    """)
+    suspend fun getBirdCountsByYear(siteId: String?): List<YearBirdCountRow>
+
+    @Query("""
+        SELECT
+            year,
+            COUNT(*) AS sessionCount,
+            SUM(CASE WHEN endSec > startSec AND (endSec - startSec) BETWEEN 60 AND 72000 THEN 1 ELSE 0 END) AS validEffortSessionCount,
+            SUM(CASE WHEN endSec > startSec AND (endSec - startSec) BETWEEN 60 AND 72000 THEN (endSec - startSec) ELSE 0 END) AS totalValidEffortSeconds,
+            COUNT(DISTINCT countDay) AS countingDays
+        FROM (
+            SELECT
+                CASE WHEN CAST(h.begintijd AS INTEGER) > 9999999999 THEN CAST(h.begintijd AS INTEGER) / 1000 ELSE CAST(h.begintijd AS INTEGER) END AS startSec,
+                CASE WHEN CAST(h.eindtijd AS INTEGER) > 9999999999 THEN CAST(h.eindtijd AS INTEGER) / 1000 ELSE CAST(h.eindtijd AS INTEGER) END AS endSec,
+                strftime('%Y-%m-%d', datetime(CASE WHEN CAST(h.begintijd AS INTEGER) > 9999999999 THEN CAST(h.begintijd AS INTEGER) / 1000 ELSE CAST(h.begintijd AS INTEGER) END, 'unixepoch')) AS countDay,
+                CAST(strftime('%Y', datetime(CASE WHEN CAST(h.begintijd AS INTEGER) > 9999999999 THEN CAST(h.begintijd AS INTEGER) / 1000 ELSE CAST(h.begintijd AS INTEGER) END, 'unixepoch')) AS INTEGER) AS year,
+                CAST(strftime('%m', datetime(CASE WHEN CAST(h.begintijd AS INTEGER) > 9999999999 THEN CAST(h.begintijd AS INTEGER) / 1000 ELSE CAST(h.begintijd AS INTEGER) END, 'unixepoch')) AS INTEGER) AS month
+            FROM telling_headers h
+            WHERE TRIM(h.telpostid) != '5177'
+              AND (:siteId IS NULL OR TRIM(h.telpostid) = :siteId)
+        )
+        WHERE startSec > 0 AND year BETWEEN 1950 AND 2100 AND month BETWEEN :minMonth AND :maxMonth
+        GROUP BY year
+        ORDER BY year ASC
+    """)
+    suspend fun getSessionAndEffortByYearAndSeason(
+        siteId: String?,
+        minMonth: Int,
+        maxMonth: Int,
+    ): List<YearSessionEffortRow>
+
+    @Query("""
+        SELECT
+            year,
+            SUM(birdTotal) AS totalBirds,
+            SUM(CASE WHEN endSec > startSec AND (endSec - startSec) BETWEEN 60 AND 72000 THEN birdTotal ELSE 0 END) AS totalBirdsWithValidEffort,
+            COUNT(DISTINCT CASE WHEN birdTotal > 0 THEN tellingid ELSE NULL END) AS presentSessionCount
+        FROM (
+            SELECT
+                w.tellingid AS tellingid,
+                CASE WHEN CAST(h.begintijd AS INTEGER) > 9999999999 THEN CAST(h.begintijd AS INTEGER) / 1000 ELSE CAST(h.begintijd AS INTEGER) END AS startSec,
+                CASE WHEN CAST(h.eindtijd AS INTEGER) > 9999999999 THEN CAST(h.eindtijd AS INTEGER) / 1000 ELSE CAST(h.eindtijd AS INTEGER) END AS endSec,
+                strftime('%Y-%m-%d', datetime(CASE WHEN CAST(h.begintijd AS INTEGER) > 9999999999 THEN CAST(h.begintijd AS INTEGER) / 1000 ELSE CAST(h.begintijd AS INTEGER) END, 'unixepoch')) AS countDay,
+                CAST(strftime('%Y', datetime(CASE WHEN CAST(h.begintijd AS INTEGER) > 9999999999 THEN CAST(h.begintijd AS INTEGER) / 1000 ELSE CAST(h.begintijd AS INTEGER) END, 'unixepoch')) AS INTEGER) AS year,
+                CAST(strftime('%m', datetime(CASE WHEN CAST(h.begintijd AS INTEGER) > 9999999999 THEN CAST(h.begintijd AS INTEGER) / 1000 ELSE CAST(h.begintijd AS INTEGER) END, 'unixepoch')) AS INTEGER) AS month,
+                (CAST(w.aantal AS INTEGER) + CAST(w.aantalterug AS INTEGER)) AS birdTotal
+            FROM waarnemingen w
+            INNER JOIN telling_headers h ON w.tellingid = h.tellingid
+            WHERE (:speciesId IS NULL OR TRIM(w.soortid) = :speciesId)
+              AND TRIM(h.telpostid) != '5177'
+              AND (:siteId IS NULL OR TRIM(h.telpostid) = :siteId)
+        )
+        WHERE startSec > 0 AND year BETWEEN 1950 AND 2100 AND month BETWEEN :minMonth AND :maxMonth
+        GROUP BY year
+        ORDER BY year ASC
+    """)
+    suspend fun getSpeciesStatsByYearAndSeason(
+        speciesId: String?,
+        siteId: String?,
+        minMonth: Int,
+        maxMonth: Int,
+    ): List<YearSpeciesStatsRow>
+
+    @Query("""
+        SELECT
+            TRIM(w.soortid) AS soortid,
+            SUM(CAST(w.aantal AS INTEGER) + CAST(w.aantalterug AS INTEGER)) AS totalBirds
+        FROM waarnemingen w
+        INNER JOIN telling_headers h ON w.tellingid = h.tellingid
+        WHERE TRIM(h.telpostid) != '5177'
+          AND (:siteId IS NULL OR TRIM(h.telpostid) = :siteId)
+          AND TRIM(w.soortid) != ''
+        GROUP BY TRIM(w.soortid)
+        HAVING totalBirds > 0
+        ORDER BY totalBirds DESC
+    """)
+    suspend fun getSpeciesSummaryForSite(siteId: String?): List<SiteSpeciesCountRow>
 
     @Query("SELECT UPPER(TRIM(h.windrichting)) as windrichting, MIN(52, (CAST(strftime('%j', datetime(CAST(h.begintijd AS INTEGER), 'unixepoch')) AS INTEGER) - 1) / 7 + 1) as week, SUM(CAST(w.aantal AS INTEGER)) as totalAantal, SUM(CAST(w.aantalterug AS INTEGER)) as totalTerug, AVG(CAST(NULLIF(h.windkracht, '') AS FLOAT)) as avgWindForce FROM waarnemingen w INNER JOIN telling_headers h ON w.tellingid = h.tellingid WHERE w.soortid = :speciesId AND (:siteId IS NULL OR h.telpostid = :siteId) AND (:year IS NULL OR strftime('%Y', datetime(CAST(h.begintijd AS INTEGER), 'unixepoch')) = :year) GROUP BY windrichting, week ORDER BY windrichting, week ASC")
     suspend fun getSpeciesWindStats(speciesId: String, siteId: String?, year: String?): List<SpeciesWindStatsRow>
@@ -524,6 +698,9 @@ interface TellingDao {
     @Query("DELETE FROM sync_logs")
     suspend fun clearSyncLogs()
 
+    @Query("DELETE FROM sync_logs WHERE tellingid = :tellingId")
+    suspend fun deleteSyncLogsForTelling(tellingId: String): Int
+
     @Query("SELECT COUNT(*) FROM sync_logs")
     suspend fun countSyncLogs(): Int
 
@@ -642,6 +819,32 @@ data class WaarnemingTotalsRow(
 data class WeekCountRow(
     val week: Int,
     val count: Long
+)
+
+data class YearSessionEffortRow(
+    val year: Int,
+    val sessionCount: Long,
+    val validEffortSessionCount: Long,
+    val totalValidEffortSeconds: Long,
+    val countingDays: Long
+)
+
+data class YearBirdCountRow(
+    val year: Int,
+    val totalBirds: Long,
+    val totalBirdsWithValidEffort: Long
+)
+
+data class YearSpeciesStatsRow(
+    val year: Int,
+    val totalBirds: Long,
+    val totalBirdsWithValidEffort: Long,
+    val presentSessionCount: Long,
+)
+
+data class SiteSpeciesCountRow(
+    val soortid: String,
+    val totalBirds: Long,
 )
 
 data class SpeciesWindStatsRow(

@@ -141,7 +141,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="8dp"
-                                android:text="Locatie: - "
+                                android:text="@string/telpost_beheer_coords_empty"
                                 android:textColor="@color/vt5_glass_cyan_bright"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
@@ -220,7 +220,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="10dp"
                                 android:checked="true"
-                                android:text="Toon regionale 35km-cluster (Zusterposten)"
+                                android:text="@string/telpost_beheer_show_cluster"
                                 android:textColor="@color/vt5_glass_title_text"
                                 app:buttonTint="@color/vt5_glass_cyan_bright" />
 
@@ -229,7 +229,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:checked="false"
-                                android:text="Override: Toon alle telposten"
+                                android:text="@string/telpost_beheer_override_all"
                                 android:textColor="@color/vt5_glass_title_text"
                                 app:buttonTint="@color/vt5_glass_cyan_bright" />
 
@@ -268,7 +268,7 @@
                                 android:layout_height="wrap_content"
                                 android:background="@drawable/bg_vt5_glass_subpanel"
                                 android:padding="12dp"
-                                android:text="De eerste telpost die u bewaart, wordt automatisch de 'hoofdtelpost' voor uw regionale 35km-cluster. Dit is cruciaal voor de nauwkeurigheid van de biologische data: weergegevens en trek-curves worden namelijk per cluster berekend, omdat lokale omstandigheden bepalend zijn voor de trek-intensiteit in uw regio."
+                                android:text="@string/telpost_beheer_cluster_explanation"
                                 android:textColor="@color/vt5_glass_subtitle_text"
                                 android:textSize="12.5sp"
                                 android:textStyle="italic" />

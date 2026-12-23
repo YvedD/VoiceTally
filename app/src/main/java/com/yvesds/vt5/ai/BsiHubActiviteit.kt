@@ -38,7 +38,7 @@ class BsiHubActiviteit : AppCompatActivity() {
 
         lifecycleScope.launch {
             if (!AppDataStore.isAiEnabled(this@BsiHubActiviteit)) {
-                android.widget.Toast.makeText(this@BsiHubActiviteit, "BSI / AI is momenteel uitgeschakeld in de Instellingen.", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this@BsiHubActiviteit, getString(R.string.bsi_disabled_currently_toast), android.widget.Toast.LENGTH_SHORT).show()
                 finish()
                 return@launch
             }
@@ -72,7 +72,7 @@ class BsiHubActiviteit : AppCompatActivity() {
                 context = this,
                 title = getString(R.string.bsi_info_datacentrum_title),
                 bodyText = getString(R.string.bsi_info_datacentrum_body),
-                closeButtonText = "Sluiten"
+                closeButtonText = getString(R.string.sluiten)
             )
         }
 

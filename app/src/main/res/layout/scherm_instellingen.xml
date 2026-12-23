@@ -70,7 +70,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Voor jouw manier van tellen"
+                        android:text="@string/instellingen_subtitle"
                         android:textColor="#D0FFFFFF"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -83,7 +83,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
-                android:text="TELLEN"
+                android:text="@string/instellingen_cat_counting"
                 android:textColor="@color/vt5_white"
                 android:textSize="13sp"
                 android:textStyle="bold"
@@ -131,14 +131,14 @@
                                 <TextView
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Telpost en teltype"
+                                    android:text="@string/instellingen_site_type_title"
                                     android:textColor="@color/vt5_white"
                                     android:textSize="16sp"
                                     android:textStyle="bold" />
                                 <TextView
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Standaard voor een nieuwe telling"
+                                    android:text="@string/instellingen_site_type_subtitle"
                                     android:textColor="#B0FFFFFF"
                                     android:textSize="13sp" />
                             </LinearLayout>
@@ -163,7 +163,7 @@
                             <TextView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="Standaard Telpost"
+                                android:text="@string/instellingen_default_site_label"
                                 android:textColor="@color/vt5_on_surface"
                                 android:textSize="14sp"
                                 android:textStyle="bold" />
@@ -178,7 +178,7 @@
                             <TextView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="Standaard Type Telling"
+                                android:text="@string/instellingen_default_count_type_label"
                                 android:textColor="@color/vt5_on_surface"
                                 android:textSize="14sp"
                                 android:textStyle="bold" />
@@ -194,14 +194,14 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="14dp"
-                                android:text="Soortselectiescherm overslaan bij start"
+                                android:text="@string/instellingen_skip_species_select_title"
                                 android:textColor="@color/vt5_on_surface"
                                 app:buttonTint="@color/vt5_light_blue" />
 
                             <TextView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="Start een telling direct met de recente soorten van de afgelopen 30 dagen op de tegels."
+                                android:text="@string/instellingen_skip_species_select_desc"
                                 android:textColor="#B0FFFFFF"
                                 android:textSize="12sp"
                                 android:layout_marginStart="32dp" />
@@ -220,7 +220,7 @@
                             android:padding="16dp">
                             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
                                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/sect_trektellen" android:textColor="@color/vt5_white" android:textSize="16sp" android:textStyle="bold" />
-                                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Inloggegevens &amp; serverdata downloaden" android:textColor="#B0FFFFFF" android:textSize="13sp" />
+                                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/instellingen_credentials_title" android:textColor="#B0FFFFFF" android:textSize="13sp" />
                             </LinearLayout>
                             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="▼" android:textColor="@color/vt5_light_blue" android:textSize="16sp" />
                         </LinearLayout>
@@ -362,14 +362,14 @@
                                 <TextView
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Soorten en invoer"
+                                    android:text="@string/instellingen_species_input_title"
                                     android:textColor="@color/vt5_white"
                                     android:textSize="16sp"
                                     android:textStyle="bold" />
                                 <TextView
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Soorttegels en invoergedrag"
+                                    android:text="@string/instellingen_species_input_subtitle"
                                     android:textColor="#B0FFFFFF"
                                     android:textSize="13sp" />
                             </LinearLayout>
@@ -487,7 +487,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Alias beheer" />
+                                    android:text="@string/instellingen_alias_beheer_btn" />
 
                                 <ImageView
                                     android:id="@+id/btnInfoAliasBeheer"
@@ -516,7 +516,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Auto-annotatie beheer" />
+                                    android:text="@string/instellingen_auto_annotatie_btn" />
 
                                 <ImageView
                                     android:id="@+id/btnInfoAutoAnnotation"
@@ -558,14 +558,14 @@
                                 <TextView
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Weergave en sortering"
+                                    android:text="@string/instellingen_display_sort_title"
                                     android:textColor="@color/vt5_white"
                                     android:textSize="16sp"
                                     android:textStyle="bold" />
                                 <TextView
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Volgorde van soorten en gegevens"
+                                    android:text="@string/instellingen_display_sort_subtitle"
                                     android:textColor="#B0FFFFFF"
                                     android:textSize="13sp" />
                             </LinearLayout>
@@ -618,7 +618,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="12dp"
-                                android:text="📋 Bekijk / Exporteer Diagnose Logboeken"
+                                android:text="@string/instellingen_diag_logs_btn"
                                 app:icon="@drawable/ic_action_upload" />
                         </LinearLayout>
                     </LinearLayout>
@@ -633,7 +633,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
-                android:text="SCHERM"
+                android:text="@string/instellingen_cat_screen"
                 android:textColor="@color/vt5_white"
                 android:textSize="13sp"
                 android:textStyle="bold"
@@ -681,14 +681,14 @@
                                 <TextView
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Tekst en grootte"
+                                    android:text="@string/instellingen_text_size_title"
                                     android:textColor="@color/vt5_white"
                                     android:textSize="16sp"
                                     android:textStyle="bold" />
                                 <TextView
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Lettergrootte en schaal"
+                                    android:text="@string/instellingen_text_size_subtitle"
                                     android:textColor="#B0FFFFFF"
                                     android:textSize="13sp" />
                             </LinearLayout>
@@ -803,14 +803,14 @@
                                 <TextView
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Kleuren en grafieken"
+                                    android:text="@string/instellingen_colors_charts_title"
                                     android:textColor="@color/vt5_white"
                                     android:textSize="16sp"
                                     android:textStyle="bold" />
                                 <TextView
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Thema en grafiekweergave"
+                                    android:text="@string/instellingen_colors_charts_subtitle"
                                     android:textColor="#B0FFFFFF"
                                     android:textSize="13sp" />
                             </LinearLayout>
@@ -918,7 +918,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
-                android:text="APP"
+                android:text="@string/instellingen_cat_app"
                 android:textColor="@color/vt5_white"
                 android:textSize="13sp"
                 android:textStyle="bold"
@@ -1009,7 +1009,7 @@
                                     android:id="@+id/cbUseNeuralInference"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Gebruik neurale inferentie (op apparaat)"
+                                    android:text="@string/instellingen_bsi_neural_inference"
                                     android:textColor="@color/vt5_on_surface"
                                     app:buttonTint="@color/vt5_light_blue" />
 
@@ -1018,7 +1018,7 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:layout_marginBottom="12dp"
-                                    android:text="Gebruik dagelijkse analyse wegingen"
+                                    android:text="@string/instellingen_bsi_daily_weights"
                                     android:textColor="@color/vt5_on_surface"
                                     app:buttonTint="@color/vt5_light_blue" />
 
@@ -1026,7 +1026,7 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:layout_marginBottom="4dp"
-                                    android:text="Birds of Interest (Krenten-drempel)"
+                                    android:text="@string/instellingen_bsi_krenten_threshold_title"
                                     android:textColor="@color/vt5_light_blue"
                                     android:textSize="16sp"
                                     android:textStyle="bold" />
@@ -1040,7 +1040,7 @@
                                         android:layout_width="0dp"
                                         android:layout_height="wrap_content"
                                         android:layout_weight="1"
-                                        android:text="Drempelwaarde (aantal):"
+                                        android:text="@string/instellingen_bsi_krenten_threshold_label"
                                         android:textColor="@color/vt5_on_surface" />
                                     <NumberPicker
                                         android:id="@+id/npKrentenThreshold"
@@ -1054,14 +1054,14 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:layout_marginBottom="8dp"
-                                    android:text="Drempel toepassen &amp; AI hertrainen" />
+                                    android:text="@string/instellingen_bsi_apply_retrain_btn" />
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/btnOpenKrentenMonitor"
                                     style="@style/Widget.VT5.Button.Outlined"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Open Krenten Monitor" />
+                                    android:text="@string/instellingen_bsi_open_krenten_btn" />
                             </LinearLayout>
                         </LinearLayout>
                     </LinearLayout>
@@ -1091,7 +1091,7 @@
                                 <TextView
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Toestemmingen"
+                                    android:text="@string/instellingen_permissions_section_title"
                                     android:textColor="@color/vt5_white"
                                     android:textSize="16sp"
                                     android:textStyle="bold" />
@@ -1190,7 +1190,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="App-updates"
+                                    android:text="@string/instellingen_updates_section_title"
                                     android:textColor="@color/vt5_white"
                                     android:textSize="16sp"
                                     android:textStyle="bold" />
@@ -1230,7 +1230,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginBottom="12dp"
-                                android:text="Status update controleren..."
+                                android:text="@string/instellingen_updates_checking_placeholder"
                                 android:textColor="@color/vt5_on_surface"
                                 android:textSize="14sp" />
 
@@ -1340,7 +1340,7 @@
                                 style="@style/Widget.VT5.Button.Outlined"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="BirdNET configuratie"
+                                android:text="@string/instellingen_birdnet_config_btn"
                                 android:visibility="gone" />
                         </LinearLayout>
                     </LinearLayout>
@@ -1370,7 +1370,7 @@
                                 <TextView
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Meer en beheer"
+                                    android:text="@string/instellingen_more_manage_title"
                                     android:textColor="@color/vt5_white"
                                     android:textSize="16sp"
                                     android:textStyle="bold" />
@@ -1398,7 +1398,7 @@
                                 style="@style/Widget.VT5.Button.Outlined"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="Database spiegelen naar SAF" />
+                                android:text="@string/instellingen_mirror_db_saf_btn" />
                         </LinearLayout>
                     </LinearLayout>
 

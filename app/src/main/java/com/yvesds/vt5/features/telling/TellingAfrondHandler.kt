@@ -98,8 +98,8 @@ class TellingAfrondHandler(
                 val savedEnvelopeJson = prefs.getString(PREF_SAVED_ENVELOPE_JSON, null)
                 if (savedEnvelopeJson.isNullOrBlank()) {
                     return@withContext AfrondResult.Failure(
-                        title = "Geen metadata",
-                        message = "Er is geen opgeslagen metadata gevonden in Room of JSON. Keer terug naar metadata en start een telling."
+                        title = context.getString(com.yvesds.vt5.R.string.telling_afrond_no_metadata_title),
+                        message = context.getString(com.yvesds.vt5.R.string.telling_afrond_no_metadata_msg)
                     )
                 }
                 val list = try {
@@ -107,7 +107,10 @@ class TellingAfrondHandler(
                 } catch (e: Exception) { null }
                 
                 if (list.isNullOrEmpty()) {
-                    return@withContext AfrondResult.Failure(title = "Ongeldige metadata", message = "Metadata in database ontbreekt en JSON fallback is ongeldig.")
+                    return@withContext AfrondResult.Failure(
+                        title = context.getString(com.yvesds.vt5.R.string.telling_afrond_invalid_metadata_title),
+                        message = context.getString(com.yvesds.vt5.R.string.telling_afrond_invalid_metadata_msg)
+                    )
                 }
                 list[0]
             }
@@ -118,8 +121,8 @@ class TellingAfrondHandler(
 
         if (sessionOnlineId.isNullOrBlank()) {
             return@withContext AfrondResult.Failure(
-                title = "Geen online ID",
-                message = "Deze telling kan niet worden afgerond omdat het onlineid ontbreekt."
+                title = context.getString(com.yvesds.vt5.R.string.telling_afrond_no_online_id_title),
+                message = context.getString(com.yvesds.vt5.R.string.telling_afrond_no_online_id_msg)
             )
         }
 
@@ -179,8 +182,11 @@ class TellingAfrondHandler(
             return@withContext AfrondResult.Success(savedPrettyPath = null, auditPath = null)
         } else {
             return@withContext AfrondResult.Failure(
-                title = "Upload mislukt",
-                message = "Kon telling niet uploaden:\n${uploadResult.errorMessage ?: uploadResult.responseText}"
+                title = context.getString(com.yvesds.vt5.R.string.telling_afrond_upload_failed_title),
+                message = context.getString(
+                    com.yvesds.vt5.R.string.telling_afrond_upload_failed_msg,
+                    uploadResult.errorMessage ?: uploadResult.responseText
+                )
             )
         }
     }
@@ -218,7 +224,19 @@ class TellingAfrondHandler(
                         ?: backupManager.writeEnvelopeResponseInternal(finalEnv.tellingid, prettyJson, uploadResult.responseText)
                 }
 
-                // C) Cleanup temp backups and prefs
+                // C) Commit final Room state atomically BEFORE clearing prefs/temp backups
+                hybridRepository.finalizeUploadedTellingInRoom(
+                    preparedEnvelope = uploadResult.preparedEnvelope,
+                    finalRecords = finalRecords,
+                    effectiveOnlineId = effectiveOnlineId
+                )
+
+                // Update tel-inspanning teller in DataStore
+                val start = uploadResult.preparedEnvelope.begintijd.toLongOrNull() ?: 0L
+                val end = uploadResult.preparedEnvelope.eindtijd.toLongOrNull() ?: 0L
+                com.yvesds.vt5.core.opslag.EffortManager.addSessionEffort(context, uploadResult.preparedEnvelope.telpostid, start, end)
+
+                // D) Cleanup temp backups and prefs
                 pendingBackupDocs.forEach { try { it.delete() } catch (_: Exception) {} }
                 pendingBackupInternalPaths.forEach { try { java.io.File(it).delete() } catch (_: Exception) {} }
                 prefs.edit {
@@ -226,17 +244,6 @@ class TellingAfrondHandler(
                     remove(PREF_TELLING_ID)
                     remove(PREF_SAVED_ENVELOPE_JSON)
                 }
-
-                // D) Batch update Room (shadow update)
-                hybridRepository.saveHeaderToRoom(uploadResult.preparedEnvelope, status = "geupload")
-                
-                // Update tel-inspanning teller in DataStore
-                val start = uploadResult.preparedEnvelope.begintijd.toLongOrNull() ?: 0L
-                val end = uploadResult.preparedEnvelope.eindtijd.toLongOrNull() ?: 0L
-                com.yvesds.vt5.core.opslag.EffortManager.addSessionEffort(context, uploadResult.preparedEnvelope.telpostid, start, end)
-
-                // For records, we ensure consistency.
-                finalRecords.forEach { hybridRepository.saveWaarnemingToRoom(it) }
 
                 Log.i(TAG, "Background cleanup completed for telling ${finalEnv.tellingid}")
             } catch (ex: Exception) {

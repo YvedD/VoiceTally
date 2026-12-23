@@ -245,7 +245,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="2"
-                android:text="Wachten op BirdNet-GO..."
+                android:text="@string/telling_birdnet_waiting_default"
                 android:textColor="@color/vt5_glass_title_text"
                 android:textSize="15sp"
                 android:textStyle="bold" />

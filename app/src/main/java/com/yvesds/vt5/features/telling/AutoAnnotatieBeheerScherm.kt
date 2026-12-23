@@ -94,7 +94,7 @@ class AutoAnnotatieBeheerScherm : AppCompatActivity() {
             withContext(Dispatchers.IO) {
                 AutoAnnotationConfigManager.saveConfig(this@AutoAnnotatieBeheerScherm, selectedSpeciesIds)
             }
-            Toast.makeText(this@AutoAnnotatieBeheerScherm, "Auto-annotatie selectie opgeslagen!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this@AutoAnnotatieBeheerScherm, getString(R.string.auto_annot_saved_toast), Toast.LENGTH_SHORT).show()
             finish()
         }
     }

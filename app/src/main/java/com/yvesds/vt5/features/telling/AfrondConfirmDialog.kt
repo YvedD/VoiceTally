@@ -266,7 +266,7 @@ class AfrondConfirmDialog : DialogFragment() {
         val dlg = AlertDialog.Builder(requireContext())
             .setTitle(getString(R.string.afrond_time_picker_title))
             .setView(row)
-            .setPositiveButton("OK") { _, _ ->
+            .setPositiveButton(getString(R.string.dlg_ok)) { _, _ ->
                 if (isBegin) {
                     begintijdHour = hourPicker.value
                     begintijdMinute = minutePicker.value

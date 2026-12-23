@@ -53,7 +53,7 @@ class AiReportDetailsActiviteit : AppCompatActivity() {
 
     private fun loadReport() {
         lifecycleScope.launch {
-            val progress = ProgressDialogHelper.show(this@AiReportDetailsActiviteit, "Archief raadplegen...")
+            val progress = ProgressDialogHelper.show(this@AiReportDetailsActiviteit, getString(R.string.bsi_report_consulting_archive))
             
             val cal = Calendar.getInstance().apply { timeInMillis = dateMillis }
             val sdf = SimpleDateFormat("EEEE d MMMM yyyy", Locale("nl", "BE"))
@@ -94,8 +94,13 @@ class AiReportDetailsActiviteit : AppCompatActivity() {
 
             // 1. Weer & Inspanning
             val wj = JSONObject(analysis.weatherJson)
-            findViewById<TextView>(R.id.tvWeatherInfo).text = 
-                "Wind: ${wj.optString("wind").lowercase()} ${wj.optString("bft")}bft | Temp: ${wj.optString("temp")}°C | Druk: ${wj.optString("hpa")}hPa"
+            findViewById<TextView>(R.id.tvWeatherInfo).text = getString(
+                R.string.bsi_report_weather_info,
+                wj.optString("wind").lowercase(),
+                wj.optString("bft"),
+                wj.optString("temp"),
+                wj.optString("hpa")
+            )
             
             var totalDaySeconds = 0L
             val effortText = ej.keys().asSequence().joinToString(" | ") { id ->
@@ -105,9 +110,9 @@ class AiReportDetailsActiviteit : AppCompatActivity() {
                 "$name: ${h}u ${"%02d".format(m)}m"
             }
             val dayHours = totalDaySeconds / 3600.0
-            findViewById<TextView>(R.id.tvEffortInfo).text = "INSPANNING:\n$effortText"
+            findViewById<TextView>(R.id.tvEffortInfo).text = getString(R.string.bsi_report_effort_header, effortText)
 
-            Toast.makeText(this@AiReportDetailsActiviteit, "Seizoens-curves renderen...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this@AiReportDetailsActiviteit, getString(R.string.bsi_report_rendering_curves_toast), Toast.LENGTH_SHORT).show()
 
             // 2. Soorten verwerken (Ondersteunt zowel LinearLayout als GridLayout)
             val speciesContainer = findViewById<ViewGroup>(R.id.speciesContainer)
@@ -128,9 +133,9 @@ class AiReportDetailsActiviteit : AppCompatActivity() {
 
             // SECTIE 1: WAARGENOMEN
             if (seenList.isNotEmpty()) {
-                addSectionHeader(speciesContainer, "WAARGENOMEN SOORTEN", Color.parseColor("#4CAF50"))
+                addSectionHeader(speciesContainer, getString(R.string.bsi_report_section_seen), Color.parseColor("#4CAF50"))
                 seenList.forEachIndexed { idx, it ->
-                    ProgressDialogHelper.updateMessage(progress, "Laden: ${it.getString("name")} (${idx + 1}/${seenList.size + notSeenList.size})")
+                    ProgressDialogHelper.updateMessage(progress, getString(R.string.bsi_report_loading_species, it.getString("name"), idx + 1, seenList.size + notSeenList.size))
                     addSpeciesCardSynchronous(speciesContainer, it, snapshot, dayHours)
                 }
             }
@@ -142,9 +147,9 @@ class AiReportDetailsActiviteit : AppCompatActivity() {
                     divider.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 2).apply { setMargins(0, 32, 0, 32) }
                     divider.setBackgroundColor(Color.parseColor("#444444")); speciesContainer.addView(divider)
                 }
-                addSectionHeader(speciesContainer, "NIET WAARGENOMEN (PROGNOSE)", Color.GRAY)
+                addSectionHeader(speciesContainer, getString(R.string.bsi_report_section_not_seen), Color.GRAY)
                 notSeenList.forEachIndexed { idx, it ->
-                    ProgressDialogHelper.updateMessage(progress, "Laden: ${it.getString("name")} (${seenList.size + idx + 1}/${seenList.size + notSeenList.size})")
+                    ProgressDialogHelper.updateMessage(progress, getString(R.string.bsi_report_loading_species, it.getString("name"), seenList.size + idx + 1, seenList.size + notSeenList.size))
                     addSpeciesCardSynchronous(speciesContainer, it, snapshot, dayHours)
                 }
             }
@@ -218,7 +223,7 @@ class AiReportDetailsActiviteit : AppCompatActivity() {
             // 4. Exacte Piekperiodes berekenen [Start - End]
             val springPeriod = calculatePeakPeriod(distDays.filter { it.day <= 166 })
             val autumnPeriod = calculatePeakPeriod(distDays.filter { it.day > 166 })
-            tvHistoric.text = "Historische Pieken: [$springPeriod] [$autumnPeriod]"
+            tvHistoric.text = getString(R.string.bsi_historic_peaks, springPeriod, autumnPeriod)
             tvHistoric.visibility = View.VISIBLE
         } else {
             clGraph.visibility = View.GONE; tvHistoric.visibility = View.GONE
@@ -234,9 +239,10 @@ class AiReportDetailsActiviteit : AppCompatActivity() {
     }
 
     private fun calculatePeakPeriod(dayCounts: List<DayCountRowClean>): String {
-        if (dayCounts.isEmpty()) return "onbekend"
-        val maxRow = dayCounts.maxByOrNull { it.count } ?: return "onbekend"
-        if (maxRow.count <= 0L) return "onbekend"
+        val unknown = getString(R.string.bsi_peak_unknown)
+        if (dayCounts.isEmpty()) return unknown
+        val maxRow = dayCounts.maxByOrNull { it.count } ?: return unknown
+        if (maxRow.count <= 0L) return unknown
         
         val threshold = maxRow.count * 0.5
         val window = dayCounts.filter { it.count >= threshold }
@@ -258,7 +264,7 @@ class AiReportDetailsActiviteit : AppCompatActivity() {
             val newRemarks = etRemarks.text.toString()
             lifecycleScope.launch(Dispatchers.IO) {
                 database.tellingDao().updateDailyAnalysisRemarks(dayEpoch, newRemarks)
-                withContext(Dispatchers.Main) { Toast.makeText(this@AiReportDetailsActiviteit, "Opmerkingen opgeslagen", Toast.LENGTH_SHORT).show() }
+                withContext(Dispatchers.Main) { Toast.makeText(this@AiReportDetailsActiviteit, getString(R.string.bsi_report_remarks_saved_toast), Toast.LENGTH_SHORT).show() }
             }
         }
         container.addView(layout)

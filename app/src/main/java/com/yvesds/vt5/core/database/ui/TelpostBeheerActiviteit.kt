@@ -228,9 +228,9 @@ class TelpostBeheerActiviteit : AppCompatActivity() {
             withContext(Dispatchers.Main) {
                 if (ok) {
                     drawAllMarkers()
-                    binding.tvCoords.text = "Locatie: -"
+                    binding.tvCoords.text = getString(R.string.telpost_beheer_coords_empty)
                     clearMetadataFields()
-                    Toast.makeText(this@TelpostBeheerActiviteit, "Alle locaties gewist", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@TelpostBeheerActiviteit, getString(R.string.telpost_beheer_all_cleared_toast), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -267,7 +267,7 @@ class TelpostBeheerActiviteit : AppCompatActivity() {
         val eventsOverlay = MapEventsOverlay(object : MapEventsReceiver {
             override fun singleTapConfirmedHelper(p: GeoPoint): Boolean {
                 if (selectedTelpostId == null) {
-                    Toast.makeText(this@TelpostBeheerActiviteit, "Kies eerst een telpost", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@TelpostBeheerActiviteit, getString(R.string.telpost_beheer_select_site_first), Toast.LENGTH_SHORT).show()
                     return false
                 }
                 updateMarkerAtPoint(p)
@@ -449,7 +449,7 @@ class TelpostBeheerActiviteit : AppCompatActivity() {
                 loc.longitude
             )
         } else {
-            binding.tvCoords.text = "Locatie: -"
+            binding.tvCoords.text = getString(R.string.telpost_beheer_coords_empty)
         }
 
         // Biotoop
@@ -509,12 +509,12 @@ class TelpostBeheerActiviteit : AppCompatActivity() {
     private fun saveCurrentLocatie() {
         val id = selectedTelpostId
         if (id == null) {
-            Toast.makeText(this, "Kies eerst een telpost", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.telpost_beheer_select_site_first), Toast.LENGTH_SHORT).show()
             return
         }
         val marker = overviewMarkers[id]
         if (marker == null) {
-            Toast.makeText(this, "Tik eerst op de kaart om de locatie te plaatsen", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.telpost_beheer_tap_map_first), Toast.LENGTH_SHORT).show()
             return
         }
         val p = marker.position
@@ -543,11 +543,11 @@ class TelpostBeheerActiviteit : AppCompatActivity() {
                 if (ok) {
                     Toast.makeText(
                         this@TelpostBeheerActiviteit,
-                        "Opgeslagen in assets/telpost_metadata.json: ${siteName ?: id}",
+                        getString(R.string.telpost_beheer_saved_metadata_toast, siteName ?: id),
                         Toast.LENGTH_SHORT
                     ).show()
                 } else {
-                    Toast.makeText(this@TelpostBeheerActiviteit, "Opslaan mislukt!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@TelpostBeheerActiviteit, getString(R.string.telpost_beheer_save_failed_toast), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -555,9 +555,9 @@ class TelpostBeheerActiviteit : AppCompatActivity() {
 
     private fun showLayerPopup() {
         val popup = PopupMenu(this, binding.fabLayers)
-        popup.menu.add(0, 1, 0, "Standaard")
-        popup.menu.add(0, 2, 1, "Satelliet")
-        popup.menu.add(0, 3, 2, "Topografisch")
+        popup.menu.add(0, 1, 0, getString(R.string.telpost_beheer_layer_standard))
+        popup.menu.add(0, 2, 1, getString(R.string.telpost_beheer_layer_satellite))
+        popup.menu.add(0, 3, 2, getString(R.string.telpost_beheer_layer_topo))
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> binding.mapView.setTileSource(TileSourceFactory.MAPNIK)

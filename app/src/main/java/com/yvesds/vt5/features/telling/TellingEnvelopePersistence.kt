@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -158,6 +159,32 @@ class TellingEnvelopePersistence(
     }
     
     /**
+     * Sla een reeds opgebouwde envelope direct op naar SAF en internal storage.
+     */
+    suspend fun saveEnvelopeDirectly(envelope: ServerTellingEnvelope): String? {
+        return withContext(Dispatchers.IO) {
+            writeMutex.withLock {
+                try {
+                    val prettyJson = PRETTY_JSON.encodeToString(
+                        ListSerializer(ServerTellingEnvelope.serializer()),
+                        listOf(envelope)
+                    )
+                    val savedPathSaf = saveToSaf(prettyJson)
+                    val savedPathInternal = saveToInternal(prettyJson)
+                    val savedPath = savedPathSaf ?: savedPathInternal
+                    if (savedPath != null) {
+                        Log.i(TAG, "Envelope direct opgeslagen: $savedPath (${envelope.data.size} records)")
+                    }
+                    savedPath
+                } catch (e: Exception) {
+                    Log.e(TAG, "Fout bij direct opslaan envelope: ${e.message}", e)
+                    null
+                }
+            }
+        }
+    }
+
+    /**
      * Sla JSON op via SAF naar Documents/VT5/counts/active_telling.json.
      * Cachet counts-map en active_telling.json referentie; bij een fout wordt 1× opnieuw geresolved.
      */
@@ -245,7 +272,7 @@ class TellingEnvelopePersistence(
             }
             
             val file = File(root, ACTIVE_FILENAME)
-            file.writeText(jsonContent, Charsets.UTF_8)
+            writeTextAtomically(file, jsonContent)
             
             return "internal:${file.absolutePath}"
         } catch (e: Exception) {
@@ -253,43 +280,56 @@ class TellingEnvelopePersistence(
             return null
         }
     }
+
+    private fun writeTextAtomically(file: File, content: String) {
+        val parent = file.parentFile
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs()
+        }
+        val tmp = File(parent ?: context.filesDir, "${file.name}.tmp")
+        FileOutputStream(tmp).use { out ->
+            out.write(content.toByteArray(Charsets.UTF_8))
+            out.flush()
+            runCatching { out.fd.sync() }
+        }
+        if (!tmp.renameTo(file)) {
+            tmp.copyTo(file, overwrite = true)
+            tmp.delete()
+        }
+    }
+
+    /**
+     * Laad alle geldige active_telling.json snapshots (zowel SAF als internal),
+     * gesorteerd met de rijkste snapshot (meeste records) eerst.
+     */
+    suspend fun loadAllSavedEnvelopes(): List<ServerTellingEnvelope> {
+        return withContext(Dispatchers.IO) {
+            val envelopes = mutableListOf<ServerTellingEnvelope>()
+            listOfNotNull(
+                runCatching { loadFromSaf() }.getOrNull(),
+                runCatching { loadFromInternal() }.getOrNull()
+            ).forEach { jsonContent ->
+                val decoded = runCatching {
+                    VT5App.json.decodeFromString(
+                        ListSerializer(ServerTellingEnvelope.serializer()),
+                        jsonContent
+                    )
+                }.getOrElse { e ->
+                    Log.w(TAG, "Kon opgeslagen envelope JSON niet decoderen: ${e.message}")
+                    emptyList()
+                }
+                envelopes.addAll(decoded)
+            }
+            envelopes.sortedByDescending { it.data.size }
+        }
+    }
     
     /**
      * Laad een opgeslagen envelope van schijf (indien beschikbaar).
-     * 
-     * @return De opgeslagen envelope, of null als niet gevonden
+     * Kiest automatisch de rijkste geldige snapshot tussen SAF en internal.
      */
     suspend fun loadSavedEnvelope(): ServerTellingEnvelope? {
-        return withContext(Dispatchers.IO) {
-            try {
-                // Probeer eerst SAF
-                var jsonContent = loadFromSaf()
-                
-                // Fallback naar internal
-                if (jsonContent == null) {
-                    jsonContent = loadFromInternal()
-                }
-                
-                if (jsonContent == null) {
-                    return@withContext null
-                }
-                
-                val envelopeList = VT5App.json.decodeFromString(
-                    ListSerializer(ServerTellingEnvelope.serializer()),
-                    jsonContent
-                )
-                
-                if (envelopeList.isEmpty()) {
-                    return@withContext null
-                }
-                
-                Log.i(TAG, "Envelope geladen: ${envelopeList[0].nrec} records")
-                envelopeList[0]
-            } catch (e: Exception) {
-                Log.w(TAG, "Kon envelope niet laden: ${e.message}", e)
-                null
-            }
-        }
+        return loadAllSavedEnvelopes().firstOrNull()
     }
     
     /**
@@ -465,7 +505,7 @@ class TellingEnvelopePersistence(
                         countsDir.mkdirs()
                     }
                     val file = File(countsDir, filename)
-                    file.writeText(finalJson, Charsets.UTF_8)
+                    writeTextAtomically(file, finalJson)
                     savedPath = "internal:${file.absolutePath}"
                     Log.i(TAG, "Finale envelope opgeslagen internal: $savedPath")
                 }
@@ -502,7 +542,10 @@ class TellingEnvelopePersistence(
                     val file = countsDir?.findFile(ACTIVE_FILENAME)
                     if (file != null) {
                         file.delete()
+                        invalidateSafCaches()
                         Log.i(TAG, "SAF active_telling.json verwijderd")
+                    } else {
+                        invalidateSafCaches()
                     }
                 }
                 

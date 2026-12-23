@@ -79,7 +79,7 @@ class TellingDialogHelper(
         val dialog = AlertDialog.Builder(activity)
             .setTitle(activity.getString(R.string.dialog_enter_count, row.naam))
             .setView(view)
-            .setPositiveButton("Toevoegen") { _, _ ->
+            .setPositiveButton(activity.getString(R.string.soort_btn_add)) { _, _ ->
                 val mainRaw = etMain.text?.toString()?.trim() ?: "0"
                 val returnRaw = etReturn.text?.toString()?.trim() ?: "0"
                 val mainDelta = mainRaw.toIntOrNull() ?: 0
@@ -88,7 +88,7 @@ class TellingDialogHelper(
                     onCountUpdated(row.soortId, mainDelta, returnDelta)
                 }
             }
-            .setNegativeButton("Annuleren", null)
+            .setNegativeButton(activity.getString(R.string.dlg_cancel), null)
             .show()
 
         // Dialog styling: theme-first, plus a safe code fallback

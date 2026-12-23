@@ -131,7 +131,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:text="Sluiten"
+                    android:text="@string/sluiten"
                     android:textColor="@color/floating_info_button_text"
                     android:textSize="16sp"
                     android:textStyle="bold"

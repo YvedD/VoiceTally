@@ -26,7 +26,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingBottom="8dp"
-                android:text="BSI Voorspellingen"
+                android:text="@string/bsi_visualizer_title"
                 android:textColor="@color/vt5_glass_title_text"
                 android:textSize="18sp"
                 android:textStyle="bold" />
@@ -35,7 +35,7 @@
                 android:id="@+id/tvAiContent"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Geen voorspellingen beschikbaar"
+                android:text="@string/bsi_visualizer_empty"
                 android:textColor="@color/vt5_glass_subtitle_text"
                 android:textSize="14sp" />
 
@@ -45,7 +45,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                android:text="Geef feedback"
+                android:text="@string/bsi_visualizer_btn_feedback"
                 android:textAllCaps="false" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>

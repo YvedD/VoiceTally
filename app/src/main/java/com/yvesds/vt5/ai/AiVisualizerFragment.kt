@@ -18,7 +18,7 @@ class AiVisualizerFragment : Fragment() {
 
         btn.setOnClickListener {
             // placeholder: open feedback dialog / send to Trainer
-            tv.text = "Feedback gestuurd (lokale update volgt)"
+            tv.text = getString(R.string.bsi_visualizer_feedback_sent)
         }
 
         return v

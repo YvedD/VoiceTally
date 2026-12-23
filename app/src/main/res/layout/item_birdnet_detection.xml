@@ -66,7 +66,7 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="6dp"
         android:buttonTint="@color/vt5_green"
-        android:contentDescription="Toevoegen aan telling"
+        android:contentDescription="@string/telling_birdnet_add_desc"
         android:minWidth="40dp"
         android:minHeight="40dp"
         android:padding="4dp" />

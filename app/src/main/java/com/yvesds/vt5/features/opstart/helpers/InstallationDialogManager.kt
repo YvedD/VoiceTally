@@ -61,7 +61,7 @@ class InstallationDialogManager(
         val dialog = AlertDialog.Builder(activity)
             .setTitle(title)
             .setMessage(message)
-            .setPositiveButton("OK") { _, _ ->
+            .setPositiveButton(activity.getString(com.yvesds.vt5.R.string.dlg_ok)) { _, _ ->
                 onDismiss?.invoke()
             }
             .create()
@@ -85,7 +85,7 @@ class InstallationDialogManager(
         val dialog = AlertDialog.Builder(activity)
             .setTitle(title)
             .setMessage(message)
-            .setPositiveButton("OK") { _, _ ->
+            .setPositiveButton(activity.getString(com.yvesds.vt5.R.string.dlg_ok)) { _, _ ->
                 onDismiss?.invoke()
             }
             .create()

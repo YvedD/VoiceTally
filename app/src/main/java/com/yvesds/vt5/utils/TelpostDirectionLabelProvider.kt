@@ -38,25 +38,20 @@ object TelpostDirectionLabelProvider {
             ServerDataCache.getOrLoad(context)
         } catch (e: Exception) {
             Log.w(TAG, "Could not load ServerDataCache: ${e.message}")
-            return fallback()
+            return fallback(context)
         }
 
         val site = telpostId?.let { snapshot.sitesById[it] }
-        return compute(site, begintijdEpoch)
+        return compute(context, site, begintijdEpoch)
     }
 
-    fun compute(site: SiteItem?, begintijdEpochSeconds: Long?): Labels {
+    fun compute(context: Context, site: SiteItem?, begintijdEpochSeconds: Long?): Labels {
         val isNocMigSite = site?.typetelpost == "5"
         val r1 = site?.r1?.takeIf { it.isNotBlank() && it != "nvt" }?.uppercase()
         val r2 = site?.r2?.takeIf { it.isNotBlank() && it != "nvt" }?.uppercase()
 
         if (isNocMigSite || r1 == null || r2 == null) {
-            return Labels(
-                mainShort = null,
-                returnShort = null,
-                mainText = "Aantal :",
-                returnText = "Aantal terug :"
-            )
+            return fallback(context)
         }
 
         val isZwSeason = when {
@@ -70,12 +65,17 @@ object TelpostDirectionLabelProvider {
         return Labels(
             mainShort = mainDir,
             returnShort = returnDir,
-            mainText = "Aantal $mainDir :",
-            returnText = "Aantal $returnDir :"
+            mainText = context.getString(com.yvesds.vt5.R.string.annotatie_count_direction_format, mainDir),
+            returnText = context.getString(com.yvesds.vt5.R.string.annotatie_count_direction_format, returnDir)
         )
     }
 
-    private fun fallback(): Labels = Labels(null, null, "Aantal :", "Aantal terug :")
+    private fun fallback(context: Context): Labels = Labels(
+        null,
+        null,
+        context.getString(com.yvesds.vt5.R.string.annotation_count_main),
+        context.getString(com.yvesds.vt5.R.string.annotation_count_return)
+    )
 
     /**
      * Tries to read the current telling's begintijd from the saved envelope in prefs.

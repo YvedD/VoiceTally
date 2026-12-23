@@ -23,6 +23,7 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
+        <!-- Header -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -69,7 +70,8 @@
                 android:textColor="@color/vt5_white"
                 android:textSize="13sp"
                 android:textStyle="bold"
-                app:backgroundTint="@null" />
+                app:backgroundTint="@null"
+                app:rippleColor="#40D97A" />
         </LinearLayout>
 
         <View
@@ -77,111 +79,920 @@
             android:layout_height="1dp"
             android:background="@color/vt5_glass_divider" />
 
-        <androidx.core.widget.NestedScrollView
+        <!-- Import lock banner -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardImportLockBanner"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:clipToPadding="false">
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="12dp"
+            android:layout_marginTop="8dp"
+            android:visibility="gone"
+            app:cardBackgroundColor="@color/vt5_glass_tile_pending_bg"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="0dp"
+            app:strokeColor="@color/vt5_orange"
+            app:strokeWidth="1.2dp">
 
-            <LinearLayout
+            <TextView
+                android:id="@+id/tvImportLockMessage"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/db_detail_import_locked_banner"
+                android:textColor="@color/vt5_orange"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Phone tab bar -->
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/tabLayout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@color/vt5_glass_subcard_bg"
+            app:tabIndicatorColor="@color/vt5_glass_cyan_bright"
+            app:tabIndicatorFullWidth="true"
+            app:tabIndicatorHeight="2.5dp"
+            app:tabSelectedTextColor="@color/vt5_glass_cyan_bright"
+            app:tabTextAppearance="@style/TextAppearance.Material3.LabelLarge"
+            app:tabTextColor="@color/vt5_glass_subtitle_text" />
+
+        <!-- Phone tabbed content -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <!-- Records Pane (default visible on phone) -->
+            <LinearLayout
+                android:id="@+id/layoutRecordsPane"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
                 android:orientation="vertical"
-                android:padding="12dp"
-                android:paddingBottom="28dp">
+                android:padding="10dp">
 
-                <TextView
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="6dp"
-                    android:letterSpacing="0.08"
-                    android:text="@string/db_beheer_metadata"
-                    android:textColor="@color/vt5_glass_cyan_bright"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:layout_marginBottom="8dp"
+                    android:background="@drawable/bg_vt5_glass_subpanel"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp">
 
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:cardBackgroundColor="@color/vt5_glass_card_bg"
-                    app:cardCornerRadius="14dp"
-                    app:cardElevation="2dp"
-                    app:strokeColor="@color/vt5_glass_cyan_stroke"
-                    app:strokeWidth="1.2dp">
-
-                    <com.google.android.flexbox.FlexboxLayout
-                        android:id="@+id/containerMetadata"
-                        android:layout_width="match_parent"
+                    <TextView
+                        android:id="@+id/tvRecordsSummary"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:padding="6dp"
-                        app:flexDirection="row"
-                        app:flexWrap="wrap"
-                        app:justifyContent="flex_start" />
-                </com.google.android.material.card.MaterialCardView>
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/vt5_glass_subtitle_text"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:layout_marginBottom="6dp"
-                    android:letterSpacing="0.08"
-                    android:text="@string/db_beheer_gekoppelde_records"
-                    android:textColor="@color/vt5_glass_cyan_bright"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:cardBackgroundColor="@color/vt5_glass_card_bg"
-                    app:cardCornerRadius="14dp"
-                    app:cardElevation="2dp"
-                    app:strokeColor="@color/vt5_glass_cyan_stroke"
-                    app:strokeWidth="1.2dp">
-
-                    <com.google.android.flexbox.FlexboxLayout
-                        android:id="@+id/containerRecords"
-                        android:layout_width="match_parent"
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnAddRecord"
+                        style="@style/Widget.VT5.Button.Outlined"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:padding="6dp"
-                        app:flexDirection="row"
-                        app:flexWrap="wrap"
-                        app:justifyContent="flex_start" />
-                </com.google.android.material.card.MaterialCardView>
+                        android:layout_marginStart="8dp"
+                        android:minWidth="0dp"
+                        android:minHeight="38dp"
+                        android:paddingHorizontal="12dp"
+                        android:text="@string/db_detail_btn_add_record"
+                        android:textAllCaps="false"
+                        android:textSize="12sp" />
+                </LinearLayout>
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnHeropenInTelling"
-                    style="@style/Widget.Material3.Button"
+                <FrameLayout
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="20dp"
-                    android:background="@drawable/vt5_btn_glass_primary"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minHeight="48dp"
-                    android:text="@string/db_telling_open_in_telling"
-                    android:textAllCaps="false"
-                    android:textColor="@color/vt5_white"
-                    android:textStyle="bold"
-                    app:backgroundTint="@null"
-                    app:icon="@android:drawable/ic_menu_revert"
-                    app:iconTint="@color/vt5_white" />
+                    android:layout_height="0dp"
+                    android:layout_weight="1">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnUploadServer"
-                    style="@style/Widget.VT5.Button.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="@string/db_telling_detail_sync_button"
-                    android:textAllCaps="false"
-                    android:textColor="@color/vt5_orange"
-                    app:icon="@android:drawable/stat_sys_upload"
-                    app:iconTint="@color/vt5_orange"
-                    app:strokeColor="@color/vt5_orange" />
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/rvRecords"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:clipToPadding="false"
+                        android:paddingBottom="12dp" />
 
+                    <TextView
+                        android:id="@+id/tvEmptyRecords"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:gravity="center"
+                        android:padding="20dp"
+                        android:text="@string/db_telling_no_records_found"
+                        android:textColor="@color/vt5_glass_subtitle_text"
+                        android:textSize="14sp"
+                        android:visibility="gone" />
+                </FrameLayout>
             </LinearLayout>
-        </androidx.core.widget.NestedScrollView>
+
+            <!-- Metadata Pane (hidden initially on phone) -->
+            <androidx.core.widget.NestedScrollView
+                android:id="@+id/scrollMetadata"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp"
+                    android:paddingBottom="24dp">
+
+                    <!-- Card 1: Algemeen & Tijden -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:cardBackgroundColor="@color/vt5_glass_card_bg"
+                        app:cardCornerRadius="14dp"
+                        app:cardElevation="2dp"
+                        app:strokeColor="@color/vt5_glass_cyan_stroke"
+                        app:strokeWidth="1.2dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="2dp"
+                                android:background="@drawable/bg_vt5_glass_top_highlight" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:padding="12dp">
+
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginBottom="8dp"
+                                    android:letterSpacing="0.08"
+                                    android:text="@string/db_detail_section_general"
+                                    android:textColor="@color/vt5_glass_cyan_bright"
+                                    android:textSize="11.5sp"
+                                    android:textStyle="bold" />
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    android:id="@+id/tilTelpost"
+                                    style="@style/Widget.VT5.TextInputLayout.Glass.Dropdown.Compact"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:hint="@string/db_detail_field_telpost">
+
+                                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                        android:id="@+id/acTelpost"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:inputType="none"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="14sp" />
+                                </com.google.android.material.textfield.TextInputLayout>
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    android:id="@+id/tilBegintijd"
+                                    style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:hint="@string/db_detail_field_begintijd">
+
+                                    <com.google.android.material.textfield.TextInputEditText
+                                        android:id="@+id/etBegintijd"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:clickable="true"
+                                        android:cursorVisible="false"
+                                        android:focusable="false"
+                                        android:inputType="none"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="14sp" />
+                                </com.google.android.material.textfield.TextInputLayout>
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal">
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilEindtijd"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_eindtijd">
+
+                                        <com.google.android.material.textfield.TextInputEditText
+                                            android:id="@+id/etEindtijd"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:clickable="true"
+                                            android:cursorVisible="false"
+                                            android:focusable="false"
+                                            android:inputType="none"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="14sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/btnClearEindtijd"
+                                        style="@style/Widget.VT5.Button.Outlined.Compact"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="44dp"
+                                        android:layout_marginStart="8dp"
+                                        android:paddingHorizontal="12dp"
+                                        android:text="@string/db_detail_clear_end_time"
+                                        android:textAllCaps="false"
+                                        android:textSize="12sp" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:orientation="horizontal">
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilTypeTelling"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Dropdown.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_typetelling">
+
+                                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                            android:id="@+id/acTypeTelling"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="none"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="13sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilStatus"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Dropdown.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="8dp"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_status">
+
+                                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                            android:id="@+id/acStatus"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="none"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="13sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+                                </LinearLayout>
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    android:id="@+id/tilOnlineId"
+                                    style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:hint="@string/db_detail_field_onlineid">
+
+                                    <com.google.android.material.textfield.TextInputEditText
+                                        android:id="@+id/etOnlineId"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:inputType="text"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="14sp" />
+                                </com.google.android.material.textfield.TextInputLayout>
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    android:id="@+id/tilTellers"
+                                    style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:hint="@string/db_detail_field_tellers">
+
+                                    <com.google.android.material.textfield.TextInputEditText
+                                        android:id="@+id/etTellers"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:inputType="textPersonName"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="14sp" />
+                                </com.google.android.material.textfield.TextInputLayout>
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:orientation="horizontal">
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilTellersActief"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_tellers_actief">
+
+                                        <com.google.android.material.textfield.TextInputEditText
+                                            android:id="@+id/etTellersActief"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="number"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="14sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilTellersAanwezig"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="8dp"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_tellers_aanwezig">
+
+                                        <com.google.android.material.textfield.TextInputEditText
+                                            android:id="@+id/etTellersAanwezig"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="number"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="14sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+                                </LinearLayout>
+                            </LinearLayout>
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Card 2: Weer & Omstandigheden -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        app:cardBackgroundColor="@color/vt5_glass_card_bg"
+                        app:cardCornerRadius="14dp"
+                        app:cardElevation="2dp"
+                        app:strokeColor="@color/vt5_glass_cyan_stroke"
+                        app:strokeWidth="1.2dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="2dp"
+                                android:background="@drawable/bg_vt5_glass_top_highlight" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:padding="12dp">
+
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginBottom="8dp"
+                                    android:letterSpacing="0.08"
+                                    android:text="@string/db_detail_section_weather"
+                                    android:textColor="@color/vt5_glass_cyan_bright"
+                                    android:textSize="11.5sp"
+                                    android:textStyle="bold" />
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal">
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilWindrichting"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Dropdown.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_windrichting">
+
+                                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                            android:id="@+id/acWindrichting"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="none"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="13sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilWindkracht"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Dropdown.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="8dp"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_windkracht">
+
+                                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                            android:id="@+id/acWindkracht"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="none"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="13sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:orientation="horizontal">
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilTemperatuur"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_temperatuur">
+
+                                        <com.google.android.material.textfield.TextInputEditText
+                                            android:id="@+id/etTemperatuur"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="numberDecimal|numberSigned"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="14sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilBewolking"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Dropdown.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="8dp"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_bewolking">
+
+                                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                            android:id="@+id/acBewolking"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="none"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="13sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:orientation="horizontal">
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilNeerslag"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Dropdown.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_neerslag">
+
+                                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                            android:id="@+id/acNeerslag"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="none"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="13sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilZicht"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="8dp"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_zicht">
+
+                                        <com.google.android.material.textfield.TextInputEditText
+                                            android:id="@+id/etZicht"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="number"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="14sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:orientation="horizontal">
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilHpa"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_hpa">
+
+                                        <com.google.android.material.textfield.TextInputEditText
+                                            android:id="@+id/etHpa"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="numberDecimal|numberSigned"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="14sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilWeer"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="8dp"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_weer">
+
+                                        <com.google.android.material.textfield.TextInputEditText
+                                            android:id="@+id/etWeer"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="text"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="14sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+                                </LinearLayout>
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    android:id="@+id/tilOpmerkingen"
+                                    style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:hint="@string/db_detail_field_opmerkingen">
+
+                                    <com.google.android.material.textfield.TextInputEditText
+                                        android:id="@+id/etOpmerkingen"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:gravity="top|start"
+                                        android:inputType="textMultiLine"
+                                        android:minLines="2"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="14sp" />
+                                </com.google.android.material.textfield.TextInputLayout>
+                            </LinearLayout>
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Card 3: Extra Servervelden (ingeklapt) -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        app:cardBackgroundColor="@color/vt5_glass_card_bg"
+                        app:cardCornerRadius="14dp"
+                        app:cardElevation="2dp"
+                        app:strokeColor="@color/vt5_glass_cyan_stroke"
+                        app:strokeWidth="1.2dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="2dp"
+                                android:background="@drawable/bg_vt5_glass_top_highlight" />
+
+                            <LinearLayout
+                                android:id="@+id/btnToggleExtraMetadata"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:background="?attr/selectableItemBackground"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:padding="12dp">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:letterSpacing="0.08"
+                                    android:text="@string/db_detail_section_extra"
+                                    android:textColor="@color/vt5_glass_cyan_bright"
+                                    android:textSize="11.5sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvToggleExtraMetadataChevron"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/db_record_chevron_expand"
+                                    android:textColor="@color/vt5_glass_cyan_bright"
+                                    android:textSize="16sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/layoutExtraMetadata"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:paddingHorizontal="12dp"
+                                android:paddingBottom="12dp"
+                                android:visibility="gone">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal">
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilBewolkingHoogte"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_bewolkinghoogte">
+
+                                        <com.google.android.material.textfield.TextInputEditText
+                                            android:id="@+id/etBewolkingHoogte"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="text"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="14sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilDuurNeerslag"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="8dp"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_duurneerslag">
+
+                                        <com.google.android.material.textfield.TextInputEditText
+                                            android:id="@+id/etDuurNeerslag"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="text"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="14sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:orientation="horizontal">
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilMetersNet"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_metersnet">
+
+                                        <com.google.android.material.textfield.TextInputEditText
+                                            android:id="@+id/etMetersNet"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="number"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="14sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilGeluid"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="8dp"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_geluid">
+
+                                        <com.google.android.material.textfield.TextInputEditText
+                                            android:id="@+id/etGeluid"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="text"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="14sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:orientation="horizontal">
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilHydro"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_hydro">
+
+                                        <com.google.android.material.textfield.TextInputEditText
+                                            android:id="@+id/etHydro"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="text"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="14sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+
+                                    <com.google.android.material.textfield.TextInputLayout
+                                        android:id="@+id/tilEquipment"
+                                        style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="8dp"
+                                        android:layout_weight="1"
+                                        android:hint="@string/db_detail_field_equipment">
+
+                                        <com.google.android.material.textfield.TextInputEditText
+                                            android:id="@+id/etEquipment"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:inputType="text"
+                                            android:textColor="@color/vt5_glass_title_text"
+                                            android:textSize="14sp" />
+                                    </com.google.android.material.textfield.TextInputLayout>
+                                </LinearLayout>
+
+                                <com.google.android.material.textfield.TextInputLayout
+                                    android:id="@+id/tilUploadTijdstip"
+                                    style="@style/Widget.VT5.TextInputLayout.Glass.Compact"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:hint="@string/db_detail_field_uploadtijdstip">
+
+                                    <com.google.android.material.textfield.TextInputEditText
+                                        android:id="@+id/etUploadTijdstip"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:inputType="text"
+                                        android:textColor="@color/vt5_glass_title_text"
+                                        android:textSize="14sp" />
+                                </com.google.android.material.textfield.TextInputLayout>
+                            </LinearLayout>
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Card 4: Systeemgegevens (alleen-lezen) -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        app:cardBackgroundColor="@color/vt5_glass_subcard_bg"
+                        app:cardCornerRadius="14dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/vt5_glass_divider"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="12dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="6dp"
+                                android:letterSpacing="0.08"
+                                android:text="@string/db_detail_section_system"
+                                android:textColor="@color/vt5_glass_cyan_bright"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvMetaTellingId"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/vt5_glass_subtitle_text"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/tvMetaCounts"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textColor="@color/vt5_glass_subtitle_text"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/tvMetaBron"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textColor="@color/vt5_glass_subtitle_text"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/tvMetaExternTimezone"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textColor="@color/vt5_glass_subtitle_text"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/tvMetaUuid"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textColor="@color/vt5_glass_subtitle_text"
+                                android:textIsSelectable="true"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+            </androidx.core.widget.NestedScrollView>
+        </FrameLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/vt5_glass_divider" />
+
+        <!-- Bottom Action Bar -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/vt5_glass_subcard_bg"
+            android:orientation="vertical"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="10dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnHeropenInTelling"
+                style="@style/Widget.Material3.Button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/vt5_btn_glass_primary"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="44dp"
+                android:text="@string/db_telling_open_in_telling"
+                android:textAllCaps="false"
+                android:textColor="@color/vt5_white"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                app:backgroundTint="@null"
+                app:icon="@android:drawable/ic_menu_revert"
+                app:iconTint="@color/vt5_white"
+                app:rippleColor="#40D97A" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnUploadServer"
+                style="@style/Widget.VT5.Button.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:minHeight="42dp"
+                android:text="@string/db_telling_detail_sync_button"
+                android:textAllCaps="false"
+                android:textColor="@color/vt5_orange"
+                android:textSize="12sp"
+                app:icon="@android:drawable/stat_sys_upload"
+                app:iconTint="@color/vt5_orange"
+                app:strokeColor="@color/vt5_orange" />
+        </LinearLayout>
 
     </LinearLayout>
 </FrameLayout>

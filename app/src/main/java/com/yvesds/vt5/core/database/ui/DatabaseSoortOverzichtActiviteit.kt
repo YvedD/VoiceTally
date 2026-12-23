@@ -149,7 +149,7 @@ class DatabaseSoortOverzichtActiviteit : AppCompatActivity() {
                 val species = speciesList.find { it.soortnaam == selectedName }
                 if (species != null) {
                     selectedSoortId = species.soortid
-                    tvSoortInfo.text = "Soort: $selectedName (ID: ${species.soortid})"
+                    tvSoortInfo.text = getString(R.string.db_soort_header_format, selectedName, species.soortid)
                     refreshCurrentTab()
                 }
             }
@@ -171,7 +171,7 @@ class DatabaseSoortOverzichtActiviteit : AppCompatActivity() {
                 if (initialSpecies != null) {
                     selectedSoortId = initialSpecies.soortid
                     atvSoortZoeken.setText(initialSpecies.soortnaam, false)
-                    tvSoortInfo.text = "Soort: ${initialSpecies.soortnaam} (ID: ${initialSpecies.soortid})"
+                    tvSoortInfo.text = getString(R.string.db_soort_header_format, initialSpecies.soortnaam, initialSpecies.soortid)
                     ensureWindChartsCreated()
                     refreshCurrentTab()
                 }

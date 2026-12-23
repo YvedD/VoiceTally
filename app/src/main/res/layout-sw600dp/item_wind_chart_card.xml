@@ -54,7 +54,7 @@
                         android:layout_height="wrap_content"
                         android:buttonTint="@color/vt5_glass_cyan_bright"
                         android:checked="true"
-                        android:text="Volledig Jaar"
+                        android:text="@string/chart_season_year_full"
                         android:textColor="@color/vt5_glass_title_text"
                         android:textSize="14sp" />
 
@@ -64,7 +64,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="14dp"
                         android:buttonTint="@color/vt5_glass_cyan_bright"
-                        android:text="Voorjaar"
+                        android:text="@string/chart_season_spring"
                         android:textColor="@color/vt5_glass_title_text"
                         android:textSize="14sp" />
 
@@ -74,7 +74,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="14dp"
                         android:buttonTint="@color/vt5_glass_cyan_bright"
-                        android:text="Najaar"
+                        android:text="@string/chart_season_autumn"
                         android:textColor="@color/vt5_glass_title_text"
                         android:textSize="14sp" />
                 </RadioGroup>
@@ -86,7 +86,7 @@
                     android:layout_marginStart="10dp"
                     android:background="?selectableItemBackgroundBorderless"
                     android:clickable="true"
-                    android:contentDescription="Grafiek Exporteren"
+                    android:contentDescription="@string/db_beheer_chart_export_desc"
                     android:focusable="true"
                     android:padding="4dp"
                     android:src="@android:drawable/ic_menu_save"

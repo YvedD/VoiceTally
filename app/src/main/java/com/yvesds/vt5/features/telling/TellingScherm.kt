@@ -122,6 +122,7 @@ class TellingScherm : AppCompatActivity() {
         const val EXTRA_RESTORE_PENDING_TELLING = "RESTORE_PENDING_TELLING"
         const val EXTRA_RESTORE_TELLING_ID = "EXTRA_RESTORE_TELLING_ID"
         const val EXTRA_RESTORE_ONLINE_ID = "EXTRA_RESTORE_ONLINE_ID"
+        const val EXTRA_HISTORICAL_REOPEN = "HISTORICAL_REOPEN"
         const val EXTRA_CLIENT_QR_PAYLOAD = "EXTRA_CLIENT_QR_PAYLOAD"
     }
 
@@ -204,8 +205,9 @@ class TellingScherm : AppCompatActivity() {
     @Volatile
     private var cachedDirectionLabels: TelpostDirectionLabelProvider.Labels? = null
     private var envelopeDebounceJob: Job? = null
-    private val envelopeDebounceMs = 45_000L
+    private val envelopeDebounceMs = 5_000L
     private val envelopePersistMutex = Mutex()
+    private var restoreSessionJob: Job? = null
 
     // Prio 2: diff guard for MatchContext rebuild & debounced dynamic tile sorting
     @Volatile
@@ -271,6 +273,16 @@ class TellingScherm : AppCompatActivity() {
     }
 
     // BroadcastReceiver: listen for alias-reload events from AliasManager
+    private val batteryLowReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            if (action == Intent.ACTION_BATTERY_LOW || action == Intent.ACTION_SHUTDOWN) {
+                Log.w(TAG, "Power broadcast ontvangen ($action) - forceer buffer-flush")
+                flushSessionBuffersToDiskAsync(action)
+            }
+        }
+    }
+
     private val aliasReloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val success = intent?.getBooleanExtra(AliasRepository.EXTRA_RELOAD_SUCCESS, true) ?: true
@@ -483,8 +495,7 @@ class TellingScherm : AppCompatActivity() {
 
                     val restoreTellingIdFromIntent = intent?.getStringExtra(EXTRA_RESTORE_TELLING_ID)?.trim().orEmpty()
                     val restoreOnlineIdFromIntent = intent?.getStringExtra(EXTRA_RESTORE_ONLINE_ID)?.trim().orEmpty()
-                    val explicitRestoreOnStart = intent?.getBooleanExtra(EXTRA_RESTORE_PENDING_TELLING, false) == true &&
-                        restoreTellingIdFromIntent.isNotBlank()
+                    val isRestoreRequestOnStart = intent?.getBooleanExtra(EXTRA_RESTORE_PENDING_TELLING, false) == true
                     if (restoreTellingIdFromIntent.isNotBlank()) {
                         prefs.edit()
                             .putString("pref_telling_id", restoreTellingIdFromIntent)
@@ -499,12 +510,13 @@ class TellingScherm : AppCompatActivity() {
                     val currentTellingId = restoreTellingIdFromIntent.ifBlank {
                         prefs.getString("pref_telling_id", null).orEmpty()
                     }
+                    val currentOnlineId = restoreOnlineIdFromIntent.ifBlank {
+                        prefs.getString("pref_online_id", null).orEmpty()
+                    }
 
-                    if (currentTellingId.isNotBlank()) {
-                        if (!explicitRestoreOnStart) {
-                            viewModel.observeRecords(currentTellingId)
-                        }
-                        viewModel.loadBaseEnvelope(currentTellingId)
+                    if (currentTellingId.isNotBlank() && !isRestoreRequestOnStart) {
+                        viewModel.observeRecords(currentTellingId, currentOnlineId)
+                        viewModel.loadBaseEnvelope(currentTellingId, currentOnlineId)
                     }
                 } catch (e: Exception) {
                     emergencyLogger.error("FATAL: TellingScherm initialisatie mislukt: ${e.message}")
@@ -524,6 +536,16 @@ class TellingScherm : AppCompatActivity() {
             Log.w(TAG, "Failed to register aliasReloadReceiver: ${ex.message}", ex)
         }
 
+        // Register receiver for battery low / shutdown to flush buffers immediately
+        try {
+            val powerFilter = IntentFilter(Intent.ACTION_BATTERY_LOW).apply {
+                addAction(Intent.ACTION_SHUTDOWN)
+            }
+            registerReceiver(batteryLowReceiver, powerFilter, RECEIVER_NOT_EXPORTED)
+        } catch (ex: Exception) {
+            Log.w(TAG, "Failed to register batteryLowReceiver: ${ex.message}", ex)
+        }
+
         // Preload tiles (if preselected) then initialize ASR
         val isRestoreOnStart = intent?.getBooleanExtra(EXTRA_RESTORE_PENDING_TELLING, false) == true
         initializer.loadPreselection(isRestoreRequest = isRestoreOnStart)
@@ -531,12 +553,17 @@ class TellingScherm : AppCompatActivity() {
         // Check if direction aliases need training
         checkDirectionAliases()
 
-        // Ask user if a pending, non-uploaded telling should be restored
-        lifecycleScope.launch {
-            if (intent?.getBooleanExtra(EXTRA_RESTORE_PENDING_TELLING, false) == true) {
+        // Serialized restore flow (avoids racing with observeRecords / loadBaseEnvelope)
+        if (isRestoreOnStart) {
+            val forcedTid = intent?.getStringExtra(EXTRA_RESTORE_TELLING_ID)
+            val forcedOid = intent?.getStringExtra(EXTRA_RESTORE_ONLINE_ID)
+            val isHistorical = intent?.getBooleanExtra(EXTRA_HISTORICAL_REOPEN, !forcedTid.isNullOrBlank()) == true
+            restoreSessionJob?.cancel()
+            restoreSessionJob = lifecycleScope.launch {
                 restorePendingTellingIfAvailable(
-                    forcedTellingId = intent?.getStringExtra(EXTRA_RESTORE_TELLING_ID),
-                    forcedOnlineId = intent?.getStringExtra(EXTRA_RESTORE_ONLINE_ID)
+                    forcedTellingId = forcedTid,
+                    forcedOnlineId = forcedOid,
+                    isHistoricalReopen = isHistorical
                 )
             }
         }
@@ -914,7 +941,7 @@ class TellingScherm : AppCompatActivity() {
                     cachedBirdNetConfig = config
                     Log.i(TAG, "Achtergrond discovery succesvol: ${config.host} (Bron: ${best.source})")
                     runOnUiThread { 
-                        Toast.makeText(this@TellingScherm, "BirdNET-GO automatisch gevonden: ${config.host}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@TellingScherm, getString(R.string.telling_birdnet_auto_found, config.host), Toast.LENGTH_SHORT).show()
                     }
                 } else {
                     Log.w(TAG, "Achtergrond discovery mislukt, geen apparaten gevonden.")
@@ -1058,18 +1085,21 @@ class TellingScherm : AppCompatActivity() {
     private fun handleBirdNetPressed() {
         val config = BirdNetConfig.load()
         val statusMessage = if (config.isConfigured) {
-            "Huidige host: ${config.host}:${config.port}"
+            getString(R.string.telling_birdnet_dialog_current, "${config.host}:${config.port}")
         } else {
-            "Nog geen BirdNET-GO host ingesteld."
+            getString(R.string.telling_birdnet_dialog_not_configured)
         }
 
-        val options = mutableListOf("Auto-discover (NSD/mDNS)", "Handmatig IP/Host invoeren")
+        val options = mutableListOf(
+            getString(R.string.telling_birdnet_opt_autodiscover),
+            getString(R.string.telling_birdnet_opt_manual)
+        )
         if (config.isConfigured) {
-            options.add("Configuratie wissen")
+            options.add(getString(R.string.telling_birdnet_opt_clear))
         }
 
         val dialog = AlertDialog.Builder(this)
-            .setTitle("BirdNET-GO Verbinding")
+            .setTitle(getString(R.string.telling_birdnet_conn_dialog_title))
             .setMessage(statusMessage)
             .setItems(options.toTypedArray()) { _, which ->
                 when (which) {
@@ -1079,11 +1109,11 @@ class TellingScherm : AppCompatActivity() {
                         BirdNetConfig.clear()
                         cachedBirdNetConfig = BirdNetConfig()
                         clearBirdNetSession()
-                        Toast.makeText(this, "BirdNET-GO configuratie gewist", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, getString(R.string.telling_birdnet_cleared), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
-            .setNegativeButton("Annuleren", null)
+            .setNegativeButton(getString(R.string.dlg_cancel), null)
             .create()
         DialogStyler.apply(dialog)
         dialog.show()
@@ -1097,13 +1127,13 @@ class TellingScherm : AppCompatActivity() {
         }
 
         val etHost = EditText(this).apply {
-            hint = "Host (bijv. 192.168.1.50 of birdnet.local)"
+            hint = getString(R.string.telling_birdnet_manual_host_hint)
             setText(current.host)
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
         }
         val etPort = EditText(this).apply {
-            hint = "Poort (standaard 8080)"
+            hint = getString(R.string.telling_birdnet_manual_port_hint)
             setText(current.port.toString())
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             setTextColor(Color.WHITE)
@@ -1114,9 +1144,9 @@ class TellingScherm : AppCompatActivity() {
         layout.addView(etPort)
 
         val dialog = AlertDialog.Builder(this)
-            .setTitle("Handmatige Instellingen")
+            .setTitle(getString(R.string.telling_birdnet_manual_title))
             .setView(layout)
-            .setPositiveButton("Opslaan & Verbinden") { _, _ ->
+            .setPositiveButton(getString(R.string.telling_birdnet_manual_save_connect)) { _, _ ->
                 val host = etHost.text.toString().trim()
                 val port = etPort.text.toString().toIntOrNull() ?: 8080
                 if (host.isNotBlank()) {
@@ -1131,7 +1161,7 @@ class TellingScherm : AppCompatActivity() {
                     }
                 }
             }
-            .setNegativeButton("Terug", null)
+            .setNegativeButton(getString(R.string.common_back), null)
             .create()
         DialogStyler.apply(dialog)
         dialog.show()
@@ -1146,7 +1176,7 @@ class TellingScherm : AppCompatActivity() {
         lifecycleScope.launch {
             val progressDialog = ProgressDialogHelper.show(
                 this@TellingScherm,
-                "Zoeken naar BirdNET-GO apparaten..."
+                getString(R.string.telling_birdnet_searching_devices)
             )
 
             try {
@@ -1156,13 +1186,13 @@ class TellingScherm : AppCompatActivity() {
                 progressDialog.dismiss()
 
                 if (candidates.isEmpty()) {
-                    Toast.makeText(this@TellingScherm, "Geen apparaten gevonden op het netwerk", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@TellingScherm, getString(R.string.telling_birdnet_no_devices_found), Toast.LENGTH_LONG).show()
                     return@launch
                 }
 
                 val labels = candidates.map { it.displayLabel }.toTypedArray()
                 val dialog = AlertDialog.Builder(this@TellingScherm)
-                    .setTitle("Gevonden Apparaten")
+                    .setTitle(getString(R.string.telling_birdnet_found_devices_title))
                     .setItems(labels) { _, which ->
                         val selected = candidates[which]
                         val newConfig = selected.toConfig()
@@ -1171,7 +1201,7 @@ class TellingScherm : AppCompatActivity() {
                         Log.i(TAG, "Nieuwe configuratie geselecteerd via discovery: ${selected.host}")
                         startBirdNetPendingTickerIfNeeded()
                     }
-                    .setNegativeButton("Annuleren", null)
+                    .setNegativeButton(getString(R.string.dlg_cancel), null)
                     .create()
                 DialogStyler.apply(dialog)
                 dialog.show()
@@ -1179,7 +1209,7 @@ class TellingScherm : AppCompatActivity() {
             } catch (ex: Exception) {
                 progressDialog.dismiss()
                 Log.w(TAG, "Handmatige discovery mislukt: ${ex.message}", ex)
-                Toast.makeText(this@TellingScherm, "Fout tijdens zoeken: ${ex.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@TellingScherm, getString(R.string.telling_birdnet_search_error, ex.message ?: ""), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -1231,7 +1261,7 @@ class TellingScherm : AppCompatActivity() {
             RecentSpeciesStore.recordUse(this@TellingScherm, resolved.soortId)
 
             // 4. Feedback aan de gebruiker
-            Toast.makeText(this@TellingScherm, "✓ +1 ${resolved.dutchName} opgenomen in telling", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this@TellingScherm, getString(R.string.telling_birdnet_detection_added, resolved.dutchName), Toast.LENGTH_SHORT).show()
             Log.i(TAG, "BirdNET detectie toegevoegd aan telling: ${resolved.dutchName} (SoortID: ${resolved.soortId})")
         }
     }
@@ -1698,7 +1728,7 @@ class TellingScherm : AppCompatActivity() {
         dialog.listener = object : AfrondConfirmDialog.AfrondConfirmListener {
             override fun onAfrondConfirmed(begintijdEpoch: String, eindtijdEpoch: String, opmerkingen: String) {
                 lifecycleScope.launch {
-                    val progressDialog = ProgressDialogHelper.show(this@TellingScherm, "Bezig met afronden upload...")
+                    val progressDialog = ProgressDialogHelper.show(this@TellingScherm, getString(R.string.telling_afrond_progress))
                     try { 
                         handleAfronden(
                             MetadataUpdates(
@@ -1850,6 +1880,38 @@ class TellingScherm : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_RESTORE_PENDING_TELLING, false)) {
+            val newTid = intent.getStringExtra(EXTRA_RESTORE_TELLING_ID)?.trim().orEmpty()
+            val newOid = intent.getStringExtra(EXTRA_RESTORE_ONLINE_ID)?.trim().orEmpty()
+            val newHistorical = intent.getBooleanExtra(EXTRA_HISTORICAL_REOPEN, newTid.isNotBlank())
+            restoreSessionJob?.cancel()
+            restoreSessionJob = lifecycleScope.launch {
+                flushSessionBuffersAndAwait("onNewIntent_switch")
+                if (::viewModel.isInitialized) {
+                    viewModel.stopObservingRecords()
+                }
+                withContext(Dispatchers.Main) {
+                    restoredFromSavedEnvelope = false
+                    synchronized(pendingRecords) {
+                        pendingRecords.clear()
+                    }
+                    if (::tegelBeheer.isInitialized) {
+                        tegelBeheer.setTiles(emptyList())
+                    }
+                    if (::logManager.isInitialized) {
+                        logManager.setFinals(emptyList())
+                        logManager.setPartials(emptyList())
+                    }
+                    lastSyncedSpeciesIds = emptySet()
+                }
+                restorePendingTellingIfAvailable(
+                    forcedTellingId = newTid.ifBlank { null },
+                    forcedOnlineId = newOid.ifBlank { null },
+                    isHistoricalReopen = newHistorical,
+                    allowReapply = true
+                )
+            }
+        }
         // Check if this is triggered by the hourly alarm
         if (intent.getBooleanExtra(EXTRA_SHOW_HUIDIGE_STAND, false)) {
             showHuidigeStandScherm()
@@ -2271,38 +2333,54 @@ class TellingScherm : AppCompatActivity() {
         if (::alarmHandler.isInitialized) {
             alarmHandler.stopMonitoring()
         }
-        envelopeDebounceJob?.cancel()
-        envelopeDebounceJob = null
         tileSortDebounceJob?.cancel()
         tileSortDebounceJob = null
         hasPendingTileSort = false
+        flushSessionBuffersToDiskAsync("onPause")
+    }
+
+    override fun onStop() {
+        super.onStop()
+        flushSessionBuffersToDiskAsync("onStop")
+    }
+
+    private fun flushSessionBuffersToDiskAsync(reason: String) {
+        envelopeDebounceJob?.cancel()
+        envelopeDebounceJob = null
+        VT5App.appScope.launch(Dispatchers.IO) {
+            flushSessionBuffersAndAwait(reason)
+        }
+    }
+
+    private suspend fun flushSessionBuffersAndAwait(reason: String) = withContext(Dispatchers.IO + NonCancellable) {
+        envelopeDebounceJob?.cancel()
+        envelopeDebounceJob = null
         val appContext = applicationContext
         val hasTileTapManager = ::tileTapAggregationManager.isInitialized
         val hasSpeechHandler = ::speechHandler.isInitialized
-        VT5App.appScope.launch(Dispatchers.IO) {
-            withContext(NonCancellable) {
-                if (hasTileTapManager) {
-                    tileTapAggregationManager.flushAllAndAwait()
-                }
-                if (hasSpeechHandler) {
-                    speechHandler.flushMatchLogs()
-                }
-                RecentSpeciesStore.flushPendingWrites(appContext)
-                DailyDirectionTotalsStore.flushPendingWrites(appContext)
-                DailySpeciesObservationRankStore.flushPendingWrites(appContext)
-                flushEnvelopeSnapshotNow()
-
-                try {
-                    val db = VoiceTallyDatabase.getDatabase(appContext)
-                    db.openHelper.writableDatabase.execSQL("PRAGMA wal_checkpoint(PASSIVE)")
-                } catch (ex: Exception) {
-                    Log.w(TAG, "WAL checkpoint failed onPause: ${ex.message}", ex)
-                }
-            }
+        if (hasTileTapManager) {
+            tileTapAggregationManager.flushAllAndAwait()
+        }
+        if (hasSpeechHandler) {
+            speechHandler.flushMatchLogs()
+        }
+        RecentSpeciesStore.flushPendingWrites(appContext)
+        DailyDirectionTotalsStore.flushPendingWrites(appContext)
+        DailySpeciesObservationRankStore.flushPendingWrites(appContext)
+        if (::envelopePersistence.isInitialized) {
+            flushEnvelopeSnapshotNow()
+        }
+        try {
+            val db = VoiceTallyDatabase.getDatabase(appContext)
+            db.openHelper.writableDatabase.execSQL("PRAGMA wal_checkpoint(PASSIVE)")
+        } catch (ex: Exception) {
+            Log.w(TAG, "WAL checkpoint failed ($reason): ${ex.message}", ex)
         }
     }
 
     override fun onDestroy() {
+        restoreSessionJob?.cancel()
+        restoreSessionJob = null
         envelopeDebounceJob?.cancel()
         envelopeDebounceJob = null
         tileSortDebounceJob?.cancel()
@@ -2317,6 +2395,9 @@ class TellingScherm : AppCompatActivity() {
         }
         try {
             unregisterReceiver(aliasReloadReceiver)
+        } catch (_: Exception) {}
+        try {
+            unregisterReceiver(batteryLowReceiver)
         } catch (_: Exception) {}
         try {
             if (::speechHandler.isInitialized) {
@@ -2525,22 +2606,22 @@ class TellingScherm : AppCompatActivity() {
         if (count <= 0) return
         val modeSuffix = when (mode) {
             ObservationMode.MAIN -> ""
-            ObservationMode.RETURN -> " (terug)"
-            ObservationMode.LOCAL -> " (lokaal)"
+            ObservationMode.RETURN -> getString(R.string.telling_mode_suffix_return)
+            ObservationMode.LOCAL -> getString(R.string.telling_mode_suffix_local)
         }
         val cachedMc = if (::speechHandler.isInitialized) speechHandler.getCachedMatchContext() else null
         val isOutsideSite = cachedMc != null &&
             cachedMc.siteAllowedIds.isNotEmpty() &&
             speciesId !in cachedMc.siteAllowedIds
         val msg = if (isOutsideSite) {
-            "Soort \"$displayName\" herkend met aantal $count$modeSuffix.\n\nToevoegen aan je tegels en bewaren voor deze telpost?"
+            getString(R.string.telling_add_species_msg_outside_site, displayName, count, modeSuffix)
         } else {
-            "Soort \"$displayName\" herkend met aantal $count$modeSuffix.\n\nToevoegen?"
+            getString(R.string.telling_add_species_msg_standard, displayName, count, modeSuffix)
         }
         val dlg = AlertDialog.Builder(this)
             .setTitle(getString(R.string.dialog_add_species))
             .setMessage(msg)
-            .setPositiveButton("Ja") { _, _ ->
+            .setPositiveButton(getString(R.string.common_yes)) { _, _ ->
                 lifecycleScope.launch {
                     speciesManager.addSpeciesToTiles(speciesId, displayName, count, mode)
                     when (mode) {
@@ -2576,7 +2657,7 @@ class TellingScherm : AppCompatActivity() {
                     }
                 }
             }
-            .setNegativeButton("Nee", null)
+            .setNegativeButton(getString(R.string.common_no), null)
             .show()
         DialogStyler.apply(dlg)
     }
@@ -2740,9 +2821,9 @@ class TellingScherm : AppCompatActivity() {
     ) {
         val items = candidates.map { "${it.displayName} (score: ${"%.2f".format(it.score)})" }.toTypedArray()
         val title = when (mode) {
-            ObservationMode.MAIN -> "Kies soort"
-            ObservationMode.RETURN -> "Kies soort ($count terug)"
-            ObservationMode.LOCAL -> "Kies soort ($count lokaal)"
+            ObservationMode.MAIN -> getString(R.string.dialog_choose_species)
+            ObservationMode.RETURN -> getString(R.string.telling_choose_species_return, count)
+            ObservationMode.LOCAL -> getString(R.string.telling_choose_species_local, count)
         }
 
         val dlgList = AlertDialog.Builder(this)
@@ -2752,7 +2833,7 @@ class TellingScherm : AppCompatActivity() {
                 val chosen = candidates[which]
                 handleRecognizedCandidate(utteranceId, chosen, count, mode)
             }
-            .setNegativeButton("Annuleer", null)
+            .setNegativeButton(getString(R.string.dlg_cancel), null)
             .show()
 
         if (!rawHypothesis.isNullOrBlank()) {
@@ -2814,7 +2895,7 @@ class TellingScherm : AppCompatActivity() {
                     val dlg = AlertDialog.Builder(this@TellingScherm)
                         .setTitle(result.title)
                         .setMessage(result.message)
-                        .setPositiveButton("OK", null)
+                        .setPositiveButton(getString(R.string.dlg_ok), null)
                         .show()
                     DialogStyler.apply(dlg)
                 }
@@ -2835,7 +2916,7 @@ class TellingScherm : AppCompatActivity() {
         val dlg = AlertDialog.Builder(this@TellingScherm)
             .setTitle(getString(R.string.afrond_vervolgtelling_titel))
             .setMessage(getString(R.string.afrond_vervolgtelling_msg))
-            .setPositiveButton("OK") { _, _ ->
+            .setPositiveButton(getString(R.string.dlg_ok)) { _, _ ->
                 // Navigate to MetadataScherm with begintijd preset to eindtijd of the previous telling
                 val intent = Intent(this@TellingScherm, MetadataScherm::class.java)
                 intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -2889,120 +2970,65 @@ class TellingScherm : AppCompatActivity() {
 
     private suspend fun restorePendingTellingIfAvailable(
         forcedTellingId: String? = null,
-        forcedOnlineId: String? = null
+        forcedOnlineId: String? = null,
+        isHistoricalReopen: Boolean = !forcedTellingId.isNullOrBlank(),
+        allowReapply: Boolean = false
     ) {
-        if (restoredFromSavedEnvelope) return
+        if (!allowReapply && restoredFromSavedEnvelope) return
         try {
-            val explicitRestoreRequest = !forcedTellingId.isNullOrBlank()
-            historicalReopenSession = explicitRestoreRequest
-            var tellingId = forcedTellingId?.trim().orEmpty()
-            var onlineId = forcedOnlineId?.trim().orEmpty()
-            var savedRecords: List<ServerTellingDataItem> = emptyList()
-            var restoredEnvelope: ServerTellingEnvelope? = null
+            historicalReopenSession = isHistoricalReopen
+            var candidateTid = forcedTellingId?.trim().orEmpty()
+            var candidateOid = forcedOnlineId?.trim().orEmpty()
 
-            val dao = VoiceTallyDatabase.getDatabase(this@TellingScherm).tellingDao()
-
-            fun tryRestoreFromPrefsEnvelope(candidateTellingId: String?): Boolean {
-                val raw = prefs.getString("pref_saved_envelope_json", null) ?: return false
-                val list = runCatching {
-                    VT5App.json.decodeFromString(ListSerializer(ServerTellingEnvelope.serializer()), raw)
-                }.getOrNull() ?: return false
-                if (list.isEmpty()) return false
-
-                val chosen = when {
-                    candidateTellingId.isNullOrBlank() -> list.firstOrNull()
-                    else -> list.firstOrNull { it.tellingid == candidateTellingId }
-                } ?: return false
-
-                val normalizedRecords = chosen.data.map { item ->
-                    item.copy(tellingid = item.tellingid.ifBlank { chosen.tellingid })
+            if (candidateTid.isBlank() && !isHistoricalReopen) {
+                candidateTid = prefs.getString("pref_telling_id", "").orEmpty().trim()
+                if (candidateOid.isBlank()) {
+                    candidateOid = prefs.getString("pref_online_id", "").orEmpty().trim()
                 }
-                if (normalizedRecords.isEmpty()) return false
-
-                savedRecords = normalizedRecords
-                tellingId = chosen.tellingid
-                if (onlineId.isBlank()) {
-                    onlineId = chosen.onlineid
-                }
-                restoredEnvelope = chosen.copy(data = normalizedRecords)
-                return true
             }
 
-            suspend fun tryRestoreFromRoom(candidateTellingId: String, candidateOnlineId: String = ""): Boolean {
-                val header = withContext(Dispatchers.IO) {
-                    dao.getHeader(candidateTellingId)
-                        ?: if (candidateOnlineId.isNotBlank()) dao.getHeader(candidateOnlineId) else null
-                } ?: return false
-
-                val effectiveTid = header.tellingid
-                val effectiveOid = if (candidateOnlineId.isNotBlank()) candidateOnlineId else header.onlineid
-                val roomRecords = withContext(Dispatchers.IO) { dao.getWaarnemingenList(effectiveTid, effectiveOid) }
-
-                savedRecords = roomRecords.map { it.toServerItem() }
-                restoredEnvelope = header.toServerEnvelope(roomRecords)
-                tellingId = header.tellingid
-                if (onlineId.isBlank()) {
-                    onlineId = header.onlineid
-                }
-                return true
-            }
-
-            // Primair inlezen rechtstreeks uit Room DB op basis van tellingId én onlineId (countid)
-            if (tellingId.isNotBlank()) {
-                tryRestoreFromRoom(tellingId, onlineId)
-            }
-
-            if (savedRecords.isEmpty() && explicitRestoreRequest && tellingId.isNotBlank()) {
-                tryRestoreFromPrefsEnvelope(tellingId)
-            }
-
-            if (savedRecords.isEmpty()) {
-                val prefTellingId = prefs.getString("pref_telling_id", "").orEmpty().trim()
-                val prefOnlineId = prefs.getString("pref_online_id", "").orEmpty().trim()
-                if (prefTellingId.isNotBlank() && prefTellingId != tellingId) {
-                    if (!explicitRestoreRequest) {
-                        tryRestoreFromRoom(prefTellingId, prefOnlineId)
-                    }
-                    if (savedRecords.isEmpty()) {
-                        tryRestoreFromPrefsEnvelope(prefTellingId)
+            val recoveryManager = TellingRecoveryManager(this@TellingScherm)
+            if (candidateTid.isBlank() && !isHistoricalReopen) {
+                val richestSaved = envelopePersistence.loadAllSavedEnvelopes().firstOrNull()
+                if (richestSaved != null) {
+                    candidateTid = richestSaved.tellingid.trim()
+                    if (candidateOid.isBlank()) {
+                        candidateOid = richestSaved.onlineid.trim()
                     }
                 }
             }
-
-            if (savedRecords.isEmpty() && !explicitRestoreRequest && tellingId.isBlank()) {
-                tryRestoreFromPrefsEnvelope(null)
+            if (candidateTid.isBlank() && !isHistoricalReopen) {
+                val scanReport = recoveryManager.scanAndRecoverAllUnfinishedSessions()
+                candidateTid = scanReport.recoveredTellingIds.lastOrNull().orEmpty()
             }
 
-            if (savedRecords.isEmpty()) {
-                val savedEnvelope = envelopePersistence.loadSavedEnvelope()
-                if (savedEnvelope != null && (tellingId.isBlank() || savedEnvelope.tellingid == tellingId)) {
-                    savedRecords = savedEnvelope.data
-                    tellingId = savedEnvelope.tellingid
-                    if (onlineId.isBlank()) {
-                        onlineId = savedEnvelope.onlineid
-                    }
-                    restoredEnvelope = savedEnvelope
-                }
-            }
+            if (candidateTid.isBlank() && candidateOid.isBlank()) return
 
-            // Automatische Fallback-Scanner voor .txt/.json bestanden in Documents/VT5/exports/
-            if (savedRecords.isEmpty() && (tellingId.isNotBlank() || onlineId.isNotBlank())) {
-                val recoveredFromExports = tryRecoverFromExportsFolder(tellingId, onlineId)
-                if (recoveredFromExports.isNotEmpty()) {
-                    savedRecords = recoveredFromExports
-                    if (tellingId.isBlank() && recoveredFromExports.firstOrNull()?.tellingid?.isNotBlank() == true) {
-                        tellingId = recoveredFromExports.first().tellingid
-                    }
-                }
-            }
+            val recovery = recoveryManager.recoverTelling(
+                tellingId = candidateTid,
+                onlineId = candidateOid,
+                includeFileBackups = true
+            )
 
+            val tellingId = recovery.tellingId
+            val onlineId = recovery.onlineId
             if (tellingId.isBlank()) return
 
-            // Sorteer de opgeslagen waarnemingen chronologisch op tijdstip / idLocal
-            savedRecords = savedRecords.sortedWith(
-                compareBy<ServerTellingDataItem> { it.tijdstip.toLongOrNull() ?: 0L }
-                    .thenBy { it.idLocal.toLongOrNull() ?: 0L }
-            )
+            // Alleen automatische pending-resume overslaan wanneer reeds verzonden.
+            if (!isHistoricalReopen && TellingUploadFlags.isSent(this, tellingId, onlineId)) {
+                Log.i(TAG, "Pending envelope already marked as sent; skipping automatic restore")
+                return
+            }
+
+            var savedRecords = recovery.records
+            val restoredEnvelope = recovery.envelope
+
+            val maxNumericId = savedRecords.asSequence()
+                .mapNotNull { it.idLocal.trim().toLongOrNull() }
+                .maxOrNull() ?: 0L
+            if (maxNumericId > 0L) {
+                com.yvesds.vt5.core.opslag.AppDataStore.ensureRecordIdAtLeast(this, tellingId, maxNumericId + 1L)
+            }
 
             val restoredSpeciesIds = savedRecords
                 .asSequence()
@@ -3015,14 +3041,6 @@ class TellingScherm : AppCompatActivity() {
                 ?.let { TellingSessionManager.setTelpost(it) }
             TellingSessionManager.setPreselectedSoorten(restoredSpeciesIds)
 
-            // Alleen de automatische pending-resume moet geskipt worden wanneer reeds verzonden.
-            // Bij expliciet heropenen vanuit beheer moet reconstructie altijd doorgaan.
-            if (!explicitRestoreRequest && TellingUploadFlags.isSent(this, tellingId, onlineId)) {
-                Log.i(TAG, "Pending envelope already marked as sent; skipping automatic restore")
-                return
-            }
-
-            // Restore tiles based on saved records
             val snapshot = withContext(Dispatchers.IO) {
                 com.yvesds.vt5.features.serverdata.model.ServerDataCache.getOrLoad(this@TellingScherm)
             }
@@ -3041,36 +3059,41 @@ class TellingScherm : AppCompatActivity() {
                     tegelBeheer.setTiles(restoredTiles)
                     updateSelectedSpeciesMap()
                 }
-                ensureTilesExistForRecords(savedRecords)
-                tegelBeheer.recalculateCountsFromRecords(savedRecords, currentPendingTileCounts())
-                refreshTileRows(tegelBeheer.getTiles())
 
-                // Restore pending records and reflect to ViewModel (with merge to prevent data loss)
                 synchronized(pendingRecords) {
-                    val existing = pendingRecords.toList()
-                    val mergedMap = LinkedHashMap<String, ServerTellingDataItem>()
-                    savedRecords.forEach { rec ->
-                        val key = rec.idLocal.takeIf { it.isNotBlank() }
-                            ?: rec.groupid.takeIf { it.isNotBlank() }
-                            ?: "${rec.tijdstip}_${rec.soortid}_${rec.aantal}_${rec.aantalterug}"
-                        mergedMap[key] = rec
-                    }
-                    existing.forEach { rec ->
-                        val key = rec.idLocal.takeIf { it.isNotBlank() }
-                            ?: rec.groupid.takeIf { it.isNotBlank() }
-                            ?: "${rec.tijdstip}_${rec.soortid}_${rec.aantal}_${rec.aantalterug}"
-                        if (!mergedMap.containsKey(key)) {
+                    val finalCombinedRecords = if (allowReapply) {
+                        savedRecords
+                    } else {
+                        val existing = pendingRecords.toList()
+                        val mergedMap = LinkedHashMap<String, ServerTellingDataItem>()
+                        savedRecords.forEach { rec ->
+                            val key = rec.idLocal.takeIf { it.isNotBlank() }
+                                ?: rec.groupid.takeIf { it.isNotBlank() }
+                                ?: "${rec.tijdstip}_${rec.soortid}_${rec.aantal}_${rec.aantalterug}"
                             mergedMap[key] = rec
                         }
+                        existing.forEach { rec ->
+                            val key = rec.idLocal.takeIf { it.isNotBlank() }
+                                ?: rec.groupid.takeIf { it.isNotBlank() }
+                                ?: "${rec.tijdstip}_${rec.soortid}_${rec.aantal}_${rec.aantalterug}"
+                            if (!mergedMap.containsKey(key)) {
+                                mergedMap[key] = rec
+                            }
+                        }
+                        mergedMap.values.sortedWith(
+                            compareBy<ServerTellingDataItem> { it.tijdstip.toLongOrNull() ?: 0L }
+                                .thenBy { it.idLocal.toLongOrNull() ?: 0L }
+                        )
                     }
-                    val finalCombinedRecords = mergedMap.values.sortedWith(
-                        compareBy<ServerTellingDataItem> { it.tijdstip.toLongOrNull() ?: 0L }
-                            .thenBy { it.idLocal.toLongOrNull() ?: 0L }
-                    )
                     pendingRecords.clear()
                     pendingRecords.addAll(finalCombinedRecords)
                     savedRecords = finalCombinedRecords
                 }
+
+                ensureTilesExistForRecords(savedRecords)
+                tegelBeheer.recalculateCountsFromRecords(savedRecords, currentPendingTileCounts())
+                refreshTileRows(tegelBeheer.getTiles())
+
                 if (::viewModel.isInitialized) {
                     viewModel.setPendingRecords(savedRecords)
                     restoredEnvelope?.let { envelope ->
@@ -3081,7 +3104,6 @@ class TellingScherm : AppCompatActivity() {
                 savedRecords.forEach { syncDailyObservationRecord(it, refreshOrder = false) }
                 refreshDailyObservationOrdering(immediate = true)
 
-                // Restore finals log from records (partials remain empty)
                 val restoredFinals = savedRecords.map { rec ->
                     buildFinalObservationRow(rec)
                 }
@@ -3102,37 +3124,33 @@ class TellingScherm : AppCompatActivity() {
 
             restoredEnvelope?.let { envelope ->
                 runCatching {
-                    TellingUploadCore(this).persistPreparedEnvelopeToPrefs(envelope.copy(data = savedRecords))
+                    TellingUploadCore(this).persistPreparedEnvelopeToPrefs(
+                        envelope.copy(
+                            tellingid = tellingId,
+                            onlineid = onlineId,
+                            data = savedRecords
+                        )
+                    )
                 }.onFailure { ex ->
                     Log.w(TAG, "Failed to persist reconstructed envelope in prefs: ${ex.message}")
                 }
             }
 
-            if (explicitRestoreRequest) {
-                restoredEnvelope?.let { envelope ->
-                    runCatching {
-                        val synced = envelope.copy(
-                            tellingid = tellingId,
-                            onlineid = onlineId,
-                            data = savedRecords.map { it.copy(tellingid = tellingId) }
-                        )
-                        hybridRepository.replaceTellingSnapshotInRoom(synced, status = "actief")
-                    }.onFailure { ex ->
-                        Log.w(TAG, "Failed to sync reopened telling snapshot to Room: ${ex.message}", ex)
-                    }
-                }
-            }
-
-            if (explicitRestoreRequest && ::viewModel.isInitialized) {
-                viewModel.observeRecords(tellingId)
-            }
-
-            if (explicitRestoreRequest) {
+            val isBlockedImport = recovery.header?.let {
+                com.yvesds.vt5.core.import.CsvImportPolicy.isUploadBlocked(it.status, it.bron)
+            } == true
+            if (isHistoricalReopen && !isBlockedImport) {
                 TellingUploadFlags.markNotSent(this, tellingId, onlineId)
+            }
+
+            if (::viewModel.isInitialized) {
+                viewModel.observeRecords(tellingId, onlineId)
             }
 
             restoredFromSavedEnvelope = true
             Toast.makeText(this, getString(R.string.pending_telling_restored), Toast.LENGTH_LONG).show()
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Log.w(TAG, "restorePendingTellingIfAvailable failed: ${e.message}", e)
             try {
@@ -3144,130 +3162,6 @@ class TellingScherm : AppCompatActivity() {
                 )
             } catch (_: Exception) {}
         }
-    }
-
-    private suspend fun tryRecoverFromExportsFolder(tid: String, oid: String): List<ServerTellingDataItem> = withContext(Dispatchers.IO) {
-        val items = mutableListOf<ServerTellingDataItem>()
-        try {
-            val exportsDir = safHelper.getExportsDirSuspend() ?: return@withContext emptyList()
-            val files = exportsDir.listFiles().filter { it.isFile }
-            val tidClean = tid.trim()
-            val oidClean = oid.trim()
-            val dao = VoiceTallyDatabase.getDatabase(this@TellingScherm).tellingDao()
-
-            for (file in files) {
-                val name = file.name ?: continue
-                if (!name.endsWith(".txt") && !name.endsWith(".json")) continue
-
-                val text = contentResolver.openInputStream(file.uri)?.use {
-                    it.bufferedReader(Charsets.UTF_8).readText()
-                } ?: continue
-
-                if (text.isBlank()) continue
-
-                var matchFound = false
-                if (tidClean.isNotBlank() && (text.contains("TellingId: $tidClean", ignoreCase = true) || text.contains("tellingid=$tidClean", ignoreCase = true))) {
-                    matchFound = true
-                }
-                if (!matchFound && oidClean.isNotBlank() && (text.contains("Onlineid: $oidClean", ignoreCase = true) || text.contains("onlineid=$oidClean", ignoreCase = true))) {
-                    matchFound = true
-                }
-
-                if (!matchFound) continue
-
-                val parsed = parseTxtBackupRecordItem(text) ?: continue
-                items.add(parsed)
-
-                val effectiveTid = parsed.tellingid.ifBlank { tidClean }
-                val effectiveOid = oidClean
-
-                // Re-insert into Room DB so Room DB is healed
-                val entity = com.yvesds.vt5.core.database.entities.Waarneming(
-                    idLocal = parsed.idLocal,
-                    tellingid = effectiveTid,
-                    onlineid = effectiveOid,
-                    soortid = parsed.soortid,
-                    aantal = parsed.aantal,
-                    richting = parsed.richting,
-                    aantalterug = parsed.aantalterug,
-                    richtingterug = parsed.richtingterug,
-                    sightingdirection = parsed.sightingdirection,
-                    lokaal = parsed.lokaal,
-                    geslacht = parsed.geslacht,
-                    leeftijd = parsed.leeftijd,
-                    kleed = parsed.kleed,
-                    opmerkingen = parsed.opmerkingen,
-                    tijdstip = parsed.tijdstip
-                )
-                dao.insertWaarneming(entity)
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "tryRecoverFromExportsFolder failed: ${e.message}")
-        }
-        return@withContext items
-    }
-
-    private fun parseTxtBackupRecordItem(text: String): ServerTellingDataItem? {
-        if (text.isBlank()) return null
-        val jsonParsed = runCatching {
-            VT5App.json.decodeFromString(ServerTellingDataItem.serializer(), text)
-        }.getOrNull()
-        if (jsonParsed != null && jsonParsed.idLocal.isNotBlank()) return jsonParsed
-
-        try {
-            var tellingId = ""
-            var onlineId = ""
-            var idLocal = ""
-            var soortId = ""
-            var aantal = "0"
-            var aantalterug = "0"
-            var timestamp = ""
-            var groupId = ""
-
-            val lines = text.lines()
-            for (line in lines) {
-                val trimmed = line.trim()
-                when {
-                    trimmed.startsWith("TellingId:", ignoreCase = true) -> tellingId = trimmed.substringAfter(":").trim()
-                    trimmed.startsWith("Onlineid:", ignoreCase = true) -> onlineId = trimmed.substringAfter(":").trim()
-                    trimmed.startsWith("IdLocal:", ignoreCase = true) -> idLocal = trimmed.substringAfter(":").trim()
-                    trimmed.startsWith("SoortId:", ignoreCase = true) -> soortId = trimmed.substringAfter(":").trim()
-                    trimmed.startsWith("Aantal:", ignoreCase = true) -> aantal = trimmed.substringAfter(":").trim()
-                    trimmed.startsWith("Aantal terug:", ignoreCase = true) -> aantalterug = trimmed.substringAfter(":").trim()
-                    trimmed.startsWith("Timestamp:", ignoreCase = true) -> timestamp = trimmed.substringAfter(":").trim()
-                    trimmed.startsWith("GroupId:", ignoreCase = true) -> groupId = trimmed.substringAfter(":").trim()
-                }
-            }
-
-            if (idLocal.isBlank() && text.contains("idLocal=")) {
-                idLocal = text.substringAfter("idLocal=").substringBefore(",").trim()
-            }
-            if (tellingId.isBlank() && text.contains("tellingid=")) {
-                tellingId = text.substringAfter("tellingid=").substringBefore(",").trim()
-            }
-            if (soortId.isBlank() && text.contains("soortid=")) {
-                soortId = text.substringAfter("soortid=").substringBefore(",").trim()
-            }
-            if (timestamp.isBlank() && text.contains("tijdstip=")) {
-                timestamp = text.substringAfter("tijdstip=").substringBefore(",").trim()
-            }
-            if (aantalterug.isBlank() && text.contains("aantalterug=")) {
-                aantalterug = text.substringAfter("aantalterug=").substringBefore(",").trim()
-            }
-
-            if (idLocal.isNotBlank() && (tellingId.isNotBlank() || onlineId.isNotBlank())) {
-                return ServerTellingDataItem(
-                    idLocal = idLocal,
-                    tellingid = tellingId,
-                    soortid = soortId,
-                    aantal = aantal,
-                    aantalterug = aantalterug,
-                    tijdstip = timestamp,
-                    groupid = groupId.ifBlank { idLocal }
-                )
-            }
-        } catch (_: Exception) {}
-        return null
     }
 
     private fun setupMasterClientSupport() {
@@ -4505,21 +4399,14 @@ class TellingScherm : AppCompatActivity() {
         }
     }
 
-    private suspend fun markSessionEditedInRoomSuspend(appContext: Context) {
+    private suspend fun markSessionEditedInRoomSuspend(@Suppress("UNUSED_PARAMETER") appContext: Context) {
         if (!historicalReopenSession) return
         val tellingId = prefs.getString("pref_telling_id", null).orEmpty()
         if (tellingId.isBlank()) return
 
         withContext(Dispatchers.IO + NonCancellable) {
             runCatching {
-                val dao = VoiceTallyDatabase.getDatabase(appContext).tellingDao()
-                val header = dao.getHeader(tellingId) ?: return@withContext
-                val records = dao.getWaarnemingenList(tellingId)
-                hybridRepository.saveHeaderToRoom(
-                    envelope = header.toServerEnvelope(records),
-                    status = "edited",
-                    force = true
-                )
+                hybridRepository.markHeaderEditedAndRecalculateCounts(tellingId)
             }.onFailure { ex ->
                 Log.w(TAG, "Failed to mark session as edited in Room: ${ex.message}", ex)
             }

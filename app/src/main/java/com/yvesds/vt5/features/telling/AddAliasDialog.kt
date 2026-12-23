@@ -124,7 +124,7 @@ class AddAliasDialog : DialogFragment() {
         val dlg = AlertDialog.Builder(ctx)
             .setTitle(getString(R.string.alias_link_to_species))
             .setView(vb.root)
-            .setPositiveButton("Toevoegen") { _, _ ->
+            .setPositiveButton(getString(R.string.soort_btn_add)) { _, _ ->
                 val chosenName = act.text?.toString()?.trim().orEmpty()
                 val chosenId = nameToId[chosenName]
                     ?: names.firstOrNull { it.equals(chosenName, ignoreCase = true) }?.let { nameToId[it] }
@@ -134,7 +134,7 @@ class AddAliasDialog : DialogFragment() {
                     listener?.onAliasesAssigned(chosenId, chosenAliases)
                 }
             }
-            .setNegativeButton("Annuleer", null)
+            .setNegativeButton(getString(R.string.dlg_cancel), null)
             .create()
 
         dlg.setOnShowListener {

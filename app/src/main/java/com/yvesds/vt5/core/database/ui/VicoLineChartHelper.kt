@@ -8,6 +8,7 @@ import com.patrykandpatrick.vico.core.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.core.cartesian.axis.VerticalAxis
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianLayerRangeProvider
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianValueFormatter
+import com.patrykandpatrick.vico.core.cartesian.decoration.HorizontalLine
 import com.patrykandpatrick.vico.core.cartesian.layer.LineCartesianLayer
 import com.patrykandpatrick.vico.core.common.Fill
 import com.patrykandpatrick.vico.core.common.component.LineComponent
@@ -153,6 +154,100 @@ object VicoLineChartHelper {
             tickLengthDp = 4f,
             guideline = null,
             itemPlacer = VerticalAxis.ItemPlacer.count(count = { 8 }),
+        )
+    }
+
+    fun computeYearAxisSpacing(yearSpan: Int, isTablet: Boolean): Int {
+        return if (isTablet) {
+            when {
+                yearSpan <= 12 -> 1
+                yearSpan <= 24 -> 2
+                yearSpan <= 55 -> 5
+                else -> 10
+            }
+        } else {
+            when {
+                yearSpan <= 7 -> 1
+                yearSpan <= 14 -> 2
+                yearSpan <= 35 -> 5
+                else -> 10
+            }
+        }
+    }
+
+    fun createYearLabelAxis(
+        spacing: Int,
+        label: TextComponent = whiteAxisLabel,
+    ): HorizontalAxis<Axis.Position.Horizontal.Bottom> {
+        val yearFormatter = CartesianValueFormatter { _, value, _ ->
+            value.toInt().toString()
+        }
+        return HorizontalAxis.bottom(
+            line = axisLine,
+            label = label,
+            valueFormatter = yearFormatter,
+            tick = axisTick,
+            tickLengthDp = 4f,
+            guideline = axisGuideline,
+            itemPlacer = HorizontalAxis.ItemPlacer.aligned(spacing = spacing.coerceAtLeast(1), offset = 0),
+        )
+    }
+
+    fun createToggleableLineLayer(
+        color: Int,
+        thicknessDp: Float,
+        visible: Boolean,
+        verticalAxisPosition: Axis.Position.Vertical?,
+    ): LineCartesianLayer {
+        val line = if (visible) {
+            LineCartesianLayer.Line(
+                fill = LineCartesianLayer.LineFill.single(Fill(color)),
+                thicknessDp = thicknessDp,
+            )
+        } else {
+            LineCartesianLayer.Line(
+                fill = LineCartesianLayer.LineFill.single(Fill.Transparent),
+                thicknessDp = 0f,
+                areaFill = null,
+            )
+        }
+        return LineCartesianLayer(
+            lineProvider = LineCartesianLayer.LineProvider.series(line),
+            verticalAxisPosition = verticalAxisPosition,
+        )
+    }
+
+    fun createYearTickOnlyAxis(
+        spacing: Int,
+    ): HorizontalAxis<Axis.Position.Horizontal.Bottom> {
+        return HorizontalAxis.bottom(
+            line = axisLine,
+            label = null,
+            tick = axisTick,
+            tickLengthDp = 4f,
+            guideline = axisGuideline,
+            itemPlacer = HorizontalAxis.ItemPlacer.aligned(spacing = spacing.coerceAtLeast(1), offset = 0),
+        )
+    }
+
+    fun createAverageHorizontalLine(
+        averageValue: Double,
+        labelText: String,
+        lineColor: Int,
+        labelColor: Int,
+    ): HorizontalLine {
+        return HorizontalLine(
+            y = { averageValue },
+            line = LineComponent(
+                fill = Fill(lineColor),
+                thicknessDp = 1.2f,
+            ),
+            labelComponent = TextComponent(
+                color = labelColor,
+                textSizeSp = 8.5f,
+            ),
+            label = { labelText },
+            verticalAxisPosition = null,
         )
     }
 }

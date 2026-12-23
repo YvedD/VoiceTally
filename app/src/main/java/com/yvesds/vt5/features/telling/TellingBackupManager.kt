@@ -3,10 +3,12 @@ package com.yvesds.vt5.features.telling
 import android.content.Context
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
+import com.yvesds.vt5.VT5App
 import com.yvesds.vt5.core.opslag.SaFStorageHelper
 import com.yvesds.vt5.features.serverdata.model.ServerDataCache
 import com.yvesds.vt5.net.ServerTellingDataItem
 import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -28,6 +30,7 @@ class TellingBackupManager(
         private const val TAG = "TellingBackupManager"
         private const val VT5_DIR = "VT5"
         private const val EXPORTS_DIR = "exports"
+        const val JSON_ITEM_PREFIX = "JSON_ITEM: "
     }
 
     private val exportsDirLock = Any()
@@ -91,6 +94,7 @@ class TellingBackupManager(
             val content = buildRecordBackupContent(tellingId, item)
             context.contentResolver.openOutputStream(doc.uri)?.use { out ->
                 out.write(content.toByteArray(Charsets.UTF_8))
+                out.flush()
             }
 
             return doc
@@ -117,7 +121,7 @@ class TellingBackupManager(
             val file = File(root, filename)
 
             val content = buildRecordBackupContent(tellingId, item)
-            file.writeText(content, Charsets.UTF_8)
+            writeTextAtomically(file, content)
 
             return file.absolutePath
         } catch (e: Exception) {
@@ -146,6 +150,7 @@ class TellingBackupManager(
 
             context.contentResolver.openOutputStream(doc.uri)?.use { out ->
                 out.write(prettyJson.toByteArray(Charsets.UTF_8))
+                out.flush()
             }
 
             return "saf:${doc.uri}"
@@ -171,7 +176,7 @@ class TellingBackupManager(
             val filename = "${nowStr}_count_$onlineId.json"
             val file = File(root, filename)
 
-            file.writeText(prettyJson, Charsets.UTF_8)
+            writeTextAtomically(file, prettyJson)
 
             return "internal:${file.absolutePath}"
         } catch (e: Exception) {
@@ -205,6 +210,7 @@ class TellingBackupManager(
             val content = buildAuditContent(envelopeJson, responseText)
             context.contentResolver.openOutputStream(doc.uri)?.use { out ->
                 out.write(content.toByteArray(Charsets.UTF_8))
+                out.flush()
             }
 
             return "saf:${doc.uri}"
@@ -235,7 +241,7 @@ class TellingBackupManager(
             val file = File(root, filename)
 
             val content = buildAuditContent(envelopeJson, responseText)
-            file.writeText(content, Charsets.UTF_8)
+            writeTextAtomically(file, content)
 
             return "internal:${file.absolutePath}"
         } catch (e: Exception) {
@@ -269,6 +275,11 @@ class TellingBackupManager(
             SimpleDateFormat("MM/dd/yyyy HH:mm:ss", Locale.US).format(it)
         } ?: "-"
 
+        val itemJson = runCatching {
+            VT5App.json.encodeToString(ServerTellingDataItem.serializer(), item)
+        }.getOrNull()
+        val jsonLine = if (itemJson != null) "\n$JSON_ITEM_PREFIX$itemJson" else ""
+
         return """
             |Record Backup
             |TellingId: $tellingId
@@ -281,9 +292,26 @@ class TellingBackupManager(
             |Timestamp: ${item.tijdstip}
             |Tijd: $readableTime
             |GroupId: ${item.groupid}
-            |---
+            |---$jsonLine
             |Full Item: $item
         """.trimMargin()
+    }
+
+    private fun writeTextAtomically(file: File, content: String) {
+        val parent = file.parentFile
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs()
+        }
+        val tmp = File(parent ?: context.filesDir, "${file.name}.tmp")
+        FileOutputStream(tmp).use { out ->
+            out.write(content.toByteArray(Charsets.UTF_8))
+            out.flush()
+            runCatching { out.fd.sync() }
+        }
+        if (!tmp.renameTo(file)) {
+            tmp.copyTo(file, overwrite = true)
+            tmp.delete()
+        }
     }
 
     private fun buildAuditContent(envelopeJson: String, responseText: String): String {

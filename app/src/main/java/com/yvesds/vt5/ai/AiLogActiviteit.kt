@@ -83,7 +83,8 @@ class AiLogActiviteit : AppCompatActivity() {
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             val item = items[position]
             val sdf = SimpleDateFormat("dd-MM-yyyy HH:mm", Locale.getDefault())
-            holder.tvDate.text = "${sdf.format(Date(item.timestamp))} (Sessie: ${item.tellingid})"
+            val ctx = holder.itemView.context
+            holder.tvDate.text = ctx.getString(R.string.bsi_log_date_session, sdf.format(Date(item.timestamp)), item.tellingid)
             
             // Parse details from context/suggestions JSON
             try {
@@ -95,13 +96,13 @@ class AiLogActiviteit : AppCompatActivity() {
                         names.add("${s.getString("name")} (${s.getInt("prob")}%)")
                     }
                 }
-                holder.tvDetails.text = "Suggesties: ${names.joinToString(", ")}"
+                holder.tvDetails.text = ctx.getString(R.string.bsi_log_suggestions, names.joinToString(", "))
             } catch (_: Exception) {
-                holder.tvDetails.text = "Type: ${item.type}"
+                holder.tvDetails.text = ctx.getString(R.string.bsi_log_type, item.type)
             }
 
             if (item.feedback.isNotBlank()) {
-                holder.tvComment.text = "Feedback: ${item.feedback}"
+                holder.tvComment.text = ctx.getString(R.string.bsi_log_feedback, item.feedback)
                 holder.tvComment.visibility = View.VISIBLE
             } else {
                 holder.tvComment.visibility = View.GONE

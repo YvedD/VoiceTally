@@ -143,7 +143,7 @@ class AfrondWorker(
                 val archiveOnlineId = uploadResult.effectiveOnlineId ?: prefs.getString("pref_online_id", null) ?: finalEnv.onlineid
                 
                 // Room shadow update: Update the header with final status
-                hybridRepository.saveHeaderToRoom(uploadResult.preparedEnvelope, status = "geupload")
+                hybridRepository.saveHeaderToRoom(uploadResult.preparedEnvelope, status = TellingStatus.GEUPLOAD)
 
                 envelopePersistence.archiveSavedEnvelope(tellingId, archiveOnlineId)
             } catch (ex: Exception) {

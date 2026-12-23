@@ -126,10 +126,10 @@ class DiagnosticLogsActivity : AppCompatActivity() {
                 logItems.addAll(items)
 
                 if (items.isEmpty()) {
-                    tvLogFilePath.text = "Geen logbestanden gevonden."
-                    tvLogContent.text = "Er zijn op dit moment geen logbestanden aanwezig op het toestel."
+                    tvLogFilePath.text = getString(R.string.diag_logs_none_found_path)
+                    tvLogContent.text = getString(R.string.diag_logs_none_found_content)
                     btnShareLog.isEnabled = false
-                    spinnerLogFiles.adapter = ArrayAdapter(this@DiagnosticLogsActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Geen logs beschikbaar"))
+                    spinnerLogFiles.adapter = ArrayAdapter(this@DiagnosticLogsActivity, android.R.layout.simple_spinner_dropdown_item, listOf(getString(R.string.diag_logs_none_spinner)))
                 } else {
                     btnShareLog.isEnabled = true
                     val adapter = ArrayAdapter(this@DiagnosticLogsActivity, android.R.layout.simple_spinner_dropdown_item, logItems)
@@ -141,24 +141,24 @@ class DiagnosticLogsActivity : AppCompatActivity() {
     }
 
     private fun displayLogFileContent(item: LogFileItem) {
-        tvLogFilePath.text = "Locatie: ${item.fullPathOrUri}"
+        tvLogFilePath.text = getString(R.string.diag_logs_location_format, item.fullPathOrUri)
         lifecycleScope.launch(Dispatchers.IO) {
             val content = runCatching {
                 if (item.isSaf && item.documentFile != null) {
                     contentResolver.openInputStream(item.documentFile.uri)?.use { stream ->
                         stream.bufferedReader().readText()
-                    } ?: "Kon SAF logbestand niet openen."
+                    } ?: getString(R.string.diag_logs_error_open_saf)
                 } else if (item.internalFile != null && item.internalFile.exists()) {
                     item.internalFile.readText()
                 } else {
-                    "Logbestand niet leesbaar."
+                    getString(R.string.diag_logs_error_unreadable)
                 }
             }.getOrElse { ex ->
-                "Fout bij lezen logbestand: ${ex.message}"
+                getString(R.string.diag_logs_error_read, ex.message ?: "")
             }
 
             withContext(Dispatchers.Main) {
-                tvLogContent.text = content.ifBlank { "(Logbestand is leeg)" }
+                tvLogContent.text = content.ifBlank { getString(R.string.diag_logs_empty_file) }
             }
         }
     }
@@ -185,17 +185,17 @@ class DiagnosticLogsActivity : AppCompatActivity() {
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_STREAM, shareUri)
-                    putExtra(Intent.EXTRA_SUBJECT, "VoiceTally VT5 Logbestand: ${item.displayName}")
+                    putExtra(Intent.EXTRA_SUBJECT, getString(R.string.diag_logs_share_subject, item.displayName))
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
 
                 withContext(Dispatchers.Main) {
-                    startActivity(Intent.createChooser(shareIntent, "Exporteer / Delen Logbestand via"))
+                    startActivity(Intent.createChooser(shareIntent, getString(R.string.diag_logs_share_chooser)))
                 }
             } catch (ex: Exception) {
                 Log.e(TAG, "Delen van logbestand mislukt: ${ex.message}", ex)
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(this@DiagnosticLogsActivity, "Fout bij delen: ${ex.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@DiagnosticLogsActivity, getString(R.string.diag_logs_share_error, ex.message ?: ""), Toast.LENGTH_SHORT).show()
                 }
             }
         }

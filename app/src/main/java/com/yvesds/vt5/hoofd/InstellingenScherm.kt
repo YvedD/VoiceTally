@@ -198,7 +198,7 @@ class InstellingenScherm : AppCompatActivity() {
             setupCollapsibleSections()
         } catch (t: Throwable) {
             android.util.Log.e("InstellingenScherm", "Instellingen init failed: ${t.message}", t)
-            Toast.makeText(this, "Fout in instellingen: ${t.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.instellingen_init_error, t.message ?: ""), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -633,7 +633,7 @@ class InstellingenScherm : AppCompatActivity() {
                 if (newVal != currentInStore) {
                     showKrentenThresholdWarning(newVal)
                 } else {
-                    Toast.makeText(this@InstellingenScherm, "Drempel is al ingesteld op $newVal", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@InstellingenScherm, getString(R.string.instellingen_krenten_already_set, newVal), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -645,9 +645,9 @@ class InstellingenScherm : AppCompatActivity() {
 
     private fun showKrentenThresholdWarning(newVal: Int) {
         val builder = AlertDialog.Builder(this)
-            .setTitle("AI Training Vereist")
-            .setMessage("Het wijzigen van de krenten-drempel vereist een nieuwe AI-training om de lijst met 'Birds of Interest' te verversen.\n\nWilt u de drempel aanpassen naar $newVal en de training nu starten?")
-            .setPositiveButton("JA, START TRAINING") { dialog, _ ->
+            .setTitle(getString(R.string.instellingen_krenten_retrain_title))
+            .setMessage(getString(R.string.instellingen_krenten_retrain_msg, newVal))
+            .setPositiveButton(getString(R.string.instellingen_krenten_retrain_confirm)) { dialog, _ ->
                 lifecycleScope.launch {
                     AppDataStore.setKrentenThreshold(this@InstellingenScherm, newVal)
                     dialog.dismiss()
@@ -659,7 +659,7 @@ class InstellingenScherm : AppCompatActivity() {
                     finish()
                 }
             }
-            .setNegativeButton("ANNULEREN") { dialog, _ ->
+            .setNegativeButton(getString(R.string.dlg_cancel).uppercase()) { dialog, _ ->
                 dialog.dismiss()
                 // Reset de NumberPicker naar de oude waarde
                 lifecycleScope.launch {
@@ -945,7 +945,7 @@ class InstellingenScherm : AppCompatActivity() {
                 etPass?.setText("")
                 Toast.makeText(this, getString(R.string.msg_credentials_gewist), Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
-                Toast.makeText(this, "Fout bij wissen: ${e.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.instellingen_clear_error, e.message ?: ""), Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -956,7 +956,7 @@ class InstellingenScherm : AppCompatActivity() {
                 creds.save(username, password)
                 Toast.makeText(this, getString(R.string.msg_credentials_opgeslagen), Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
-                Toast.makeText(this, "Fout bij opslaan: ${e.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.instellingen_save_error, e.message ?: ""), Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -976,7 +976,7 @@ class InstellingenScherm : AppCompatActivity() {
         btnLoginTest?.setOnClickListener {
             val (u, p) = getCredsOrWarn() ?: return@setOnClickListener
             lifecycleScope.launch {
-                val pd = dialogManager.showProgress("Login testen...")
+                val pd = dialogManager.showProgress(getString(R.string.instellingen_login_testing))
                 runCatching {
                     val res = authManager.testLogin(u, p)
                     pd.dismiss()
@@ -991,11 +991,11 @@ class InstellingenScherm : AppCompatActivity() {
                             }
                         }
                     } else if (res is ServerAuthenticationManager.AuthResult.Failure) {
-                        dialogManager.showError("Login mislukt", res.error)
+                        dialogManager.showError(getString(R.string.instellingen_login_failed_title), res.error)
                     }
                 }.onFailure {
                     pd.dismiss()
-                    dialogManager.showError("Fout bij login test", it.message ?: "Onbekende fout")
+                    dialogManager.showError(getString(R.string.instellingen_login_error_title), it.message ?: getString(R.string.common_unknown_error))
                 }
             }
         }
@@ -1011,7 +1011,7 @@ class InstellingenScherm : AppCompatActivity() {
             val binariesDir = safManager.getSubdirectory("binaries", createIfMissing = true)
 
             lifecycleScope.launch {
-                val pd = dialogManager.showProgress("JSONs downloaden...")
+                val pd = dialogManager.showProgress(getString(R.string.instellingen_downloading_jsons))
                 runCatching {
                     val result = downloadManager.downloadAllServerData(serverdataDir, binariesDir, u, p) { msg ->
                         dialogManager.updateProgress(pd, msg)
@@ -1023,11 +1023,11 @@ class InstellingenScherm : AppCompatActivity() {
                         }
                         dialogManager.showInfo(getString(R.string.dlg_titel_result), result.messages.joinToString("\n"))
                     } else if (result is ServerDataDownloadManager.DownloadResult.Failure) {
-                        dialogManager.showError("Fout bij downloaden", result.error)
+                        dialogManager.showError(getString(R.string.instellingen_download_error_title), result.error)
                     }
                 }.onFailure {
                     pd.dismiss()
-                    dialogManager.showError("Fout bij downloaden", it.message ?: "Onbekende fout")
+                    dialogManager.showError(getString(R.string.instellingen_download_error_title), it.message ?: getString(R.string.common_unknown_error))
                 }
             }
         }
@@ -1037,7 +1037,7 @@ class InstellingenScherm : AppCompatActivity() {
         val saf = SaFStorageHelper(this)
         val rootUri = saf.getRootUri()
         if (rootUri == null) {
-            Toast.makeText(this, "Selecteer eerst een SAF map in de installatie", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.instellingen_mirror_select_saf_first), Toast.LENGTH_LONG).show()
             return
         }
 
@@ -1053,12 +1053,12 @@ class InstellingenScherm : AppCompatActivity() {
 
                 // 2. Zoek/maak doelmap in SAF
                 val vt5DirSaf = saf.getVt5DirIfExists() ?: run {
-                    withContext(Dispatchers.Main) { Toast.makeText(this@InstellingenScherm, "VT5 map niet gevonden in SAF", Toast.LENGTH_SHORT).show() }
+                    withContext(Dispatchers.Main) { Toast.makeText(this@InstellingenScherm, getString(R.string.instellingen_mirror_vt5_not_found), Toast.LENGTH_SHORT).show() }
                     return@launch
                 }
                 
                 val targetDirSaf = saf.findOrCreateDirectory(vt5DirSaf, "database") ?: run {
-                    withContext(Dispatchers.Main) { Toast.makeText(this@InstellingenScherm, "Kon database map niet maken in SAF", Toast.LENGTH_SHORT).show() }
+                    withContext(Dispatchers.Main) { Toast.makeText(this@InstellingenScherm, getString(R.string.instellingen_mirror_db_dir_failed), Toast.LENGTH_SHORT).show() }
                     return@launch
                 }
 
@@ -1079,11 +1079,11 @@ class InstellingenScherm : AppCompatActivity() {
                 }
 
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(this@InstellingenScherm, "$count database bestanden gespiegeld naar SAF (VT5/database)", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@InstellingenScherm, getString(R.string.instellingen_mirror_success, count), Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(this@InstellingenScherm, "Fout bij spiegelen: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@InstellingenScherm, getString(R.string.instellingen_mirror_error, e.message ?: ""), Toast.LENGTH_LONG).show()
                 }
             }
         }

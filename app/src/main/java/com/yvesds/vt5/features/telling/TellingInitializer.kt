@@ -51,7 +51,7 @@ class TellingInitializer(
     fun loadPreselection(isRestoreRequest: Boolean = false) {
         activity.lifecycleScope.launch {
             try {
-                val dialog = ProgressDialogHelper.show(activity, "Soorten laden...")
+                val dialog = ProgressDialogHelper.show(activity, activity.getString(R.string.telling_loading_species))
                 try {
                     val initial = withContext(Dispatchers.IO) {
                         val snapshot = ServerDataCache.getOrLoad(activity)

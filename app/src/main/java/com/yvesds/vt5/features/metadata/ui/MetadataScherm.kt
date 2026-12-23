@@ -200,12 +200,12 @@ class MetadataScherm : AppCompatActivity() {
                     return@launch
                 }
 
-                val progressDialog = ProgressDialogHelper.show(this@MetadataScherm, "Codes laden...")
+                val progressDialog = ProgressDialogHelper.show(this@MetadataScherm, getString(R.string.metadata_progress_loading_codes))
                 try {
                     val repo = ServerDataRepository(this@MetadataScherm)
 
                     withContext(Dispatchers.Main) {
-                        ProgressDialogHelper.updateMessage(progressDialog, "Telposten laden...")
+                        ProgressDialogHelper.updateMessage(progressDialog, getString(R.string.metadata_progress_loading_sites))
                     }
 
                     val minimal = repo.loadMinimalData()
@@ -215,7 +215,7 @@ class MetadataScherm : AppCompatActivity() {
                     snapshot = minimal
 
                     withContext(Dispatchers.Main) {
-                        ProgressDialogHelper.updateMessage(progressDialog, "Interface voorbereiden...")
+                        ProgressDialogHelper.updateMessage(progressDialog, getString(R.string.metadata_progress_preparing_ui))
                         initializeDropdowns()
                         triggerInitialWeatherFetchOnce()
                     }
@@ -420,8 +420,8 @@ class MetadataScherm : AppCompatActivity() {
                     } catch (ex: IllegalStateException) {
                         withContext(Dispatchers.Main) {
                             showGlassErrorDialog(
-                                title = "Serverdata Incompleet",
-                                message = "${ex.message}\n\nGa terug naar het installatiescherm en haal de serverdata opnieuw op."
+                                title = getString(R.string.metadata_error_serverdata_incomplete_title),
+                                message = getString(R.string.metadata_error_serverdata_incomplete_msg, ex.message ?: getString(R.string.common_unknown_error))
                             )
                         }
                         return@withProgress

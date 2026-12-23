@@ -45,7 +45,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
-                android:text="Overzicht"
+                android:text="@string/db_soort_tab_overview"
                 android:textColor="@color/vt5_glass_title_text"
                 android:textSize="19sp"
                 android:textStyle="bold" />
@@ -162,12 +162,12 @@
             <com.google.android.material.tabs.TabItem
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Overzicht" />
+                android:text="@string/db_soort_tab_overview" />
 
             <com.google.android.material.tabs.TabItem
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Grafieken" />
+                android:text="@string/db_soort_tab_charts" />
         </com.google.android.material.tabs.TabLayout>
 
         <androidx.core.widget.NestedScrollView
@@ -243,7 +243,7 @@
                                         android:layout_width="0dp"
                                         android:layout_height="wrap_content"
                                         android:layout_weight="1"
-                                        android:text="Globale Jaartrend (Alle windrichtingen)"
+                                        android:text="@string/db_soort_global_trend_title"
                                         android:textColor="@color/vt5_glass_title_text"
                                         android:textSize="15sp"
                                         android:textStyle="bold" />
@@ -255,7 +255,7 @@
                                         android:layout_marginStart="6dp"
                                         android:background="?selectableItemBackgroundBorderless"
                                         android:clickable="true"
-                                        android:contentDescription="Grafiek Exporteren"
+                                        android:contentDescription="@string/db_beheer_chart_export_desc"
                                         android:focusable="true"
                                         android:padding="4dp"
                                         android:src="@android:drawable/ic_menu_save"

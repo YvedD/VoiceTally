@@ -50,7 +50,7 @@ class AiForecastScherm : AppCompatActivity() {
 
         lifecycleScope.launch {
             if (!com.yvesds.vt5.core.opslag.AppDataStore.isAiEnabled(this@AiForecastScherm)) {
-                android.widget.Toast.makeText(this@AiForecastScherm, "BSI / AI is uitgeschakeld in de Instellingen.", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this@AiForecastScherm, getString(R.string.bsi_disabled_toast), android.widget.Toast.LENGTH_SHORT).show()
                 finish()
             }
         }
@@ -96,13 +96,13 @@ class AiForecastScherm : AppCompatActivity() {
             val rawSiteId = selectedSiteId ?: closestDbSite?.telpostid
             val activeSiteName = if (rawSiteId != null) {
                 snapshot?.sitesById?.get(rawSiteId)?.telpostnaam ?: rawSiteId
-            } else "GPS Positie"
+            } else getString(R.string.bsi_forecast_gps_position)
 
             val tvTelpostInfo = findViewById<TextView>(R.id.tvSelectedTelpostInfo)
             val infoText = if (selectedSiteId == null) {
-                "📍 $activeSiteName (GPS Dichtstbijzijnde ${String.format(Locale.US, "%.1f", closestDist ?: 0.0)} km)"
+                getString(R.string.bsi_forecast_gps_nearest, activeSiteName, String.format(Locale.US, "%.1f", closestDist ?: 0.0))
             } else {
-                "📌 Telpost: $activeSiteName"
+                getString(R.string.bsi_forecast_site_selected, activeSiteName)
             }
             tvTelpostInfo?.text = infoText
 
@@ -110,9 +110,9 @@ class AiForecastScherm : AppCompatActivity() {
             container?.removeAllViews()
 
             val promptCard = LayoutInflater.from(this@AiForecastScherm).inflate(R.layout.item_ai_suggestion, container, false)
-            promptCard.findViewById<TextView>(R.id.tvSpeciesName)?.text = "Klaar voor berekening"
-            promptCard.findViewById<TextView>(R.id.tvGuild)?.text = "BSI 3-Daagse Prognose"
-            promptCard.findViewById<TextView>(R.id.tvScientificInfo)?.text = "📍 $infoText\n\nTik op 'BEREKEN 3-DAAGSE PROGNOSE' om de BSI voorspelling voor deze telpost te berekenen."
+            promptCard.findViewById<TextView>(R.id.tvSpeciesName)?.text = getString(R.string.bsi_forecast_ready_title)
+            promptCard.findViewById<TextView>(R.id.tvGuild)?.text = getString(R.string.bsi_forecast_ready_subtitle)
+            promptCard.findViewById<TextView>(R.id.tvScientificInfo)?.text = getString(R.string.bsi_forecast_ready_instructions, infoText)
             promptCard.findViewById<View>(R.id.clGraphContainer)?.visibility = View.GONE
             promptCard.findViewById<View>(R.id.tvHistoric)?.visibility = View.GONE
             promptCard.findViewById<ImageView>(R.id.ivSpecies)?.setImageResource(R.drawable.ic_vt5_ai_horizon)
@@ -127,9 +127,9 @@ class AiForecastScherm : AppCompatActivity() {
 
             if (dbTelpostIds.isEmpty()) {
                 androidx.appcompat.app.AlertDialog.Builder(this@AiForecastScherm)
-                    .setTitle("Geen Tellingen in Database")
-                    .setMessage("Er zijn nog geen tellingen in de database aanwezig voor een BSI prognose.\n\nImporteer eerst tellingen via het BSI Datacentrum of voer tellingen in.")
-                    .setPositiveButton("OK", null)
+                    .setTitle(getString(R.string.bsi_forecast_no_data_title))
+                    .setMessage(getString(R.string.bsi_forecast_no_data_msg))
+                    .setPositiveButton(getString(R.string.dlg_ok), null)
                     .show()
                 return@launch
             }
@@ -140,15 +140,15 @@ class AiForecastScherm : AppCompatActivity() {
             val userSites = root?.locaties?.filter { dbTelpostIds.contains(it.telpostid) } ?: emptyList()
 
             val displayList = mutableListOf<String>()
-            displayList.add("📍 GPS Automatisch (Dichtstbijzijnde telpost met data)")
+            displayList.add(getString(R.string.bsi_forecast_gps_auto_option))
 
             userSites.forEach {
                 val siteName = snapshot?.sitesById?.get(it.telpostid)?.telpostnaam ?: it.telpostid
-                displayList.add("📌 Telpost: $siteName")
+                displayList.add(getString(R.string.bsi_forecast_site_selected, siteName))
             }
 
             androidx.appcompat.app.AlertDialog.Builder(this@AiForecastScherm)
-                .setTitle("Selecteer Telpost voor BSI Prognose")
+                .setTitle(getString(R.string.bsi_forecast_select_site_title))
                 .setItems(displayList.toTypedArray()) { _, index ->
                     if (index == 0) {
                         selectedLat = null; selectedLon = null; selectedSiteId = null
@@ -158,7 +158,7 @@ class AiForecastScherm : AppCompatActivity() {
                     }
                     initSuggestedTelpostUI()
                 }
-                .setNegativeButton("Annuleren", null)
+                .setNegativeButton(getString(R.string.dlg_cancel), null)
                 .show()
         }
     }
@@ -167,7 +167,7 @@ class AiForecastScherm : AppCompatActivity() {
         weeklyDistCache.clear()
         dailyDistCache.clear()
         lifecycleScope.launch {
-            val progress = ProgressDialogHelper.show(this@AiForecastScherm, "AI berekent 3-daagse prognose...")
+            val progress = ProgressDialogHelper.show(this@AiForecastScherm, getString(R.string.bsi_forecast_calculating_progress))
             
             try {
                 val loc = WeatherManager.getLastKnownLocation(this@AiForecastScherm)
@@ -244,7 +244,7 @@ class AiForecastScherm : AppCompatActivity() {
                     val bft = WeatherManager.msToBeaufort(snapshot.windSpeed)
                     val windLabel = WeatherManager.degTo16WindLabel(snapshot.windDeg)
                     val temp = snapshot.temp?.roundToInt() ?: "?"
-                    dayView.findViewById<TextView>(R.id.tvWeatherSummary).text = "Verwachting 10:00u | Wind: $windLabel ${bft}bft | Temp: ${temp}°C"
+                    dayView.findViewById<TextView>(R.id.tvWeatherSummary).text = getString(R.string.bsi_forecast_weather_summary, windLabel, bft, temp.toString())
                     
                     // Bepaal corridor boost voor deze specifieke toekomstige dag
                     val regBoost = calculateCorridorBoostAtTime(snapshot.time, corridorForecast, isAutumn)
@@ -363,8 +363,8 @@ class AiForecastScherm : AppCompatActivity() {
         // BSI Kans & Norm (Met 4 decimalen voor zeldzame soorten / Krenten)
         val norm = item.expectedIndex ?: 0f
         val normFmt = if (norm in 0.00001f..0.00999f) String.format(Locale.US, "%.4f", norm) else String.format(Locale.US, "%.2f", norm)
-        view.findViewById<TextView>(R.id.tvProbability).text = "${item.kans}%"
-        tvScientific.text = "BSI Kans: ${item.kans}% | Norm: $normFmt ex/h"
+        view.findViewById<TextView>(R.id.tvProbability).text = getString(R.string.bsi_forecast_prob_pct, item.kans)
+        tvScientific.text = getString(R.string.bsi_scientific_chance_norm, item.kans, normFmt)
         
         // Foto
         if (!item.latinName.isNullOrBlank()) {
@@ -390,14 +390,14 @@ class AiForecastScherm : AppCompatActivity() {
             // Pieken
             val spring = calculatePeak(distDays.filter { it.day <= 166 })
             val autumn = calculatePeak(distDays.filter { it.day > 166 })
-            tvHistoric.text = "Historische Pieken: [$spring] [$autumn]"
+            tvHistoric.text = getString(R.string.bsi_historic_peaks, spring, autumn)
             tvHistoric.visibility = View.VISIBLE
         } else {
             clGraph.visibility = View.GONE; tvHistoric.visibility = View.GONE
         }
         
         if (item.isPioneer && !item.pioneerLabel.isNullOrBlank()) {
-            view.findViewById<TextView>(R.id.tvGuild).text = "${item.guildName} • ${item.pioneerLabel}"
+            view.findViewById<TextView>(R.id.tvGuild).text = getString(R.string.bsi_guild_pioneer_format, item.guildName, item.pioneerLabel)
             val pioneerColor = if (item.pioneerLabel.contains("Late")) Color.parseColor("#80D8FF") else Color.parseColor("#A7FFEB")
             view.findViewById<MaterialCardView>(R.id.cardSpecies)?.strokeColor = pioneerColor
             view.findViewById<MaterialCardView>(R.id.cardSpecies)?.strokeWidth = 3
@@ -437,14 +437,14 @@ class AiForecastScherm : AppCompatActivity() {
         // Compose probability display
         val bProb = baseline?.kans ?: 0
         val eProb = experimental?.kans ?: 0
-        view.findViewById<TextView>(R.id.tvProbability).text = "H:${bProb}%   P:${eProb}%"
-        tvScientific.text = "BSI Kans: ${max(bProb, eProb)}% | Norm: $normFmt ex/h"
+        view.findViewById<TextView>(R.id.tvProbability).text = getString(R.string.bsi_forecast_prob_compare, bProb, eProb)
+        tvScientific.text = getString(R.string.bsi_scientific_chance_norm, max(bProb, eProb), normFmt)
 
         // Sources line (clear labels)
         val sources = mutableListOf<String>()
-        if (baseline != null) sources.add("Heuristiek")
-        if (experimental != null) sources.add("Prototype")
-        tvSources.text = "Bronnen: ${sources.joinToString(" / ")}"
+        if (baseline != null) sources.add(getString(R.string.bsi_source_heuristic))
+        if (experimental != null) sources.add(getString(R.string.bsi_source_prototype))
+        tvSources.text = getString(R.string.bsi_sources_format, sources.joinToString(" / "))
 
         // Foto
         if (!primary.latinName.isNullOrBlank()) {
@@ -470,7 +470,7 @@ class AiForecastScherm : AppCompatActivity() {
             // Pieken
             val spring = calculatePeak(distDays.filter { it.day <= 166 })
             val autumn = calculatePeak(distDays.filter { it.day > 166 })
-            tvHistoric.text = "Historische Pieken: [$spring] [$autumn]"
+            tvHistoric.text = getString(R.string.bsi_historic_peaks, spring, autumn)
             tvHistoric.visibility = View.VISIBLE
         } else {
             clGraph.visibility = View.GONE; tvHistoric.visibility = View.GONE

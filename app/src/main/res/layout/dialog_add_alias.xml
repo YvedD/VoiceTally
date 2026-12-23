@@ -42,7 +42,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:background="@drawable/vt5_input_background"
-        android:hint="Zoek soort…"
+        android:hint="@string/common_search_species_hint"
         android:minHeight="46dp"
         android:paddingHorizontal="12dp"
         android:paddingVertical="10dp"

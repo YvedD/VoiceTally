@@ -105,7 +105,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="16dp"
                     android:letterSpacing="0.1"
-                    android:text="BIOLOGISCHE KENMERKEN"
+                    android:text="@string/annotatie_section_bio"
                     android:textColor="@color/vt5_light_blue"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -465,7 +465,7 @@
                     android:layout_marginTop="32dp"
                     android:layout_marginBottom="16dp"
                     android:letterSpacing="0.1"
-                    android:text="SPECIALE NOTERINGEN"
+                    android:text="@string/annotatie_section_special"
                     android:textColor="@color/vt5_light_blue"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -514,7 +514,7 @@
                         android:id="@+id/cb_schatting"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Schatting"
+                        android:text="@string/annotatie_estimate"
                         android:textColor="@android:color/white"
                         android:textSize="18sp" />
 
@@ -523,7 +523,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="32dp"
-                        android:text="Leeftijd niet te bepalen"
+                        android:text="@string/annotatie_age_undetermined"
                         android:textColor="@android:color/white"
                         android:textSize="18sp" />
                 </LinearLayout>
@@ -635,7 +635,7 @@
                     <TextView
                         android:layout_width="140dp"
                         android:layout_height="wrap_content"
-                        android:text="Adult"
+                        android:text="@string/annotatie_adult"
                         android:textColor="@android:color/white"
                         android:textSize="18sp" />
 
@@ -661,7 +661,7 @@
                     <TextView
                         android:layout_width="140dp"
                         android:layout_height="wrap_content"
-                        android:text="Niet-adult"
+                        android:text="@string/annotatie_non_adult"
                         android:textColor="@android:color/white"
                         android:textSize="18sp" />
 

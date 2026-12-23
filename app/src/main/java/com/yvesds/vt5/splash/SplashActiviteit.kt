@@ -43,14 +43,16 @@ class SplashActiviteit : AppCompatActivity() {
 
         splashJob = lifecycleScope.launch {
             val startedAt = System.currentTimeMillis()
-            val fullText = "Bio Statistic Intelligence"
+            val fullText = getString(R.string.bsi_titel)
             val spannable = android.text.SpannableString(fullText)
-            spannable.setSpan(android.text.style.RelativeSizeSpan(1.5f), 0, 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            spannable.setSpan(android.text.style.ForegroundColorSpan(android.graphics.Color.WHITE), 0, 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            spannable.setSpan(android.text.style.RelativeSizeSpan(1.5f), 4, 5, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            spannable.setSpan(android.text.style.ForegroundColorSpan(android.graphics.Color.WHITE), 4, 5, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            spannable.setSpan(android.text.style.RelativeSizeSpan(1.5f), 14, 15, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            spannable.setSpan(android.text.style.ForegroundColorSpan(android.graphics.Color.WHITE), 14, 15, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (fullText.length >= 15) {
+                spannable.setSpan(android.text.style.RelativeSizeSpan(1.5f), 0, 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                spannable.setSpan(android.text.style.ForegroundColorSpan(android.graphics.Color.WHITE), 0, 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                spannable.setSpan(android.text.style.RelativeSizeSpan(1.5f), 4, 5, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                spannable.setSpan(android.text.style.ForegroundColorSpan(android.graphics.Color.WHITE), 4, 5, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                spannable.setSpan(android.text.style.RelativeSizeSpan(1.5f), 14, 15, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                spannable.setSpan(android.text.style.ForegroundColorSpan(android.graphics.Color.WHITE), 14, 15, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
             binding.tvBsiTitle.text = spannable
 
             // Garandeer dat preload gestart is

@@ -718,8 +718,8 @@ class AnnotatieScherm : AppCompatActivity() {
         
         if (isNocMigSite || currentSite == null) {
             // NocMig sites or unknown sites: use simple labels without direction
-            labelAantal?.text = "Aantal :"
-            labelAantalterug?.text = "Aantal terug :"
+            labelAantal?.text = getString(R.string.annotation_count_main)
+            labelAantalterug?.text = getString(R.string.annotation_count_return)
             return
         }
         
@@ -729,8 +729,8 @@ class AnnotatieScherm : AppCompatActivity() {
         
         // If either direction is null/nvt, fall back to simple labels
         if (r1 == null || r2 == null) {
-            labelAantal?.text = "Aantal :"
-            labelAantalterug?.text = "Aantal terug :"
+            labelAantal?.text = getString(R.string.annotation_count_main)
+            labelAantalterug?.text = getString(R.string.annotation_count_return)
             return
         }
         
@@ -738,12 +738,12 @@ class AnnotatieScherm : AppCompatActivity() {
         
         if (isZwSeizoen) {
             // Autumn season (Jul-Dec): hoofdrichting is r1, terug is r2
-            labelAantal?.text = "Aantal ${r1.uppercase()} :"
-            labelAantalterug?.text = "Aantal ${r2.uppercase()} :"
+            labelAantal?.text = getString(R.string.annotatie_count_direction_format, r1.uppercase())
+            labelAantalterug?.text = getString(R.string.annotatie_count_direction_format, r2.uppercase())
         } else {
             // Spring season (Jan-Jun): hoofdrichting is r2, terug is r1
-            labelAantal?.text = "Aantal ${r2.uppercase()} :"
-            labelAantalterug?.text = "Aantal ${r1.uppercase()} :"
+            labelAantal?.text = getString(R.string.annotatie_count_direction_format, r2.uppercase())
+            labelAantalterug?.text = getString(R.string.annotatie_count_direction_format, r1.uppercase())
         }
     }
 

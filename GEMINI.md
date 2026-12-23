@@ -95,3 +95,10 @@ Every bird observation, count adjustment, direction, comment, and session metada
 - **Server Envelope Consistency (`activeEnvelope` & `TellingEnvelopePersistence`):** The final JSON envelope sent to the server at the end of a count (`btnAfronden` / upload flow) MUST always reflect the exact, complete combination of session **metadata** + all committed **observations** from Room. Never overwrite a newer observation list with a stale cached envelope snapshot.
 - **Zero-Loss Lifecycle Flushes:** Any buffered input (such as the 5-second `TileTapAggregationManager` window, `PendingMatchBuffer`, or debounced stores) MUST be flushed to Room and updated in the envelope before `onPause()` / `onStop()` completes, using `VT5App.appScope` with `Dispatchers.IO + NonCancellable` so rapid screen locking or Activity destruction never drops observations.
 - **Schema & Payload Protection:** Do NOT alter Room entity fields, JSON serialization keys of the server envelope, or `idLocal` deduplication rules without explicitly verifying backward compatibility with existing unfinished counts and server API expectations.
+
+# To-Do List Management (STRICT — USER-INITIATED ONLY)
+The central, living backlog for VT5 lives in `TODO.md` at the repository root. You MUST obey these rules without exception:
+
+- **NEVER start on `TODO.md` items proactively:** Do NOT implement, refactor, or pick up any item from `TODO.md` on your own initiative, and NEVER mix `TODO.md` work into an ongoing issue, bugfix, or feature.
+- **Ongoing issues always come first:** Only work on `TODO.md` items **after** all active issues are completely resolved — and **exclusively when the user explicitly asks** to work on to-dos. The user will always decide and explicitly ask when it is time to tackle items from `TODO.md`.
+- **Keep `TODO.md` up to date:** You may add newly discovered non-blocking follow-ups or deferred ideas to `TODO.md` (when requested or proposed as deferred work). Whenever a `TODO.md` item is explicitly completed and verified, mark it checked (`[x]`), strike through its title (`~~...~~`), and move it to the **Afgewerkt** section.

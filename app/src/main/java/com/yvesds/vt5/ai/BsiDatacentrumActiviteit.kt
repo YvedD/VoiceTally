@@ -52,7 +52,7 @@ class BsiDatacentrumActiviteit : AppCompatActivity() {
 
         lifecycleScope.launch {
             if (!com.yvesds.vt5.core.opslag.AppDataStore.isAiEnabled(this@BsiDatacentrumActiviteit)) {
-                android.widget.Toast.makeText(this@BsiDatacentrumActiviteit, "BSI / AI is uitgeschakeld in de Instellingen.", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this@BsiDatacentrumActiviteit, getString(R.string.bsi_disabled_toast), android.widget.Toast.LENGTH_SHORT).show()
                 finish()
             }
         }
@@ -87,12 +87,10 @@ class BsiDatacentrumActiviteit : AppCompatActivity() {
         findViewById<android.widget.ImageView>(R.id.btnInfoStep1)?.setOnClickListener {
             com.yvesds.vt5.core.ui.FloatingInfoDialog.show(
                 context = this,
-                title = "1. Trektellen.nl Bestanden Ophalen",
-                bodyText = "Waarom?\nTrektellen.nl bevat alle historische telgegevens. Door deze data te downloaden bouwt BSI een solide historische kennisbasis op.\n\n" +
-                        "Hoe werkt het?\nVia de Trektellen Export Downloader log je eenmalig in om gegevens in koppels (.xlsx) automatisch binnen te halen.\n\n" +
-                        "Resultaat:\nAlle benodigde tellingen en waarnemingen staan opgeslagen in Documents/VT5/imports/.",
+                title = getString(R.string.bsi_step1_title),
+                bodyText = getString(R.string.bsi_dc_info_step1_body),
                 iconResId = R.drawable.ic_info_circle_exclamation,
-                closeButtonText = "Sluiten"
+                closeButtonText = getString(R.string.sluiten)
             )
         }
 
@@ -103,12 +101,10 @@ class BsiDatacentrumActiviteit : AppCompatActivity() {
         findViewById<android.widget.ImageView>(R.id.btnInfoStep2)?.setOnClickListener {
             com.yvesds.vt5.core.ui.FloatingInfoDialog.show(
                 context = this,
-                title = "2. Importeren in Database",
-                bodyText = "Waarom?\nOm de gedownloade Excel-bestanden (headerdata en waarnemingsdata) snel en doorzoekbaar beschikbaar te maken voor BSI.\n\n" +
-                        "Hoe werkt het?\nDe FastExcel parser verwerkt alle koppelbestanden uit Documents/VT5/imports/ in bulk naar de lokale Room Database.\n\n" +
-                        "Resultaat:\nVolledige integriteit en directe beschikbaarheid van alle historische tellingen op jouw apparaat.",
+                title = getString(R.string.bsi_step2_title),
+                bodyText = getString(R.string.bsi_dc_info_step2_body),
                 iconResId = R.drawable.ic_info_circle_exclamation,
-                closeButtonText = "Sluiten"
+                closeButtonText = getString(R.string.sluiten)
             )
         }
 
@@ -119,12 +115,10 @@ class BsiDatacentrumActiviteit : AppCompatActivity() {
         findViewById<android.widget.ImageView>(R.id.btnInfoStep3)?.setOnClickListener {
             com.yvesds.vt5.core.ui.FloatingInfoDialog.show(
                 context = this,
-                title = "3. Historische Weerdata Koppelen",
-                bodyText = "Waarom?\nVogelmigratie is sterk afhankelijk van weeromstandigheden zoals windrichting, luchtdruk, temperatuur en neerslag.\n\n" +
-                        "Hoe werkt het?\nVia de Yr.no weer-API wordt voor elke historische teldatum en -tijdstip het exacte lokale weerbeeld opgehaald.\n\n" +
-                        "Resultaat:\nElke telling in de database wordt verrijkt met nauwkeurige meteorologische kenmerken.",
+                title = getString(R.string.bsi_dc_info_step3_title),
+                bodyText = getString(R.string.bsi_dc_info_step3_body),
                 iconResId = R.drawable.ic_info_circle_exclamation,
-                closeButtonText = "Sluiten"
+                closeButtonText = getString(R.string.sluiten)
             )
         }
 
@@ -135,12 +129,10 @@ class BsiDatacentrumActiviteit : AppCompatActivity() {
         findViewById<android.widget.ImageView>(R.id.btnInfoStep4)?.setOnClickListener {
             com.yvesds.vt5.core.ui.FloatingInfoDialog.show(
                 context = this,
-                title = "4. Bio Statistic Intelligence Trainen",
-                bodyText = "Waarom?\nHet BSI Neuraal Netwerk leert de patronen tussen vogelmigratie en weersomstandigheden specifiek voor jouw telpost.\n\n" +
-                        "Hoe werkt het?\nOn-device machine learning traint de gewichten van het neurale netwerk op alle verrijkte database-gegevens.\n\n" +
-                        "Resultaat:\nNauwkeurige 3-daagse trekprognoses, fenologische inzichten en ecologische teldag-analyses.",
+                title = getString(R.string.bsi_step4_title),
+                bodyText = getString(R.string.bsi_dc_info_step4_body),
                 iconResId = R.drawable.ic_info_circle_exclamation,
-                closeButtonText = "Sluiten"
+                closeButtonText = getString(R.string.sluiten)
             )
         }
 
@@ -168,13 +160,10 @@ class BsiDatacentrumActiviteit : AppCompatActivity() {
         findViewById<android.widget.ImageView>(R.id.btnInfoForecast)?.setOnClickListener {
             com.yvesds.vt5.core.ui.FloatingInfoDialog.show(
                 context = this,
-                title = "3-Daagse Trekprognose",
-                bodyText = "De 3-Daagse Trekprognose gebruikt het neuraal BSI-model gecombineerd met Yr.no weersverwachtingen (windrichting, luchtdruk, temperatuur).\n\n" +
-                        "Hoe te interpreteren?\n" +
-                        "• Verwachte Trekactiviteit: Geeft per vogelsoort de berekende kans op trekactiviteit over de komende 72 uur.\n" +
-                        "• Gunstige Omstandigheden: De prognose houdt rekening met de optimale windrichting en weersomstandigheden voor jouw telpost.",
+                title = getString(R.string.bsi_dc_module_forecast),
+                bodyText = getString(R.string.bsi_dc_info_forecast_body),
                 iconResId = R.drawable.ic_info_circle_exclamation,
-                closeButtonText = "Sluiten"
+                closeButtonText = getString(R.string.sluiten)
             )
         }
 
@@ -185,13 +174,10 @@ class BsiDatacentrumActiviteit : AppCompatActivity() {
         findViewById<android.widget.ImageView>(R.id.btnInfoKrenten)?.setOnClickListener {
             com.yvesds.vt5.core.ui.FloatingInfoDialog.show(
                 context = this,
-                title = "KrentenMonitor & Fenologie",
-                bodyText = "De KrentenMonitor helpt bij het bewaken van zeldzame vogelsoorten (Birds of Interest) en fenologische verschijningsdata.\n\n" +
-                        "Hoe te interpreteren?\n" +
-                        "• Gepinde & Gedetecteerde Soorten: Soorten die hier ingeschakeld zijn, worden op het tellingscherm automatisch gemarkeerd en de 'Trek'-annotatie staat standaard aangevinkt.\n" +
-                        "• Fenologie Vault: Vergelijkt historische verschijningsdata om te bepalen of een vogel vroeg of laat in het seizoen arriveert.",
+                title = getString(R.string.bsi_dc_module_krenten),
+                bodyText = getString(R.string.bsi_dc_info_krenten_body),
                 iconResId = R.drawable.ic_info_circle_exclamation,
-                closeButtonText = "Sluiten"
+                closeButtonText = getString(R.string.sluiten)
             )
         }
 
@@ -202,13 +188,10 @@ class BsiDatacentrumActiviteit : AppCompatActivity() {
         findViewById<android.widget.ImageView>(R.id.btnInfoDailyReports)?.setOnClickListener {
             com.yvesds.vt5.core.ui.FloatingInfoDialog.show(
                 context = this,
-                title = "Teldag Verslagen & AI Analyses",
-                bodyText = "Hier vind je automatisch gegenereerde teldagverslagen en AI-analyses op basis van voltooide tellingsessies.\n\n" +
-                        "Hoe te interpreteren?\n" +
-                        "• Dagtotalen & Soortenrijkdom: Overzicht van totale aantallen en diversiteit per teldag.\n" +
-                        "• AI Samenvatting: Het neuraal netwerk analyseert de trekpieken in combinatie met het lokale weer en genereert een beknopt ecologisch dagverslag.",
+                title = getString(R.string.bsi_dc_module_reports),
+                bodyText = getString(R.string.bsi_dc_info_reports_body),
                 iconResId = R.drawable.ic_info_circle_exclamation,
-                closeButtonText = "Sluiten"
+                closeButtonText = getString(R.string.sluiten)
             )
         }
 
@@ -219,13 +202,10 @@ class BsiDatacentrumActiviteit : AppCompatActivity() {
         findViewById<android.widget.ImageView>(R.id.btnInfoSoortAnalyse)?.setOnClickListener {
             com.yvesds.vt5.core.ui.FloatingInfoDialog.show(
                 context = this,
-                title = "Soortenanalyse & Windrozen",
-                bodyText = "De Soortenanalyse geeft gedetailleerd inzicht in het vlieggedrag en de trekbanen van elke vogelsoort op jouw telpost.\n\n" +
-                        "Hoe te interpreteren?\n" +
-                        "• Globale Jaartrend: Bovenste grafiek toont het week-voor-week verloop van trek- en retouraantallen (week 1 t/m 52).\n" +
-                        "• 16 Windroosgrafieken: Laten zien bij welke specifieke windrichting (N, NO, ZW, etc.) en windkracht de soort het meest intensief vliegt.",
+                title = getString(R.string.bsi_dc_module_species),
+                bodyText = getString(R.string.bsi_dc_info_species_body),
                 iconResId = R.drawable.ic_info_circle_exclamation,
-                closeButtonText = "Sluiten"
+                closeButtonText = getString(R.string.sluiten)
             )
         }
 
@@ -236,13 +216,10 @@ class BsiDatacentrumActiviteit : AppCompatActivity() {
         findViewById<android.widget.ImageView>(R.id.btnInfoAiEvaluation)?.setOnClickListener {
             com.yvesds.vt5.core.ui.FloatingInfoDialog.show(
                 context = this,
-                title = "AI-Historiek & Auditlogs",
-                bodyText = "De AI-Historiek biedt een transparant logboek van alle berekeningen, model-updates en inferenties die door het BSI-systeem zijn uitgevoerd.\n\n" +
-                        "Hoe te interpreteren?\n" +
-                        "• Inference Logs: Toont exact welke gewichten en neurale activaties gebruikt zijn bij het berekenen van prognoses.\n" +
-                        "• Model Training History: Inzicht in het leerproces en de voortgang van de on-device trainingen.",
+                title = getString(R.string.bsi_dc_module_logs),
+                bodyText = getString(R.string.bsi_dc_info_logs_body),
                 iconResId = R.drawable.ic_info_circle_exclamation,
-                closeButtonText = "Sluiten"
+                closeButtonText = getString(R.string.sluiten)
             )
         }
 
@@ -381,32 +358,26 @@ class BsiDatacentrumActiviteit : AppCompatActivity() {
                 rawSiteOptions.add(SiteOption("1", "Fonteintjes"))
             }
 
-            val displayOptions = arrayOf("🌐 Alle Telposten (${rawSiteOptions.size} telposten)") +
+            val displayOptions = arrayOf(getString(R.string.bsi_dc_all_sites_option, rawSiteOptions.size)) +
                     rawSiteOptions.map { "📌 ${it.name} (${it.id})" }.toTypedArray()
 
             AlertDialog.Builder(this@BsiDatacentrumActiviteit)
-                .setTitle("Selecteer Telpost voor BSI Pijplijn")
+                .setTitle(getString(R.string.bsi_dc_select_site_pipeline_title))
                 .setItems(displayOptions) { _, index ->
                     val chosenSite = if (index == 0) null else rawSiteOptions[index - 1]
                     val targetSiteIds = if (chosenSite == null) rawSiteOptions.map { it.id }.filter { it != "5177" } else listOf(chosenSite.id)
-                    val siteNameLabel = chosenSite?.let { "${it.name} (${it.id})" } ?: "Alle ${rawSiteOptions.size} telposten"
+                    val siteNameLabel = chosenSite?.let { "${it.name} (${it.id})" } ?: getString(R.string.bsi_dc_all_sites_label, rawSiteOptions.size)
 
                     AlertDialog.Builder(this@BsiDatacentrumActiviteit)
-                        .setTitle("Start BSI Pijplijn")
-                        .setMessage("De BSI Pijplijn zal nu automatisch verwerken voor:\n📍 $siteNameLabel\n\n" +
-                                "Stappen:\n" +
-                                "1. Trektellen data ophalen (jaren 1950-${Calendar.getInstance().get(Calendar.YEAR)}) & slim verifiëren\n" +
-                                "2. Excel-bestanden importeren in Room DB\n" +
-                                "3. Historische weerdata koppelen via Yr.no\n" +
-                                "4. BSI Neuraal Netwerk trainen\n\n" +
-                                "Wil je de verwerking nu starten?")
-                        .setPositiveButton("Starten") { _, _ ->
+                        .setTitle(getString(R.string.bsi_dc_start_pipeline_title))
+                        .setMessage(getString(R.string.bsi_dc_start_pipeline_msg, siteNameLabel, Calendar.getInstance().get(Calendar.YEAR)))
+                        .setPositiveButton(getString(R.string.bsi_dc_btn_start)) { _, _ ->
                             executeAutomatedPipeline(targetSiteIds, rawSiteOptions.associate { it.id to it.name })
                         }
-                        .setNegativeButton("Annuleren", null)
+                        .setNegativeButton(getString(R.string.dlg_cancel), null)
                         .show()
                 }
-                .setNegativeButton("Annuleren", null)
+                .setNegativeButton(getString(R.string.dlg_cancel), null)
                 .show()
         }
     }
@@ -417,7 +388,7 @@ class BsiDatacentrumActiviteit : AppCompatActivity() {
     private fun executeAutomatedPipeline(targetSiteIds: List<String>, siteNamesMap: Map<String, String>) {
         val progressDialog = ProgressDialogHelper.show(
             this,
-            "BSI Pijplijn gestart...\nEen ogenblik geduld A.U.B."
+            getString(R.string.bsi_dc_pipeline_started_progress)
         )
 
         lifecycleScope.launch {
@@ -629,18 +600,18 @@ class BsiDatacentrumActiviteit : AppCompatActivity() {
                 try { progressDialog.dismiss() } catch (_: Exception) {}
             }
 
-            val successMessage = "BSI Pijplijn Succesvol Voltooid! 🎉\n\n" +
-                    "📊 Resultaten van de verwerking:\n" +
-                    "• Geïmporteerde koppel-bestanden: $importedPairsCount\n" +
-                    "• Nieuwe/Bijgewerkte data-bestanden: $totalDownloadedData\n" +
-                    "• Slim overgeslagen lege/onbekende jaren: $skippedEmptyYears\n" +
-                    "• Reeds bekende historische jaren overgeslagen: $skippedExistingYears\n\n" +
-                    "De weerdata is bijgewerkt en het BSI Neuraal Netwerk is opnieuw getraind voor jouw telpost(en)."
+            val successMessage = getString(
+                R.string.bsi_dc_pipeline_complete_msg,
+                importedPairsCount,
+                totalDownloadedData,
+                skippedEmptyYears,
+                skippedExistingYears
+            )
 
             AlertDialog.Builder(this@BsiDatacentrumActiviteit)
-                .setTitle("BSI Pijplijn Voltooid!")
+                .setTitle(getString(R.string.bsi_dc_pipeline_complete_title))
                 .setMessage(successMessage)
-                .setPositiveButton("OK", null)
+                .setPositiveButton(getString(R.string.dlg_ok), null)
                 .show()
         }
     }
@@ -656,25 +627,26 @@ class BsiDatacentrumActiviteit : AppCompatActivity() {
             }.distinct().sorted()
 
             if (siteIdsInImports.isEmpty()) {
-                Toast.makeText(this@BsiDatacentrumActiviteit, "Geen Excel bestanden gevonden in Documents/VT5/imports/", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@BsiDatacentrumActiviteit, getString(R.string.bsi_dc_no_excel_found_toast), Toast.LENGTH_LONG).show()
                 return@launch
             }
 
-            val options = arrayOf("🌐 Alle Telposten importeren (${siteIdsInImports.size} telposten)") + siteIdsInImports.map { "📌 Alleen Telpost: $it" }.toTypedArray()
+            val options = arrayOf(getString(R.string.bsi_dc_import_all_sites_option, siteIdsInImports.size)) +
+                    siteIdsInImports.map { getString(R.string.bsi_dc_import_single_site_option, it) }.toTypedArray()
 
             AlertDialog.Builder(this@BsiDatacentrumActiviteit)
-                .setTitle("Selecteer Telpost voor Batch Import")
+                .setTitle(getString(R.string.bsi_dc_select_site_import_title))
                 .setItems(options) { _, index ->
                     val chosenSite = if (index == 0) null else siteIdsInImports[index - 1]
                     executeExcelBatchImportForSite(chosenSite)
                 }
-                .setNegativeButton("Annuleren", null)
+                .setNegativeButton(getString(R.string.dlg_cancel), null)
                 .show()
         }
     }
 
     private fun executeExcelBatchImportForSite(targetSiteId: String?) {
-        val progress = ProgressDialogHelper.show(this, "Batch import starten uit Documents/VT5/imports/...")
+        val progress = ProgressDialogHelper.show(this, getString(R.string.bsi_dc_batch_import_progress))
         lifecycleScope.launch {
             val importManager = ExcelImportManager(this@BsiDatacentrumActiviteit)
             val importsDir = safStorageHelper.getImportsDirSuspend()
@@ -696,7 +668,7 @@ class BsiDatacentrumActiviteit : AppCompatActivity() {
                     val dataFile = files.find { it.name == dataName }
 
                     if (dataFile != null) {
-                        ProgressDialogHelper.updateMessage(progress, "Importeren:\n$hName")
+                        ProgressDialogHelper.updateMessage(progress, getString(R.string.bsi_dc_importing_file_progress, hName))
                         val ok = withContext(Dispatchers.IO) {
                             importManager.importPair(headerFile.uri, dataFile.uri) { msg, _, _ ->
                                 Log.d("BsiImport", msg)
@@ -709,40 +681,44 @@ class BsiDatacentrumActiviteit : AppCompatActivity() {
 
             try { progress.dismiss() } catch (_: Exception) {}
             updateBsiStatus()
-            Toast.makeText(this@BsiDatacentrumActiviteit, "Import voltooid: $count koppel-bestanden verwerkt.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this@BsiDatacentrumActiviteit, getString(R.string.bsi_dc_import_complete_toast, count), Toast.LENGTH_LONG).show()
         }
     }
 
     private fun runWeatherEnrichment() {
-        val progress = ProgressDialogHelper.show(this, "Weerdata ophalen via Yr.no...")
+        val progress = ProgressDialogHelper.show(this, getString(R.string.bsi_dc_weather_progress))
         lifecycleScope.launch {
             val weatherManager = WeatherEnrichmentManager(this@BsiDatacentrumActiviteit)
             val ok = withContext(Dispatchers.IO) {
                 weatherManager.performEnrichment { msg, curr, total ->
                     lifecycleScope.launch(Dispatchers.Main) {
-                        ProgressDialogHelper.updateMessage(progress, "Yr.no Weerdata ($curr/$total):\n$msg")
+                        ProgressDialogHelper.updateMessage(progress, getString(R.string.bsi_dc_weather_item_progress, curr, total, msg))
                     }
                 }
             }
             try { progress.dismiss() } catch (_: Exception) {}
-            Toast.makeText(this@BsiDatacentrumActiviteit, if (ok) "Weerdata succesvol bijgewerkt!" else "Weerdata bijwerken afgerond.", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                this@BsiDatacentrumActiviteit,
+                getString(if (ok) R.string.bsi_dc_weather_success_toast else R.string.bsi_dc_weather_done_toast),
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
     private fun runAiTrainingFlow() {
-        val progress = ProgressDialogHelper.show(this, "BSI Neuraal Netwerk Trainen...")
+        val progress = ProgressDialogHelper.show(this, getString(R.string.bsi_dc_training_starting))
         lifecycleScope.launch {
             val trainer = Trainer(this@BsiDatacentrumActiviteit, ModelStore(this@BsiDatacentrumActiviteit))
             withContext(Dispatchers.IO) {
                 trainer.runOnDeviceTraining { msg, curr, total ->
                     lifecycleScope.launch(Dispatchers.Main) {
-                        ProgressDialogHelper.updateMessage(progress, "BSI Training ($curr/$total%):\n$msg")
+                        ProgressDialogHelper.updateMessage(progress, getString(R.string.bsi_dc_training_progress, curr, total, msg))
                     }
                 }
             }
             try { progress.dismiss() } catch (_: Exception) {}
             updateBsiStatus()
-            Toast.makeText(this@BsiDatacentrumActiviteit, "BSI Training succesvol afgerond!", Toast.LENGTH_LONG).show()
+            Toast.makeText(this@BsiDatacentrumActiviteit, getString(R.string.bsi_dc_training_done_toast), Toast.LENGTH_LONG).show()
         }
     }
 

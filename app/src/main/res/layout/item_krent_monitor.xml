@@ -64,7 +64,7 @@
                     android:layout_width="14dp"
                     android:layout_height="14dp"
                     android:layout_marginEnd="6dp"
-                    android:contentDescription="Handmatig gepind"
+                    android:contentDescription="@string/krenten_monitor_pinned_desc"
                     android:src="@android:drawable/ic_menu_myplaces"
                     android:visibility="gone"
                     app:tint="@color/vt5_orange" />

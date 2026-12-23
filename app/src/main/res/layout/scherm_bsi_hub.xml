@@ -48,7 +48,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:minWidth="48dp"
-                    android:text="←"
+                    android:text="@string/instellingen_back_arrow"
                     android:textSize="18sp" />
 
                 <ImageView
@@ -68,7 +68,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="BSI Beheerscentrum"
+                        android:text="@string/bsi_hub_title"
                         android:textColor="@color/vt5_white"
                         android:textSize="22sp"
                         android:textStyle="bold" />
@@ -76,7 +76,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Centrale Hub voor alle BSI functies &amp; instellingen"
+                        android:text="@string/bsi_hub_subtitle"
                         android:textColor="#D0FFFFFF"
                         android:textSize="12sp" />
                 </LinearLayout>
@@ -106,7 +106,7 @@
                         android:id="@+id/tvBsiHubStatusTitle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="BSI Status"
+                        android:text="@string/bsi_hub_status_title"
                         android:textColor="@color/vt5_white"
                         android:textSize="16sp"
                         android:textStyle="bold" />
@@ -125,7 +125,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Database status: geladen"
+                        android:text="@string/bsi_hub_db_status_loaded"
                         android:textColor="#A0FFFFFF"
                         android:textSize="12sp" />
                 </LinearLayout>
@@ -138,7 +138,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
-                android:text="BSI MODULES &amp; PIPELINE"
+                android:text="@string/bsi_hub_section_modules"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -168,7 +168,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="BSI Datacentrum"
+                            android:text="@string/bsi_hub_datacentrum_title"
                             android:textColor="@color/vt5_white"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -190,7 +190,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Beheer van de 4-stappen BSI data-pijplijn, Trektellen import en neuraal trainen."
+                        android:text="@string/bsi_hub_datacentrum_desc"
                         android:textColor="#B0BEC5"
                         android:textSize="12sp" />
 
@@ -200,7 +200,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:text="OPEN BSI DATACENTRUM"
+                        android:text="@string/bsi_hub_open_datacentrum_btn"
                         android:textSize="13sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -215,7 +215,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
-                android:text="BSI CONFIGURATIE &amp; OPTIES"
+                android:text="@string/bsi_hub_section_config"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -241,7 +241,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        android:text="Neurale Prognose (Lite Neural Engine)"
+                        android:text="@string/bsi_hub_neural_title"
                         android:textColor="@color/vt5_white"
                         android:textSize="14sp" />
 
@@ -249,7 +249,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="12dp"
-                        android:text="Schakelt de on-device neurale netwerkvoorspellingen in naast de heuristische basis."
+                        android:text="@string/bsi_hub_neural_desc"
                         android:textColor="#B0BEC5"
                         android:textSize="11sp" />
 
@@ -264,14 +264,14 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        android:text="Teldag-verslagen Wegen (Daily Analysis)"
+                        android:text="@string/bsi_hub_daily_weights_title"
                         android:textColor="@color/vt5_white"
                         android:textSize="14sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Gebruikt bevestigde dagrapporten uit het archief als multiplicatieve leergewichten."
+                        android:text="@string/bsi_hub_daily_weights_desc"
                         android:textColor="#B0BEC5"
                         android:textSize="11sp" />
                 </LinearLayout>

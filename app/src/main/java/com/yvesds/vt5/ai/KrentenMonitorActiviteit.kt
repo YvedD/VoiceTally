@@ -45,7 +45,7 @@ class KrentenMonitorActiviteit : AppCompatActivity() {
 
         lifecycleScope.launch {
             if (!com.yvesds.vt5.core.opslag.AppDataStore.isAiEnabled(this@KrentenMonitorActiviteit)) {
-                android.widget.Toast.makeText(this@KrentenMonitorActiviteit, "BSI / AI is uitgeschakeld in de Instellingen.", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this@KrentenMonitorActiviteit, getString(R.string.bsi_disabled_toast), android.widget.Toast.LENGTH_SHORT).show()
                 finish()
             }
         }
@@ -179,7 +179,7 @@ class KrentenMonitorActiviteit : AppCompatActivity() {
             lifecycleScope.launch(Dispatchers.IO) {
                 modelStore.saveExpertKnowledge(updatedKb)
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(this@KrentenMonitorActiviteit, "Configuratie opgeslagen", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@KrentenMonitorActiviteit, getString(R.string.krenten_config_saved_toast), Toast.LENGTH_SHORT).show()
                     finish()
                 }
             }
@@ -211,7 +211,7 @@ class KrentenMonitorActiviteit : AppCompatActivity() {
             val item = items[position]
             holder.tvName.text = item.name
             holder.tvGuild.text = item.guildName
-            holder.tvStats.text = "${item.obsCount} waarnemingen | ${item.totalQty} ex."
+            holder.tvStats.text = holder.itemView.context.getString(R.string.krenten_stats_format, item.obsCount, item.totalQty)
             
             holder.card.strokeColor = item.guildColor
             holder.ivPinned.visibility = if (item.isPinned) View.VISIBLE else View.GONE

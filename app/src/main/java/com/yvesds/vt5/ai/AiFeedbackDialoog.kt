@@ -39,12 +39,12 @@ object AiFeedbackDialoog {
             try {
                 val db = VoiceTallyDatabase.getDatabase(context)
                 val contextJson = JSONObject(log.requestContext)
-                val wind = contextJson.optString("wind", "Onbekend")
+                val wind = contextJson.optString("wind", context.getString(R.string.bsi_feedback_unknown))
                 val temp = contextJson.optDouble("temp", 0.0)
                 val cal = Calendar.getInstance().apply { timeInMillis = log.timestamp }
                 val dayOfYear = cal.get(Calendar.DAY_OF_YEAR)
                 
-                tvContext.text = "Historisch moment: $wind | ${temp.toInt()}°C"
+                tvContext.text = context.getString(R.string.bsi_feedback_context_format, wind, temp.toInt())
 
                 val suggestionsJson = JSONObject(log.suggestions)
                 val items = suggestionsJson.optJSONArray("items") ?: JSONArray() // Fail-safe lege array
@@ -59,7 +59,7 @@ object AiFeedbackDialoog {
                 for (i in 0 until items.length()) {
                     val item = items.optJSONObject(i) ?: continue
                     val speciesId = item.optString("id", "")
-                    val speciesName = item.optString("name", "Onbekende soort")
+                    val speciesName = item.optString("name", context.getString(R.string.bsi_feedback_unknown_species))
                     
                     if (speciesId.isBlank()) continue
 
@@ -101,7 +101,7 @@ object AiFeedbackDialoog {
 
         val dialog = AlertDialog.Builder(context)
             .setView(view)
-            .setPositiveButton("Klaar") { _, _ -> onComplete() }
+            .setPositiveButton(context.getString(R.string.btn_klaar)) { _, _ -> onComplete() }
             .create()
 
         dialog.show()
@@ -125,7 +125,7 @@ object AiFeedbackDialoog {
 
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             val item = items[position]
-            holder.tvName.text = "${item.name} (${item.currentRating.toInt()} sterren)"
+            holder.tvName.text = holder.itemView.context.getString(R.string.bsi_feedback_stars_format, item.name, item.currentRating.toInt())
         }
 
         override fun getItemCount() = items.size

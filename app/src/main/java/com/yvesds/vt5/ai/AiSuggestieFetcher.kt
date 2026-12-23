@@ -22,14 +22,14 @@ object AiSuggestieFetcher {
     suspend fun fetchAndShow(context: Context, cur: Current, hour: Int? = null) {
         if (!com.yvesds.vt5.core.opslag.AppDataStore.isAiEnabled(context)) {
             withContext(Dispatchers.Main) {
-                Toast.makeText(context, "BSI / AI is uitgeschakeld in de Instellingen.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(com.yvesds.vt5.R.string.bsi_disabled_toast), Toast.LENGTH_SHORT).show()
             }
             return
         }
         Log.i(TAG, "Starting AI fetch sequence...")
         try {
             val progress = withContext(Dispatchers.Main) {
-                ProgressDialogHelper.show(context, "AI analyseert database...")
+                ProgressDialogHelper.show(context, context.getString(com.yvesds.vt5.R.string.bsi_suggestie_analyzing))
             }
             
             try {
@@ -44,7 +44,7 @@ object AiSuggestieFetcher {
                         intent.putExtra("prognose_data", suggesties)
                         context.startActivity(intent)
                     } else {
-                        Toast.makeText(context, "AI: Geen specifieke trekpieken gevonden.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(com.yvesds.vt5.R.string.bsi_suggestie_no_peaks_toast), Toast.LENGTH_SHORT).show()
                     }
                 }
             } finally {

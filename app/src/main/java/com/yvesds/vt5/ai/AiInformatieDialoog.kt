@@ -31,7 +31,7 @@ object AiInformatieDialoog {
         if (isSuppressedForSession) return
         
         val builder = AlertDialog.Builder(context)
-        builder.setTitle("AI Migratie Prognose")
+        builder.setTitle(context.getString(R.string.bsi_info_dialog_title))
 
         // Custom list view voor de resultaten
         val listView = android.widget.ListView(context)
@@ -39,7 +39,7 @@ object AiInformatieDialoog {
         
         // Header toevoegen voor de condities
         val header = TextView(context)
-        header.text = "Condities: ${suggesties.weerBeschrijving}\n"
+        header.text = context.getString(R.string.bsi_conditions_header, suggesties.weerBeschrijving)
         header.setPadding(40, 20, 40, 0)
         header.setTextColor(Color.GRAY)
         listView.addHeaderView(header)
@@ -47,7 +47,7 @@ object AiInformatieDialoog {
         // Uitkijken voor: Sectie (Krenten Highlights)
         if (suggesties.rareHighlights.isNotEmpty()) {
             val highlightHeader = TextView(context)
-            highlightHeader.text = "UITKIJKEN VOOR:"
+            highlightHeader.text = context.getString(R.string.bsi_look_out_for)
             highlightHeader.setPadding(40, 30, 40, 10)
             highlightHeader.setTextColor(context.getColor(R.color.vt5_orange))
             highlightHeader.setTypeface(null, Typeface.BOLD)
@@ -58,12 +58,12 @@ object AiInformatieDialoog {
                 view.findViewById<TextView>(R.id.tvGuild).text = item.guildName
                 val tvName = view.findViewById<TextView>(R.id.tvSpeciesName)
                 tvName.text = if (item.expectedIndex != null && item.expectedIndex > 0) {
-                    "${item.soortnaam} (BpH index ${"%.1f".format(item.expectedIndex)}ex/h)"
+                    context.getString(R.string.bsi_bph_index_suffix, item.soortnaam, "%.1f".format(item.expectedIndex))
                 } else {
                     item.soortnaam
                 }
                 tvName.setTextColor(getGuildColor(item.guildName))
-                view.findViewById<TextView>(R.id.tvProbability).text = "Gunstige condities (${item.kans}%)"
+                view.findViewById<TextView>(R.id.tvProbability).text = context.getString(R.string.bsi_info_favorable_conditions, item.kans)
                 
                 val ivIcon = view.findViewById<ImageView>(R.id.ivSpecies)
                 ivIcon.setImageResource(android.R.drawable.ic_menu_gallery)
@@ -105,12 +105,12 @@ object AiInformatieDialoog {
                 
                 tvGuild.text = item.guildName
                 tvName.text = if (item.expectedIndex != null && item.expectedIndex > 0) {
-                    "${item.soortnaam} (BpH index ${"%.1f".format(item.expectedIndex)}ex/h)"
+                    context.getString(R.string.bsi_bph_index_suffix, item.soortnaam, "%.1f".format(item.expectedIndex))
                 } else {
                     item.soortnaam
                 }
                 tvName.setTextColor(getGuildColor(item.guildName))
-                tvProb.text = "Waarschijnlijkheid: ${item.kans}%"
+                tvProb.text = context.getString(R.string.bsi_info_probability, item.kans)
                 
                 // Laden van foto op de achtergrond
                 ivIcon.setImageResource(android.R.drawable.ic_menu_gallery)
@@ -136,8 +136,8 @@ object AiInformatieDialoog {
         listView.adapter = adapter
         builder.setView(listView)
 
-        builder.setPositiveButton("OK") { dialog, _ -> dialog.dismiss() }
-        builder.setNeutralButton("Niet meer tonen") { dialog, _ ->
+        builder.setPositiveButton(context.getString(R.string.dlg_ok)) { dialog, _ -> dialog.dismiss() }
+        builder.setNeutralButton(context.getString(R.string.bsi_dont_show_again_session)) { dialog, _ ->
             isSuppressedForSession = true
             dialog.dismiss()
         }

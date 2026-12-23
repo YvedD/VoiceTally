@@ -27,7 +27,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Telpost"
+                android:text="@string/unfinished_card_site_placeholder"
                 android:textColor="@color/vt5_white"
                 android:textSize="18sp"
                 android:textStyle="bold" />
@@ -39,7 +39,7 @@
                 android:background="@drawable/bg_badge_todo"
                 android:paddingHorizontal="12dp"
                 android:paddingVertical="6dp"
-                android:text="ONAFGEWERKT"
+                android:text="@string/unfinished_card_badge"
                 android:textColor="@color/vt5_white"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -50,7 +50,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Datum &amp; Tijd"
+            android:text="@string/unfinished_card_datetime_placeholder"
             android:textColor="@color/vt5_on_surface"
             android:textSize="14sp" />
 
@@ -59,7 +59,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="Aantallen"
+            android:text="@string/unfinished_card_counts_placeholder"
             android:textColor="#227CAF"
             android:textSize="15sp"
             android:textStyle="bold" />
@@ -79,7 +79,7 @@
                 android:layout_weight="1"
                 android:backgroundTint="#227CAF"
                 android:paddingVertical="10dp"
-                android:text="HERVATTEN"
+                android:text="@string/unfinished_card_btn_resume"
                 android:textColor="@color/vt5_white"
                 android:textSize="13sp"
                 android:textStyle="bold" />
@@ -92,7 +92,7 @@
                 android:layout_marginStart="10dp"
                 android:layout_weight="1"
                 android:paddingVertical="10dp"
-                android:text="Afgewerkt !"
+                android:text="@string/unfinished_card_btn_mark_done"
                 android:textColor="@color/vt5_on_surface"
                 android:textSize="12sp"
                 app:strokeColor="#227CAF"

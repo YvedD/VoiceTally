@@ -113,27 +113,29 @@ object ChartExportHelper {
             withContext(Dispatchers.Main) {
                 Toast.makeText(
                     context,
-                    "Grafiek geëxporteerd: $fileName",
+                    context.getString(com.yvesds.vt5.R.string.chart_export_toast, fileName),
                     Toast.LENGTH_LONG
                 ).show()
 
-                AlertDialog.Builder(context)
-                    .setTitle("Grafiek Opgeslagen! 📷")
-                    .setMessage("De kaart is in hoge resolutie (${targetWidth}px breed) geëxporteerd.\n\n" +
-                            "📁 Locatie:\n$relativePath\n\n" +
-                            "Inclusief alle begeleidende aantallen, seizoenskeuzes en aangevinkte opties.")
-                    .setPositiveButton("OK", null)
-                    .show()
+                val savedDialog = AlertDialog.Builder(context)
+                    .setTitle(context.getString(com.yvesds.vt5.R.string.chart_export_saved_title))
+                    .setMessage(context.getString(com.yvesds.vt5.R.string.chart_export_saved_msg, targetWidth, relativePath))
+                    .setPositiveButton(context.getString(com.yvesds.vt5.R.string.dlg_ok), null)
+                    .create()
+                savedDialog.show()
+                DialogStyler.apply(savedDialog)
             }
 
         } catch (e: Throwable) {
             Log.e(TAG, "Fout bij exporteren grafiek: ${e.message}", e)
             withContext(Dispatchers.Main) {
-                AlertDialog.Builder(context)
-                    .setTitle("Fout bij Exporteren Grafiek")
-                    .setMessage("Er is een fout opgetreden tijdens het exporteren:\n\n${e.message}")
-                    .setPositiveButton("OK", null)
-                    .show()
+                val errorDialog = AlertDialog.Builder(context)
+                    .setTitle(context.getString(com.yvesds.vt5.R.string.chart_export_error_title))
+                    .setMessage(context.getString(com.yvesds.vt5.R.string.chart_export_error_msg, e.message ?: ""))
+                    .setPositiveButton(context.getString(com.yvesds.vt5.R.string.dlg_ok), null)
+                    .create()
+                errorDialog.show()
+                DialogStyler.apply(errorDialog)
             }
         }
     }
@@ -160,11 +162,13 @@ object ChartExportHelper {
             }
         } else {
             Log.e(TAG, "Kon LifecycleOwner/Activity niet vinden voor view.context: $context")
-            AlertDialog.Builder(context)
-                .setTitle("Fout bij Exporteren Grafiek")
-                .setMessage("Kon de actieve Activity niet vinden voor deze View context.")
-                .setPositiveButton("OK", null)
-                .show()
+            val noActivityDialog = AlertDialog.Builder(context)
+                .setTitle(context.getString(com.yvesds.vt5.R.string.chart_export_error_title))
+                .setMessage(context.getString(com.yvesds.vt5.R.string.chart_export_no_activity_msg))
+                .setPositiveButton(context.getString(com.yvesds.vt5.R.string.dlg_ok), null)
+                .create()
+            noActivityDialog.show()
+            DialogStyler.apply(noActivityDialog)
         }
     }
 }

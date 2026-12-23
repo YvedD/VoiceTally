@@ -34,7 +34,7 @@
             android:id="@+id/ivAiLogo"
             android:layout_width="160dp"
             android:layout_height="160dp"
-            android:contentDescription="BSI Logo"
+            android:contentDescription="@string/splash_bsi_logo_desc"
             android:src="@drawable/ic_vt5_ai_horizon" />
 
         <TextView
@@ -42,7 +42,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Bio Statistic Intelligence"
+            android:text="@string/bsi_titel"
             android:textColor="#117CAF"
             android:textSize="22sp"
             android:textStyle="bold" />
@@ -69,7 +69,7 @@
             android:id="@+id/tvSplashVersion"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:text="VoiceTally with Bio Statistic Intelligence v4.0.0"
+            android:text="@string/bsi_titel"
             android:textAlignment="center"
             android:textColor="#83FFFFFF"
             android:textColorLink="@color/grafiek_achtergrondkleur"

@@ -135,7 +135,7 @@ class TrektellenExportTestActiviteit : AppCompatActivity() {
 
             writeLogToVt5Logs("SESSIE_RESET", "Gebruiker heeft opgeslagen ci_session cookie en WebView cache gewist.")
             updateUiStateBasedOnCookie()
-            Toast.makeText(this, "Sessie en cache gewist. Log opnieuw in.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.export_session_cleared_toast), Toast.LENGTH_SHORT).show()
         }
 
         // BATCH DOWNLOAD STARTEN
@@ -178,7 +178,7 @@ class TrektellenExportTestActiviteit : AppCompatActivity() {
 
     private fun setupJaartallenSpinner() {
         val startYear = etStartYear.text.toString().toIntOrNull() ?: 1960
-        val jaarOptions = mutableListOf("Alle jaren ($startYear - $currentYear)")
+        val jaarOptions = mutableListOf(getString(R.string.export_all_years_range, startYear, currentYear))
         for (y in currentYear downTo startYear) {
             jaarOptions.add(y.toString())
         }
@@ -205,12 +205,12 @@ class TrektellenExportTestActiviteit : AppCompatActivity() {
         val hasCookie = !savedCookie.isNullOrBlank()
 
         if (hasCookie) {
-            tvCookieStatus.text = "✔ Actieve ci_session cookie geladen uit beveiligde opslag."
+            tvCookieStatus.text = getString(R.string.export_cookie_loaded)
             webView.visibility = View.GONE
             btnResetLogin.visibility = View.VISIBLE
             cardDownloadSection.visibility = View.VISIBLE
         } else {
-            tvCookieStatus.text = "⚠ Geen opgeslagen sessie cookie. Log hieronder eenmalig in op Trektellen.nl:"
+            tvCookieStatus.text = getString(R.string.export_cookie_missing)
             webView.visibility = View.VISIBLE
             btnResetLogin.visibility = View.GONE
             cardDownloadSection.visibility = View.GONE
@@ -242,12 +242,12 @@ class TrektellenExportTestActiviteit : AppCompatActivity() {
                 )
 
                 AlertDialog.Builder(this)
-                    .setTitle("Inloggen Geslaagd! 🎉")
-                    .setMessage("De geauthenticeerde ci_session cookie van Trektellen.nl is succesvol afgevangen en beveiligd opgeslagen op je toestel.\n\nJe kunt nu direct je telpost(en) en jaren selecteren en de batch-download starten.")
-                    .setPositiveButton("OK", null)
+                    .setTitle(getString(R.string.export_login_success_title))
+                    .setMessage(getString(R.string.export_login_success_msg))
+                    .setPositiveButton(getString(R.string.dlg_ok), null)
                     .show()
 
-                Toast.makeText(this, "Inloggen geslaagd! Sessie-cookie opgeslagen.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.export_login_success_toast), Toast.LENGTH_LONG).show()
                 updateUiStateBasedOnCookie()
             }
         }
@@ -350,7 +350,7 @@ class TrektellenExportTestActiviteit : AppCompatActivity() {
         val totalYearsCount = yearsToProcess.size
         val totalCombinations = totalTelpostCount * totalYearsCount
 
-        tvResultReport.text = "Batch download gestart:\n• Telposten: $totalTelpostCount\n• Jaren per telpost: $totalYearsCount\n• Totaal aantal koppels: $totalCombinations\n\n----------------------------------------\n"
+        tvResultReport.text = getString(R.string.export_batch_report_start, totalTelpostCount, totalYearsCount, totalCombinations)
 
         writeLogToVt5Logs(
             "BATCH_START",

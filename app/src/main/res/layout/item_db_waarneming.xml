@@ -70,5 +70,17 @@
             android:textStyle="bold"
             android:visibility="visible" />
 
+        <ImageButton
+            android:id="@+id/btnDeleteRecord"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/db_detail_delete_record_desc"
+            android:padding="6dp"
+            android:src="@android:drawable/ic_menu_delete"
+            android:visibility="gone"
+            app:tint="@color/vt5_red" />
+
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

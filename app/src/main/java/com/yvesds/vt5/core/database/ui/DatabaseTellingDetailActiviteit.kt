@@ -1,383 +1,710 @@
 package com.yvesds.vt5.core.database.ui
 
+import android.app.Dialog
 import android.content.Intent
 import android.os.Bundle
-import android.util.Log
-import android.view.LayoutInflater
-import android.view.View
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
-import com.google.android.flexbox.FlexboxLayout
-import com.google.android.material.button.MaterialButton
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.tabs.TabLayout
 import com.yvesds.vt5.R
-import com.yvesds.vt5.core.database.VoiceTallyDatabase
 import com.yvesds.vt5.core.database.entities.TellingHeader
 import com.yvesds.vt5.core.database.entities.Waarneming
-import com.yvesds.vt5.core.database.repository.HybridTellingRepository
-import com.yvesds.vt5.core.database.toServerEnvelope
-import com.yvesds.vt5.core.import.CsvImportPolicy
-import com.yvesds.vt5.core.opslag.FileLogger
+import com.yvesds.vt5.core.ui.DialogStyler
+import com.yvesds.vt5.core.ui.ProgressDialogHelper
+import com.yvesds.vt5.databinding.SchermDbTellingDetailBinding
 import com.yvesds.vt5.features.telling.RoomTellingReopenLauncher
 import com.yvesds.vt5.features.telling.TellingStatus
-import com.yvesds.vt5.features.telling.TellingUploadFlags
-import com.yvesds.vt5.features.telling.TellingUploadCore
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.Date
 
 class DatabaseTellingDetailActiviteit : AppCompatActivity() {
 
-    private lateinit var database: VoiceTallyDatabase
-    private val hybridRepository by lazy { HybridTellingRepository(this) }
-    private lateinit var fileLogger: FileLogger
-    private lateinit var containerMetadata: FlexboxLayout
-    private lateinit var containerRecords: FlexboxLayout
+    private lateinit var binding: SchermDbTellingDetailBinding
+    private lateinit var viewModel: DatabaseTellingDetailViewModel
+    private lateinit var waarnemingAdapter: WaarnemingDetailAdapter
+
     private var currentTellingId: String? = null
-    private var currentHeader: TellingHeader? = null
+    private var progressDialog: Dialog? = null
+    private var hasPopulatedMetadataForm = false
+    private var notFoundHandled = false
+    private var extraMetadataExpanded = false
+
+    private var selectedBeginEpochSec: Long? = null
+    private var selectedEndEpochSec: Long? = null
+    private var selectedTelpostId: String = ""
+    private var selectedTypeTelling: String = ""
+    private var selectedStatus: String = TellingStatus.ACTIEF
+    private var selectedWindrichting: String = ""
+    private var selectedWindkracht: String = ""
+    private var selectedBewolking: String = ""
+    private var selectedNeerslag: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.scherm_db_telling_detail)
+        binding = SchermDbTellingDetailBinding.inflate(layoutInflater)
+        setContentView(binding.root)
 
-        database = VoiceTallyDatabase.getDatabase(this)
-        fileLogger = FileLogger(this)
-        containerMetadata = findViewById(R.id.containerMetadata)
-        containerRecords = findViewById(R.id.containerRecords)
-        currentTellingId = intent.getStringExtra("tellingid")
-
-        findViewById<MaterialButton>(R.id.btnTerug).setOnClickListener { finish() }
-        findViewById<MaterialButton>(R.id.btnOpslaan).setOnClickListener { saveChanges() }
-        findViewById<MaterialButton>(R.id.btnHeropenInTelling)?.setOnClickListener { reopenInTellingScherm() }
-        findViewById<MaterialButton>(R.id.btnUploadServer)?.setOnClickListener { uploadToServer() }
-
-        loadData()
-    }
-
-    private fun loadData() {
-        val id = currentTellingId ?: return
-        lifecycleScope.launch {
-            val header = database.tellingDao().getHeader(id) ?: return@launch
-            currentHeader = header
-            renderMetadata(header)
-            updateUploadButtonState(header)
-
-            val records = database.tellingDao().getWaarnemingenList(id)
-            renderRecords(records)
-        }
-    }
-
-    private fun renderMetadata(header: TellingHeader) {
-        containerMetadata.removeAllViews()
-        val importLocked = CsvImportPolicy.isUploadBlocked(header.status, header.bron)
-
-        // Alle relevante velden voor metadata bewerking
-        addEditField("onlineid", header.onlineid)
-        addEditField("telpostid", header.telpostid)
-        addEditField("begintijd", header.begintijd)
-        addEditField("eindtijd", header.eindtijd)
-        addEditField("opmerkingen", header.opmerkingen)
-        addEditField("status", header.status, enabled = !importLocked)
-        addEditField("bron", header.bron, enabled = false)
-        addEditField("nrec", header.nrec)
-        addEditField("nsoort", header.nsoort)
-        addEditField("tellers", header.tellers)
-        addEditField("tellersactief", header.tellersactief)
-        addEditField("tellersaanwezig", header.tellersaanwezig)
-        addEditField("weer", header.weer)
-        addEditField("windrichting", header.windrichting)
-        addEditField("windkracht", header.windkracht)
-        addEditField("temperatuur", header.temperatuur)
-        addEditField("bewolking", header.bewolking)
-        addEditField("bewolkinghoogte", header.bewolkinghoogte)
-        addEditField("neerslag", header.neerslag)
-        addEditField("duurneerslag", header.duurneerslag)
-        addEditField("zicht", header.zicht)
-        addEditField("typetelling", header.typetelling)
-        addEditField("metersnet", header.metersnet)
-        addEditField("geluid", header.geluid)
-        addEditField("hydro", header.hydro)
-        addEditField("hpa", header.hpa)
-        addEditField("equipment", header.equipment)
-        addEditField("uuid", header.uuid, enabled = false, fullWidth = true)
-        addEditField("tellingid", header.tellingid, enabled = false)
-    }
-
-    private fun addEditField(label: String, value: String, enabled: Boolean = true, fullWidth: Boolean = false) {
-        val view = LayoutInflater.from(this).inflate(R.layout.item_db_veld_edit, containerMetadata, false)
-        
-        val displayLabel = if (label.contains("tijd", ignoreCase = true) || label == "tijdstip" || label == "uploadtijdstip") {
-            "$label (${SpeciesNameResolver.formatTimestamp(value)})"
-        } else {
-            label
-        }
-        
-        val tvLabel = view.findViewById<TextView>(R.id.tvLabel)
-        tvLabel.text = displayLabel
-        tvLabel.tag = label // Bewaar de originele labelnaam voor saveChanges
-
-        val et = view.findViewById<EditText>(R.id.etValue)
-        et.setText(value)
-        et.isEnabled = enabled
-        if (!enabled) et.alpha = 0.5f
-        
-        val params = view.layoutParams as FlexboxLayout.LayoutParams
-        params.flexBasisPercent = if (fullWidth) 1.0f else 0.48f
-        params.flexGrow = 1.0f
-        view.layoutParams = params
-        
-        containerMetadata.addView(view)
-    }
-
-    private suspend fun renderRecords(records: List<Waarneming>) {
-        containerRecords.removeAllViews()
-        
-        if (records.isEmpty()) {
-            val emptyView = TextView(this).apply {
-                text = "Geen records gevonden voor deze telling."
-                setTextColor(ContextCompat.getColor(this@DatabaseTellingDetailActiviteit, R.color.vt5_light_gray))
-                setPadding(16, 16, 16, 16)
-            }
-            containerRecords.addView(emptyView)
+        currentTellingId = intent.getStringExtra("tellingid")?.trim()?.takeIf { it.isNotEmpty() }
+        if (currentTellingId == null) {
+            Toast.makeText(this, getString(R.string.db_detail_not_found), Toast.LENGTH_SHORT).show()
+            finish()
             return
         }
 
-        // Optimalisatie: Haal alle unieke soortnamen in één keer op om suspend overhead in de loop te voorkomen
-        val uniqueSoortIds = records.map { it.soortid }.distinct()
-        val speciesMap = uniqueSoortIds.associateWith { SpeciesNameResolver.getName(this, it) }
+        viewModel = ViewModelProvider(this)[DatabaseTellingDetailViewModel::class.java]
+        viewModel.initTelling(currentTellingId!!)
 
-        // Bepaal kolombreedte: op tablets (sw600dp) tonen we 3 kolommen, op smartphones 2.
+        setupTabsIfPhone()
+        setupRecordsList()
+        setupActions()
+        observeViewModel()
+    }
+
+    override fun onDestroy() {
+        ProgressDialogHelper.dismissSafely(progressDialog)
+        progressDialog = null
+        super.onDestroy()
+    }
+
+    private fun setupTabsIfPhone() {
+        if (!binding.tabLayout.isVisible) return
+
+        binding.tabLayout.removeAllTabs()
+        binding.tabLayout.addTab(
+            binding.tabLayout.newTab().setText(getString(R.string.db_detail_tab_records, 0)),
+            true,
+        )
+        binding.tabLayout.addTab(
+            binding.tabLayout.newTab().setText(getString(R.string.db_detail_tab_metadata)),
+            false,
+        )
+
+        binding.layoutRecordsPane.isVisible = true
+        binding.scrollMetadata.isVisible = false
+
+        binding.tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab?) {
+                val showRecords = (tab?.position ?: 0) == 0
+                binding.layoutRecordsPane.isVisible = showRecords
+                binding.scrollMetadata.isVisible = !showRecords
+            }
+
+            override fun onTabUnselected(tab: TabLayout.Tab?) {}
+            override fun onTabReselected(tab: TabLayout.Tab?) {}
+        })
+    }
+
+    private fun setupRecordsList() {
+        waarnemingAdapter = WaarnemingDetailAdapter(
+            onRecordClick = { record ->
+                if (viewModel.uiState.value.busyMessageResId != null) return@WaarnemingDetailAdapter
+                val intent = Intent(this, DatabaseRecordDetailActiviteit::class.java).apply {
+                    putExtra("recordid", record.idLocal)
+                    putExtra("tellingid", record.tellingid)
+                }
+                startActivity(intent)
+            },
+            onDeleteClick = { record ->
+                if (viewModel.uiState.value.busyMessageResId != null) return@WaarnemingDetailAdapter
+                showDeleteRecordDialog(record)
+            },
+        )
+
         val isTablet = resources.configuration.smallestScreenWidthDp >= 600
-        val basisPercent = if (isTablet) 0.31f else 0.48f
-
-        for ((index, record) in records.withIndex()) {
-            try {
-                val view = LayoutInflater.from(this).inflate(R.layout.item_db_waarneming, containerRecords, false)
-                val soortNaam = speciesMap[record.soortid] ?: "Onbekend"
-                
-                view.findViewById<TextView>(R.id.tvIndex).text = (index + 1).toString()
-                view.findViewById<TextView>(R.id.tvSoortNaam).text = soortNaam
-                
-                val readableTime = SpeciesNameResolver.formatTimestamp(currentHeader?.begintijd)
-                view.findViewById<TextView>(R.id.tvDetails).text = "${record.tellingid}  $readableTime"
-                view.findViewById<TextView>(R.id.tvAantal).text = record.aantal
-                
-                view.setOnClickListener {
-                    val intent = Intent(this@DatabaseTellingDetailActiviteit, DatabaseRecordDetailActiviteit::class.java)
-                    intent.putExtra("recordid", record.idLocal)
-                    intent.putExtra("tellingid", record.tellingid)
-                    startActivity(intent)
-                }
-                
-                val params = view.layoutParams as FlexboxLayout.LayoutParams
-                params.flexBasisPercent = basisPercent
-                params.flexGrow = 1.0f
-                view.layoutParams = params
-
-                containerRecords.addView(view)
-            } catch (e: Exception) {
-                Log.w("DetailRoom", "Fout bij renderen record $index: ${e.message}")
+        binding.rvRecords.apply {
+            layoutManager = if (isTablet) {
+                GridLayoutManager(this@DatabaseTellingDetailActiviteit, 2)
+            } else {
+                LinearLayoutManager(this@DatabaseTellingDetailActiviteit)
             }
+            adapter = waarnemingAdapter
         }
-        containerRecords.requestLayout()
     }
 
-    private fun saveChanges() {
-        val header = currentHeader ?: return
-        val importLocked = CsvImportPolicy.isUploadBlocked(header.status, header.bron)
-        val updatedMap = mutableMapOf<String, String>()
-        for (i in 0 until containerMetadata.childCount) {
-            val row = containerMetadata.getChildAt(i)
-            val tvLabel = row.findViewById<TextView>(R.id.tvLabel)
-            val label = tvLabel.tag?.toString() ?: tvLabel.text.toString()
-            val value = row.findViewById<EditText>(R.id.etValue).text.toString()
-            updatedMap[label] = value
+    private fun setupActions() {
+        binding.btnTerug.setOnClickListener { finish() }
+
+        binding.btnOpslaan.setOnClickListener {
+            val header = viewModel.uiState.value.header ?: return@setOnClickListener
+            val draft = buildHeaderDraft(header)
+            viewModel.saveMetadata(draft)
         }
 
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val candidateStatus = if (importLocked) header.status else (updatedMap["status"] ?: header.status)
-                val draftHeader = header.copy(
-                    onlineid = updatedMap["onlineid"] ?: header.onlineid,
-                    telpostid = updatedMap["telpostid"] ?: header.telpostid,
-                    begintijd = updatedMap["begintijd"] ?: header.begintijd,
-                    eindtijd = updatedMap["eindtijd"] ?: header.eindtijd,
-                    opmerkingen = updatedMap["opmerkingen"] ?: header.opmerkingen,
-                    status = TellingStatus.normalize(candidateStatus),
-                    nrec = updatedMap["nrec"] ?: header.nrec,
-                    nsoort = updatedMap["nsoort"] ?: header.nsoort,
-                    tellers = updatedMap["tellers"] ?: header.tellers,
-                    tellersactief = updatedMap["tellersactief"] ?: header.tellersactief,
-                    tellersaanwezig = updatedMap["tellersaanwezig"] ?: header.tellersaanwezig,
-                    weer = updatedMap["weer"] ?: header.weer,
-                    windrichting = updatedMap["windrichting"] ?: header.windrichting,
-                    windkracht = updatedMap["windkracht"] ?: header.windkracht,
-                    temperatuur = updatedMap["temperatuur"] ?: header.temperatuur,
-                    bewolking = updatedMap["bewolking"] ?: header.bewolking,
-                    bewolkinghoogte = updatedMap["bewolkinghoogte"] ?: header.bewolkinghoogte,
-                    neerslag = updatedMap["neerslag"] ?: header.neerslag,
-                    duurneerslag = updatedMap["duurneerslag"] ?: header.duurneerslag,
-                    zicht = updatedMap["zicht"] ?: header.zicht,
-                    typetelling = updatedMap["typetelling"] ?: header.typetelling,
-                    metersnet = updatedMap["metersnet"] ?: header.metersnet,
-                    geluid = updatedMap["geluid"] ?: header.geluid,
-                    hydro = updatedMap["hydro"] ?: header.hydro,
-                    hpa = updatedMap["hpa"] ?: header.hpa,
-                    equipment = updatedMap["equipment"] ?: header.equipment,
-                    bron = if (importLocked) header.bron else "4" // Houd import-locked sessies onveranderlijk.
+        binding.btnAddRecord.setOnClickListener {
+            val tid = currentTellingId ?: return@setOnClickListener
+            if (viewModel.uiState.value.isImportLocked) return@setOnClickListener
+            val intent = Intent(this, DatabaseRecordDetailActiviteit::class.java).apply {
+                putExtra("tellingid", tid)
+            }
+            startActivity(intent)
+        }
+
+        binding.btnHeropenInTelling.setOnClickListener {
+            val state = viewModel.uiState.value
+            if (state.isImportLocked) return@setOnClickListener
+            val header = state.header ?: return@setOnClickListener
+            if (hasUnsavedMetadataChanges(header)) {
+                showGlassAlertDialog(
+                    title = getString(R.string.db_detail_unsaved_sync_title),
+                    message = getString(R.string.db_detail_unsaved_reopen_msg),
+                    positiveText = getString(R.string.db_detail_unsaved_reopen_save),
+                    showCancel = true,
+                    onPositive = { viewModel.saveMetadataAndPrepareReopen(buildHeaderDraft(header)) },
                 )
-
-                val metadataChanged = draftHeader.copy(status = header.status) != header
-                val finalStatus = if (
-                    !importLocked &&
-                    metadataChanged &&
-                    TellingStatus.normalize(candidateStatus) == TellingStatus.normalize(header.status)
-                ) {
-                    TellingStatus.EDITED
-                } else {
-                    draftHeader.status
-                }
-                val updatedHeader = draftHeader.copy(status = TellingStatus.normalize(finalStatus))
-
-                database.tellingDao().updateHeader(updatedHeader)
-                currentHeader = updatedHeader
-                fileLogger.info("GEBRUIKER: Metadata van telling [${header.tellingid}] volledig bijgewerkt in database")
-                
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(this@DatabaseTellingDetailActiviteit, "Opgeslagen", Toast.LENGTH_SHORT).show()
-                    loadData()
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(this@DatabaseTellingDetailActiviteit, "Fout: ${e.message}", Toast.LENGTH_LONG).show()
-                }
+            } else {
+                viewModel.prepareReopen()
             }
         }
-    }
 
-    private fun uploadToServer() {
-        val header = currentHeader ?: return
-        val id = currentTellingId ?: return
-
-        if (CsvImportPolicy.isUploadBlocked(header.status, header.bron)) {
-            Toast.makeText(this, "Deze sessie is geimporteerd en upload is geblokkeerd.", Toast.LENGTH_LONG).show()
-            return
-        }
-
-        lifecycleScope.launch(Dispatchers.Main) {
-            val btn = findViewById<MaterialButton>(R.id.btnUploadServer) ?: return@launch
-            btn.isEnabled = false
-            btn.text = "Bezig met uploaden..."
-            
-            try {
-                withContext(Dispatchers.IO) {
-                    hybridRepository.updateHeaderStatus(id, TellingStatus.UPLOADING, header.onlineid)
-                }
-
-                val records = withContext(Dispatchers.IO) {
-                    database.tellingDao().getWaarnemingenList(id)
-                }
-                
-                val envelope = header.toServerEnvelope(records)
-                val uploadCore = TellingUploadCore(this@DatabaseTellingDetailActiviteit)
-                
-                // Voorbereiden voor upload (sanitisering + meta-updates)
-                val finalEnvelope = uploadCore.prepareEnvelopeForUpload(
-                    sourceEnvelope = envelope,
-                    useStoredOnlineIdWhenBlank = false,
-                    now = Date()
-                )
-                
-                val result = withContext(Dispatchers.IO) {
-                    uploadCore.uploadPrepared(
-                        TellingUploadCore.UploadRequest(
-                            mode = TellingUploadCore.Mode.EDITOR_UPLOAD,
-                            preparedEnvelope = finalEnvelope,
-                            persistReturnedOnlineId = true,
-                            persistPreparedEnvelopeToPrefs = false,
-                            markTellingSent = true
-                        )
-                    )
-                }
-                
-                if (result.success) {
-                    val effectiveOnlineId = result.effectiveOnlineId ?: finalEnvelope.onlineid
-                    withContext(Dispatchers.IO) {
-                        hybridRepository.saveHeaderToRoom(
-                            result.preparedEnvelope.copy(onlineid = effectiveOnlineId),
-                            status = TellingStatus.GEUPLOAD,
-                            force = true
-                        )
-                    }
-                    TellingUploadFlags.markSent(this@DatabaseTellingDetailActiviteit, id, effectiveOnlineId)
-
-                    Toast.makeText(this@DatabaseTellingDetailActiviteit, "Sync succesvol: Data op server bijgewerkt", Toast.LENGTH_LONG).show()
-                    fileLogger.info("DATABASE SYNC: Telling [${header.tellingid}] succesvol gepushed naar server")
-                    loadData() // Refresh voor eventuele nieuwe onlineid
-                } else {
-                    withContext(Dispatchers.IO) {
-                        hybridRepository.updateHeaderStatus(id, TellingStatus.RETRY_NEEDED, header.onlineid)
-                    }
-                    TellingUploadFlags.markNotSent(this@DatabaseTellingDetailActiviteit, id, header.onlineid)
-                    Toast.makeText(this@DatabaseTellingDetailActiviteit, "Sync mislukt: ${result.errorMessage}", Toast.LENGTH_LONG).show()
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.IO) {
-                    hybridRepository.updateHeaderStatus(id, TellingStatus.RETRY_NEEDED, header.onlineid)
-                }
-                TellingUploadFlags.markNotSent(this@DatabaseTellingDetailActiviteit, id, header.onlineid)
-                Toast.makeText(this@DatabaseTellingDetailActiviteit, "Fout bij sync: ${e.message}", Toast.LENGTH_LONG).show()
-            } finally {
-                loadData()
+        binding.btnUploadServer.setOnClickListener {
+            val state = viewModel.uiState.value
+            val header = state.header ?: return@setOnClickListener
+            if (hasUnsavedMetadataChanges(header)) {
+                showUnsavedSyncDialog(header)
+            } else {
+                viewModel.uploadToServer()
             }
         }
-    }
 
-    private fun reopenInTellingScherm() {
-        val header = currentHeader ?: return
-        val tellingId = currentTellingId ?: return
-
-        lifecycleScope.launch {
-            val records = withContext(Dispatchers.IO) {
-                database.tellingDao().getWaarnemingenList(tellingId)
+        binding.etBegintijd.setOnClickListener {
+            if (viewModel.uiState.value.isImportLocked) return@setOnClickListener
+            DatabaseEditorFormHelper.showDateTimePicker(
+                context = this,
+                initialEpochSec = selectedBeginEpochSec,
+                titleResId = R.string.db_detail_pick_begin_title,
+            ) { epochSec ->
+                selectedBeginEpochSec = epochSec
+                binding.etBegintijd.setText(DatabaseEditorFormHelper.formatEpochDisplay(epochSec.toString()))
             }
-            if (records.isEmpty()) {
-                Toast.makeText(this@DatabaseTellingDetailActiviteit, getString(R.string.db_telling_reopen_no_records), Toast.LENGTH_SHORT).show()
-                return@launch
-            }
+        }
 
-            RoomTellingReopenLauncher.launch(
-                activity = this@DatabaseTellingDetailActiviteit,
-                header = header,
-                records = records,
-                finishCurrent = true
+        binding.etEindtijd.setOnClickListener {
+            if (viewModel.uiState.value.isImportLocked) return@setOnClickListener
+            DatabaseEditorFormHelper.showDateTimePicker(
+                context = this,
+                initialEpochSec = selectedEndEpochSec ?: selectedBeginEpochSec,
+                titleResId = R.string.db_detail_pick_end_title,
+            ) { epochSec ->
+                selectedEndEpochSec = epochSec
+                binding.etEindtijd.setText(DatabaseEditorFormHelper.formatEpochDisplay(epochSec.toString()))
+            }
+        }
+
+        binding.btnClearEindtijd.setOnClickListener {
+            if (viewModel.uiState.value.isImportLocked) return@setOnClickListener
+            selectedEndEpochSec = null
+            binding.etEindtijd.setText("")
+        }
+
+        binding.btnToggleExtraMetadata.setOnClickListener {
+            extraMetadataExpanded = !extraMetadataExpanded
+            binding.layoutExtraMetadata.isVisible = extraMetadataExpanded
+            binding.tvToggleExtraMetadataChevron.setText(
+                if (extraMetadataExpanded) R.string.db_record_chevron_collapse else R.string.db_record_chevron_expand,
             )
         }
     }
 
-    private fun updateUploadButtonState(header: TellingHeader?) {
-        val btn = findViewById<MaterialButton>(R.id.btnUploadServer) ?: return
-        val blocked = header?.let { CsvImportPolicy.isUploadBlocked(it.status, it.bron) } ?: false
-        val normalizedStatus = TellingStatus.normalize(header?.status)
-        if (blocked) {
-            btn.isEnabled = false
-            btn.text = "Upload geblokkeerd (geimporteerde data)"
-        } else if (normalizedStatus == TellingStatus.UPLOADING) {
-            btn.isEnabled = false
-            btn.text = "Bezig met uploaden..."
-        } else {
-            btn.isEnabled = true
-            btn.text = "Sync: Alle wijzigingen naar Server pushen"
+    private fun observeViewModel() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    viewModel.uiState.collect { state ->
+                        renderUiState(state)
+                    }
+                }
+                launch {
+                    viewModel.events.collect { event ->
+                        handleEvent(event)
+                    }
+                }
+            }
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        loadData()
+    private fun renderUiState(state: TellingDetailUiState) {
+        updateProgressDialog(state.busyMessageResId)
+        val header = state.header
+        if (header == null) {
+            if (state.isLoaded && !notFoundHandled && !isFinishing && !isDestroyed) {
+                notFoundHandled = true
+                Toast.makeText(this, getString(R.string.db_detail_not_found), Toast.LENGTH_SHORT).show()
+                finish()
+            }
+            return
+        }
+
+        val isBusy = state.busyMessageResId != null
+        binding.tvHeaderTitel.text = "${getString(R.string.db_beheer_telling_details)} #${header.tellingid}"
+        binding.cardImportLockBanner.isVisible = state.isImportLocked
+        binding.btnAddRecord.isVisible = !state.isImportLocked
+        binding.btnAddRecord.isEnabled = !isBusy && !state.isImportLocked
+        binding.btnOpslaan.isEnabled = !isBusy && !state.isImportLocked
+        binding.btnHeropenInTelling.isVisible = !state.isImportLocked
+        binding.btnHeropenInTelling.isEnabled = !isBusy && !state.isImportLocked
+
+        // Records tab & summary
+        if (binding.tabLayout.isVisible) {
+            binding.tabLayout.getTabAt(0)?.text = getString(R.string.db_detail_tab_records, state.records.size)
+        }
+        binding.tvRecordsSummary.text = getString(
+            R.string.db_detail_records_summary,
+            state.records.size,
+            state.uniqueSpeciesCount,
+            state.totalBirds,
+        )
+        binding.tvEmptyRecords.isVisible = state.records.isEmpty()
+        waarnemingAdapter.submitList(state.records)
+
+        // Read-only system info (always synced with latest Room state)
+        binding.tvMetaTellingId.text = getString(R.string.db_detail_sys_tellingid, header.tellingid)
+        binding.tvMetaCounts.text = getString(
+            R.string.db_detail_sys_counts,
+            state.records.size,
+            state.uniqueSpeciesCount,
+        )
+        binding.tvMetaBron.text = getString(R.string.db_detail_sys_bron, header.bron.ifBlank { "-" })
+        binding.tvMetaExternTimezone.text = getString(
+            R.string.db_detail_sys_extern_tz,
+            header.externid.ifBlank { "-" },
+            header.timezoneid.ifBlank { "-" },
+        )
+        binding.tvMetaUuid.text = getString(R.string.db_detail_sys_uuid, header.uuid.ifBlank { "-" })
+
+        updateUploadButtonState(header, state.isImportLocked, isBusy)
+
+        if (!hasPopulatedMetadataForm && state.referenceData.isLoaded) {
+            populateMetadataForm(header, state.referenceData)
+            hasPopulatedMetadataForm = true
+        }
+        setMetadataEditable(!state.isImportLocked && !isBusy)
+    }
+
+    private fun populateMetadataForm(header: TellingHeader, ref: TellingDetailReferenceData) {
+        val blankLabel = getString(R.string.db_detail_option_empty)
+
+        selectedTelpostId = header.telpostid
+        DatabaseEditorFormHelper.bindCodeDropdown(
+            context = this,
+            view = binding.acTelpost,
+            options = ref.telpostOptions,
+            currentCode = header.telpostid,
+            allowBlank = true,
+            blankLabel = blankLabel,
+        ) { selectedTelpostId = it }
+
+        selectedBeginEpochSec = header.begintijd.trim().toLongOrNull()?.takeIf { it > 0L }
+        binding.etBegintijd.setText(DatabaseEditorFormHelper.formatEpochDisplay(header.begintijd))
+
+        selectedEndEpochSec = header.eindtijd.trim().toLongOrNull()?.takeIf { it > 0L }
+        binding.etEindtijd.setText(DatabaseEditorFormHelper.formatEpochDisplay(header.eindtijd))
+
+        selectedTypeTelling = header.typetelling
+        DatabaseEditorFormHelper.bindCodeDropdown(
+            context = this,
+            view = binding.acTypeTelling,
+            options = ref.typeTellingOptions,
+            currentCode = header.typetelling,
+            allowBlank = true,
+            blankLabel = blankLabel,
+        ) { selectedTypeTelling = it }
+
+        selectedStatus = TellingStatus.normalize(header.status)
+        DatabaseEditorFormHelper.bindCodeDropdown(
+            context = this,
+            view = binding.acStatus,
+            options = DatabaseTellingDetailViewModel.STATUS_OPTIONS,
+            currentCode = selectedStatus,
+            allowBlank = false,
+            blankLabel = blankLabel,
+        ) { selectedStatus = it }
+
+        binding.etOnlineId.setText(header.onlineid)
+        binding.etTellers.setText(header.tellers)
+        binding.etTellersActief.setText(header.tellersactief)
+        binding.etTellersAanwezig.setText(header.tellersaanwezig)
+
+        selectedWindrichting = header.windrichting
+        DatabaseEditorFormHelper.bindCodeDropdown(
+            context = this,
+            view = binding.acWindrichting,
+            options = ref.windOptions,
+            currentCode = header.windrichting,
+            allowBlank = true,
+            blankLabel = blankLabel,
+        ) { selectedWindrichting = it }
+
+        selectedWindkracht = header.windkracht
+        DatabaseEditorFormHelper.bindCodeDropdown(
+            context = this,
+            view = binding.acWindkracht,
+            options = DatabaseTellingDetailViewModel.WIND_FORCE_OPTIONS,
+            currentCode = header.windkracht,
+            allowBlank = true,
+            blankLabel = blankLabel,
+        ) { selectedWindkracht = it }
+
+        binding.etTemperatuur.setText(header.temperatuur)
+
+        selectedBewolking = header.bewolking
+        DatabaseEditorFormHelper.bindCodeDropdown(
+            context = this,
+            view = binding.acBewolking,
+            options = DatabaseTellingDetailViewModel.CLOUD_OPTIONS,
+            currentCode = header.bewolking,
+            allowBlank = true,
+            blankLabel = blankLabel,
+        ) { selectedBewolking = it }
+
+        selectedNeerslag = header.neerslag
+        DatabaseEditorFormHelper.bindCodeDropdown(
+            context = this,
+            view = binding.acNeerslag,
+            options = ref.rainOptions,
+            currentCode = header.neerslag,
+            allowBlank = true,
+            blankLabel = blankLabel,
+        ) { selectedNeerslag = it }
+
+        binding.etZicht.setText(header.zicht)
+        binding.etHpa.setText(header.hpa)
+        binding.etWeer.setText(header.weer)
+        binding.etOpmerkingen.setText(header.opmerkingen)
+
+        binding.etBewolkingHoogte.setText(header.bewolkinghoogte)
+        binding.etDuurNeerslag.setText(header.duurneerslag)
+        binding.etMetersNet.setText(header.metersnet)
+        binding.etGeluid.setText(header.geluid)
+        binding.etHydro.setText(header.hydro)
+        binding.etEquipment.setText(header.equipment)
+        binding.etUploadTijdstip.setText(header.uploadtijdstip)
+    }
+
+    private fun buildHeaderDraft(current: TellingHeader): TellingHeader {
+        val ref = viewModel.uiState.value.referenceData
+        val blankLabel = getString(R.string.db_detail_option_empty)
+
+        val telpost = DatabaseEditorFormHelper.resolveCodeFromInput(
+            binding.acTelpost.text?.toString().orEmpty(),
+            ref.telpostOptions,
+            blankLabel,
+        ).ifBlank { selectedTelpostId }
+
+        val typeTelling = DatabaseEditorFormHelper.resolveCodeFromInput(
+            binding.acTypeTelling.text?.toString().orEmpty(),
+            ref.typeTellingOptions,
+            blankLabel,
+        ).ifBlank { selectedTypeTelling }
+
+        val status = DatabaseEditorFormHelper.resolveCodeFromInput(
+            binding.acStatus.text?.toString().orEmpty(),
+            DatabaseTellingDetailViewModel.STATUS_OPTIONS,
+            blankLabel,
+        ).ifBlank { selectedStatus }
+
+        val windrichting = DatabaseEditorFormHelper.resolveCodeFromInput(
+            binding.acWindrichting.text?.toString().orEmpty(),
+            ref.windOptions,
+            blankLabel,
+        )
+        val windkracht = DatabaseEditorFormHelper.resolveCodeFromInput(
+            binding.acWindkracht.text?.toString().orEmpty(),
+            DatabaseTellingDetailViewModel.WIND_FORCE_OPTIONS,
+            blankLabel,
+        )
+        val bewolking = DatabaseEditorFormHelper.resolveCodeFromInput(
+            binding.acBewolking.text?.toString().orEmpty(),
+            DatabaseTellingDetailViewModel.CLOUD_OPTIONS,
+            blankLabel,
+        )
+        val neerslag = DatabaseEditorFormHelper.resolveCodeFromInput(
+            binding.acNeerslag.text?.toString().orEmpty(),
+            ref.rainOptions,
+            blankLabel,
+        )
+
+        return current.copy(
+            onlineid = binding.etOnlineId.text?.toString().orEmpty().trim(),
+            telpostid = telpost,
+            begintijd = selectedBeginEpochSec?.toString() ?: current.begintijd,
+            eindtijd = selectedEndEpochSec?.toString().orEmpty(),
+            tellers = binding.etTellers.text?.toString().orEmpty().trim(),
+            tellersactief = binding.etTellersActief.text?.toString().orEmpty().trim(),
+            tellersaanwezig = binding.etTellersAanwezig.text?.toString().orEmpty().trim(),
+            typetelling = typeTelling,
+            status = status,
+            windrichting = windrichting,
+            windkracht = windkracht,
+            temperatuur = binding.etTemperatuur.text?.toString().orEmpty().trim(),
+            bewolking = bewolking,
+            neerslag = neerslag,
+            zicht = binding.etZicht.text?.toString().orEmpty().trim(),
+            hpa = binding.etHpa.text?.toString().orEmpty().trim(),
+            weer = binding.etWeer.text?.toString().orEmpty().trim(),
+            opmerkingen = binding.etOpmerkingen.text?.toString().orEmpty().trim(),
+            bewolkinghoogte = binding.etBewolkingHoogte.text?.toString().orEmpty().trim(),
+            duurneerslag = binding.etDuurNeerslag.text?.toString().orEmpty().trim(),
+            metersnet = binding.etMetersNet.text?.toString().orEmpty().trim(),
+            geluid = binding.etGeluid.text?.toString().orEmpty().trim(),
+            hydro = binding.etHydro.text?.toString().orEmpty().trim(),
+            equipment = binding.etEquipment.text?.toString().orEmpty().trim(),
+            uploadtijdstip = binding.etUploadTijdstip.text?.toString().orEmpty().trim(),
+        )
+    }
+
+    private fun setMetadataEditable(enabled: Boolean) {
+        binding.tilTelpost.isEnabled = enabled
+        binding.acTelpost.isEnabled = enabled
+        binding.etBegintijd.isEnabled = enabled
+        binding.etEindtijd.isEnabled = enabled
+        binding.btnClearEindtijd.isEnabled = enabled
+        binding.tilTypeTelling.isEnabled = enabled
+        binding.acTypeTelling.isEnabled = enabled
+        binding.tilStatus.isEnabled = enabled
+        binding.acStatus.isEnabled = enabled
+        binding.etOnlineId.isEnabled = enabled
+        binding.etTellers.isEnabled = enabled
+        binding.etTellersActief.isEnabled = enabled
+        binding.etTellersAanwezig.isEnabled = enabled
+        binding.tilWindrichting.isEnabled = enabled
+        binding.acWindrichting.isEnabled = enabled
+        binding.tilWindkracht.isEnabled = enabled
+        binding.acWindkracht.isEnabled = enabled
+        binding.etTemperatuur.isEnabled = enabled
+        binding.tilBewolking.isEnabled = enabled
+        binding.acBewolking.isEnabled = enabled
+        binding.tilNeerslag.isEnabled = enabled
+        binding.acNeerslag.isEnabled = enabled
+        binding.etZicht.isEnabled = enabled
+        binding.etHpa.isEnabled = enabled
+        binding.etWeer.isEnabled = enabled
+        binding.etOpmerkingen.isEnabled = enabled
+        binding.etBewolkingHoogte.isEnabled = enabled
+        binding.etDuurNeerslag.isEnabled = enabled
+        binding.etMetersNet.isEnabled = enabled
+        binding.etGeluid.isEnabled = enabled
+        binding.etHydro.isEnabled = enabled
+        binding.etEquipment.isEnabled = enabled
+        binding.etUploadTijdstip.isEnabled = enabled
+    }
+
+    private fun updateUploadButtonState(header: TellingHeader, blocked: Boolean, isBusy: Boolean) {
+        val normalizedStatus = TellingStatus.normalize(header.status)
+        when {
+            blocked -> {
+                binding.btnUploadServer.isEnabled = false
+                binding.btnUploadServer.text = getString(R.string.db_telling_upload_blocked_btn)
+            }
+            normalizedStatus == TellingStatus.UPLOADING -> {
+                binding.btnUploadServer.isEnabled = false
+                binding.btnUploadServer.text = getString(R.string.db_telling_uploading_btn)
+            }
+            else -> {
+                binding.btnUploadServer.isEnabled = !isBusy
+                binding.btnUploadServer.text = getString(R.string.db_telling_detail_sync_button)
+            }
+        }
+    }
+
+    private fun updateProgressDialog(busyMessageResId: Int?) {
+        if (busyMessageResId == null) {
+            ProgressDialogHelper.dismissSafely(progressDialog)
+            progressDialog = null
+            return
+        }
+        if (isFinishing || isDestroyed) return
+        val message = getString(busyMessageResId)
+        val existing = progressDialog
+        if (existing != null && existing.isShowing) {
+            ProgressDialogHelper.updateMessage(existing, message)
+        } else {
+            progressDialog = ProgressDialogHelper.show(this, message)
+        }
+    }
+
+    private fun handleEvent(event: TellingDetailEvent) {
+        if (isFinishing || isDestroyed) return
+        when (event) {
+            is TellingDetailEvent.ShowToast -> {
+                val duration = if (event.isLong) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
+                Toast.makeText(this, event.message, duration).show()
+            }
+            is TellingDetailEvent.ShowDialog -> {
+                showGlassAlertDialog(event.title, event.message)
+            }
+            is TellingDetailEvent.MetadataSaved -> {
+                val state = viewModel.uiState.value
+                val header = state.header
+                if (header != null && state.referenceData.isLoaded) {
+                    populateMetadataForm(header, state.referenceData)
+                    hasPopulatedMetadataForm = true
+                }
+            }
+            is TellingDetailEvent.ShowActiveConflictDialog -> {
+                val summary = formatUnfinishedSummaryList(event.otherUnfinished)
+                val message = getString(
+                    R.string.db_telling_reopen_conflict_msg,
+                    event.targetTellingId,
+                    event.otherUnfinished.size,
+                    summary,
+                )
+                if (event.otherUnfinished.size == 1) {
+                    val activeHeader = event.otherUnfinished.first()
+                    showGlassAlertDialog(
+                        title = getString(R.string.db_telling_reopen_conflict_title),
+                        message = message,
+                        positiveText = getString(R.string.db_telling_reopen_conflict_open_active, activeHeader.tellingid),
+                        showCancel = true,
+                        onPositive = {
+                            val intent = Intent(this, DatabaseTellingDetailActiviteit::class.java).apply {
+                                putExtra("tellingid", activeHeader.tellingid)
+                            }
+                            startActivity(intent)
+                            finish()
+                        },
+                    )
+                } else {
+                    showGlassAlertDialog(
+                        title = getString(R.string.db_telling_reopen_conflict_title),
+                        message = message,
+                        positiveText = getString(R.string.db_telling_reopen_conflict_manage_list),
+                        showCancel = true,
+                        onPositive = { finish() },
+                    )
+                }
+            }
+            is TellingDetailEvent.ConfirmMultiUnfinishedReopen -> {
+                val summary = formatUnfinishedSummaryList(event.allUnfinished)
+                showGlassAlertDialog(
+                    title = getString(R.string.db_telling_multi_unfinished_title),
+                    message = getString(
+                        R.string.db_telling_multi_unfinished_msg,
+                        event.allUnfinished.size,
+                        summary,
+                        event.targetHeader.tellingid,
+                    ),
+                    positiveText = getString(R.string.db_telling_multi_unfinished_proceed, event.targetHeader.tellingid),
+                    showCancel = true,
+                    onPositive = {
+                        viewModel.prepareReopen(confirmedMultiUnfinished = true)
+                    },
+                )
+            }
+            is TellingDetailEvent.LaunchReopen -> {
+                lifecycleScope.launch {
+                    RoomTellingReopenLauncher.launch(
+                        activity = this@DatabaseTellingDetailActiviteit,
+                        header = event.header,
+                        records = event.records,
+                        finishCurrent = true,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun hasUnsavedMetadataChanges(current: TellingHeader): Boolean {
+        if (!hasPopulatedMetadataForm || viewModel.uiState.value.isImportLocked) return false
+        val draft = buildHeaderDraft(current)
+        return draft.onlineid.trim() != current.onlineid.trim() ||
+            draft.telpostid.trim() != current.telpostid.trim() ||
+            draft.begintijd.trim() != current.begintijd.trim() ||
+            draft.eindtijd.trim() != current.eindtijd.trim() ||
+            draft.tellers.trim() != current.tellers.trim() ||
+            draft.tellersactief.trim() != current.tellersactief.trim() ||
+            draft.tellersaanwezig.trim() != current.tellersaanwezig.trim() ||
+            draft.typetelling.trim() != current.typetelling.trim() ||
+            TellingStatus.normalize(draft.status) != TellingStatus.normalize(current.status) ||
+            draft.windrichting.trim() != current.windrichting.trim() ||
+            draft.windkracht.trim() != current.windkracht.trim() ||
+            draft.temperatuur.trim() != current.temperatuur.trim() ||
+            draft.bewolking.trim() != current.bewolking.trim() ||
+            draft.neerslag.trim() != current.neerslag.trim() ||
+            draft.zicht.trim() != current.zicht.trim() ||
+            draft.hpa.trim() != current.hpa.trim() ||
+            draft.weer.trim() != current.weer.trim() ||
+            draft.opmerkingen.trim() != current.opmerkingen.trim() ||
+            draft.bewolkinghoogte.trim() != current.bewolkinghoogte.trim() ||
+            draft.duurneerslag.trim() != current.duurneerslag.trim() ||
+            draft.metersnet.trim() != current.metersnet.trim() ||
+            draft.geluid.trim() != current.geluid.trim() ||
+            draft.hydro.trim() != current.hydro.trim() ||
+            draft.equipment.trim() != current.equipment.trim() ||
+            draft.uploadtijdstip.trim() != current.uploadtijdstip.trim()
+    }
+
+    private fun showUnsavedSyncDialog(header: TellingHeader) {
+        if (isFinishing || isDestroyed) return
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.db_detail_unsaved_sync_title))
+            .setMessage(getString(R.string.db_detail_unsaved_sync_msg))
+            .setPositiveButton(getString(R.string.db_detail_unsaved_sync_save_and_sync)) { _, _ ->
+                viewModel.saveMetadataAndUpload(buildHeaderDraft(header))
+            }
+            .setNeutralButton(getString(R.string.db_detail_unsaved_sync_only_saved)) { _, _ ->
+                viewModel.uploadToServer()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        dialog.show()
+        DialogStyler.apply(dialog)
+    }
+
+    private fun formatUnfinishedSummaryList(headers: List<TellingHeader>): String {
+        val visible = headers.take(8)
+        return buildString {
+            visible.forEachIndexed { index, h ->
+                if (index > 0) append("\n")
+                val dateText = DatabaseEditorFormHelper.formatEpochDisplay(h.begintijd).ifBlank { "-" }
+                val recCount = h.nrec.trim().ifBlank { "0" }
+                val status = TellingStatus.normalize(h.status)
+                append("• #${h.tellingid} — $dateText ($recCount rec, $status)")
+            }
+            if (headers.size > visible.size) {
+                append("\n… (+${headers.size - visible.size})")
+            }
+        }
+    }
+
+    private fun showDeleteRecordDialog(record: Waarneming) {
+        val ref = viewModel.uiState.value.referenceData
+        val speciesName = ref.speciesNameById[record.soortid.trim()] ?: record.soortid
+        val timeText = DatabaseEditorFormHelper.formatTimeOnly(record.tijdstip)
+            .ifBlank { "#${record.idLocal}" }
+
+        showGlassAlertDialog(
+            title = getString(R.string.db_detail_delete_record_title),
+            message = getString(R.string.db_detail_delete_record_msg, speciesName, timeText),
+            positiveText = getString(R.string.db_record_btn_delete),
+            showCancel = true,
+            onPositive = { viewModel.deleteRecord(record) },
+        )
+    }
+
+    private fun showGlassAlertDialog(
+        title: String,
+        message: String,
+        positiveText: String = getString(android.R.string.ok),
+        showCancel: Boolean = false,
+        onPositive: (() -> Unit)? = null,
+    ) {
+        if (isFinishing || isDestroyed) return
+        val builder = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(positiveText) { _, _ -> onPositive?.invoke() }
+        if (showCancel) {
+            builder.setNegativeButton(android.R.string.cancel, null)
+        }
+        val dialog = builder.create()
+        dialog.show()
+        DialogStyler.apply(dialog)
     }
 }

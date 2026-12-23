@@ -51,6 +51,18 @@
                 android:textColor="@color/vt5_glass_title_text"
                 android:textSize="22sp"
                 android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/btnInfoDatabaseBeheer"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="12dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="@string/db_beheer_info_desc"
+                android:focusable="true"
+                android:padding="5dp"
+                android:src="@drawable/ic_info_circle_exclamation" />
         </LinearLayout>
 
         <View
@@ -106,10 +118,11 @@
                                 android:orientation="horizontal">
 
                                 <TextView
+                                    android:id="@+id/tvChartCardTitle"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Overzicht Tellingen"
+                                    android:text="@string/db_beheer_chart_overview_title"
                                     android:textColor="@color/vt5_glass_title_text"
                                     android:textSize="18sp"
                                     android:textStyle="bold" />
@@ -120,11 +133,87 @@
                                     android:layout_height="34dp"
                                     android:background="?selectableItemBackgroundBorderless"
                                     android:clickable="true"
-                                    android:contentDescription="Grafiek Exporteren"
+                                    android:contentDescription="@string/db_beheer_chart_export_desc"
                                     android:focusable="true"
                                     android:padding="4dp"
                                     android:src="@android:drawable/ic_menu_save"
                                     app:tint="@color/vt5_glass_cyan_bright" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="10dp"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/btnChartTabWeek"
+                                    android:layout_width="0dp"
+                                    android:layout_height="44dp"
+                                    android:layout_marginEnd="5dp"
+                                    android:layout_weight="1"
+                                    android:autoSizeMaxTextSize="15sp"
+                                    android:autoSizeMinTextSize="8sp"
+                                    android:autoSizeStepGranularity="1sp"
+                                    android:autoSizeTextType="uniform"
+                                    android:background="@drawable/bg_vt5_glass_chip_active"
+                                    android:clickable="true"
+                                    android:ellipsize="end"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:maxLines="1"
+                                    android:includeFontPadding="false"
+                                    android:paddingHorizontal="8dp"
+                                    android:paddingVertical="0dp"
+                                    android:text="@string/db_beheer_chart_tab_week"
+                                    android:textColor="@color/vt5_white"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/btnChartTabMultiYear"
+                                    android:layout_width="0dp"
+                                    android:layout_height="44dp"
+                                    android:layout_marginHorizontal="5dp"
+                                    android:layout_weight="1"
+                                    android:autoSizeMaxTextSize="15sp"
+                                    android:autoSizeMinTextSize="8sp"
+                                    android:autoSizeStepGranularity="1sp"
+                                    android:autoSizeTextType="uniform"
+                                    android:background="@drawable/bg_vt5_glass_chip_inactive"
+                                    android:clickable="true"
+                                    android:ellipsize="end"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:maxLines="1"
+                                    android:includeFontPadding="false"
+                                    android:paddingHorizontal="8dp"
+                                    android:paddingVertical="0dp"
+                                    android:text="@string/db_beheer_chart_tab_multiyear"
+                                    android:textColor="@color/vt5_glass_subtitle_text"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/btnChartTabSpecies"
+                                    android:layout_width="0dp"
+                                    android:layout_height="44dp"
+                                    android:layout_marginStart="5dp"
+                                    android:layout_weight="1"
+                                    android:autoSizeMaxTextSize="15sp"
+                                    android:autoSizeMinTextSize="8sp"
+                                    android:autoSizeStepGranularity="1sp"
+                                    android:autoSizeTextType="uniform"
+                                    android:background="@drawable/bg_vt5_glass_chip_inactive"
+                                    android:clickable="true"
+                                    android:ellipsize="end"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:maxLines="1"
+                                    android:includeFontPadding="false"
+                                    android:paddingHorizontal="8dp"
+                                    android:paddingVertical="0dp"
+                                    android:text="@string/db_beheer_chart_tab_species"
+                                    android:textColor="@color/vt5_glass_subtitle_text"
+                                    android:textStyle="bold" />
                             </LinearLayout>
 
                             <LinearLayout
@@ -140,40 +229,84 @@
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
                                     android:background="@drawable/vt5_input_background"
-                                    android:paddingHorizontal="10dp"
+                                    android:minHeight="44dp"
+                                    android:paddingHorizontal="12dp"
                                     android:popupBackground="@drawable/bg_vt5_glass_dropdown" />
 
-                                <CheckBox
-                                    android:id="@+id/cbShowAantallen"
+                                <TextView
+                                    android:id="@+id/btnYearFilter"
                                     android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="16dp"
-                                    android:buttonTint="@color/vt5_glass_cyan_bright"
-                                    android:checked="true"
-                                    android:text="Aantallen"
-                                    android:textColor="@color/vt5_glass_title_text"
-                                    android:textSize="13sp" />
+                                    android:layout_height="44dp"
+                                    android:layout_marginStart="10dp"
+                                    android:background="@drawable/bg_vt5_glass_chip_inactive"
+                                    android:clickable="true"
+                                    android:contentDescription="@string/db_beheer_year_filter_desc"
+                                    android:ellipsize="end"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:includeFontPadding="false"
+                                    android:maxLines="1"
+                                    android:minWidth="120dp"
+                                    android:paddingHorizontal="16dp"
+                                    android:text="@string/db_beheer_year_filter_all"
+                                    android:textColor="@color/vt5_glass_subtitle_text"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
 
-                                <CheckBox
-                                    android:id="@+id/cbShowTellingen"
+                            <FrameLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="560dp">
+
+                                <androidx.viewpager2.widget.ViewPager2
+                                    android:id="@+id/viewPagerCharts"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent" />
+
+                                <include
+                                    android:id="@+id/panelYearFilter"
+                                    layout="@layout/panel_db_year_filter"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:visibility="gone" />
+                            </FrameLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:gravity="center"
+                                android:orientation="horizontal">
+
+                                <View
+                                    android:id="@+id/dotChartPage0"
+                                    android:layout_width="22dp"
+                                    android:layout_height="7dp"
+                                    android:background="@drawable/bg_vt5_glass_chip_active" />
+
+                                <View
+                                    android:id="@+id/dotChartPage1"
+                                    android:layout_width="10dp"
+                                    android:layout_height="7dp"
+                                    android:layout_marginStart="8dp"
+                                    android:background="@drawable/bg_vt5_glass_chip_inactive" />
+
+                                <View
+                                    android:id="@+id/dotChartPage2"
+                                    android:layout_width="10dp"
+                                    android:layout_height="7dp"
+                                    android:layout_marginStart="8dp"
+                                    android:background="@drawable/bg_vt5_glass_chip_inactive" />
+
+                                <TextView
+                                    android:id="@+id/tvChartSwipeHint"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginStart="12dp"
-                                    android:buttonTint="@color/vt5_green"
-                                    android:checked="true"
-                                    android:text="Tellingen"
-                                    android:textColor="@color/vt5_glass_title_text"
-                                    android:textSize="13sp" />
+                                    android:text="@string/db_beheer_swipe_to_species"
+                                    android:textColor="@color/vt5_glass_subtitle_text"
+                                    android:textSize="12sp" />
                             </LinearLayout>
-
-                            <com.patrykandpatrick.vico.views.cartesian.CartesianChartView
-                                android:id="@+id/chartActivity"
-                                android:layout_width="match_parent"
-                                android:layout_height="360dp"
-                                android:background="@drawable/bg_vt5_glass_subpanel"
-                                android:padding="12dp"
-                                app:scrollEnabled="false"
-                                app:zoomEnabled="false" />
                         </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -197,65 +330,18 @@
                     app:backgroundTint="@null" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnSoortZoeken"
-                    style="@style/Widget.VT5.Button.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    android:text="@string/db_beheer_btn_soort_zoeken"
-                    android:textAllCaps="false"
-                    android:textSize="17sp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnAiEvaluation"
+                    android:id="@+id/btnScanBackups"
                     style="@style/Widget.VT5.Button.Outlined"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="20dp"
-                    android:text="BSI-Historiek"
+                    android:minHeight="52dp"
+                    android:text="@string/db_beheer_btn_scan_backups"
                     android:textAllCaps="false"
-                    android:textSize="17sp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="10dp"
-                    android:letterSpacing="0.08"
-                    android:text="DATA IMPORT"
-                    android:textColor="@color/vt5_glass_cyan_bright"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="20dp"
-                    android:orientation="horizontal">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnImportCsv"
-                        style="@style/Widget.VT5.Button"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
-                        android:layout_weight="1"
-                        android:text="Importeer Handmatig"
-                        android:textAllCaps="false"
-                        android:textSize="14sp"
-                        app:icon="@android:drawable/ic_menu_save" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnBatchImport"
-                        style="@style/Widget.VT5.Button"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_weight="1"
-                        android:text="Batch Import"
-                        android:textAllCaps="false"
-                        android:textSize="14sp"
-                        app:icon="@android:drawable/ic_menu_rotate" />
-                </LinearLayout>
+                    android:textSize="16sp"
+                    app:icon="@android:drawable/ic_menu_rotate"
+                    app:iconTint="@color/vt5_glass_cyan_bright"
+                    app:strokeColor="@color/vt5_glass_cyan_bright" />
 
                 <View
                     android:layout_width="match_parent"
@@ -283,7 +369,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="32dp"
-                    android:text="Database Volledig Resetten"
+                    android:text="@string/db_beheer_btn_reset_full"
                     android:textAllCaps="false"
                     android:textColor="@color/vt5_red"
                     app:icon="@android:drawable/ic_menu_delete"

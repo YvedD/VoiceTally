@@ -66,9 +66,9 @@ class TellingViewModel : ViewModel() {
     }
 
     /**
-     * Observes records directly from Room DB flow for the active tellingId.
+     * Observes records directly from Room DB flow for the active tellingId (and optional onlineId).
      */
-    fun observeRecords(tellingId: String) {
+    fun observeRecords(tellingId: String, onlineId: String = "") {
         if (!::recordsBeheer.isInitialized) {
             android.util.Log.e("TellingViewModel", "observeRecords: recordsBeheer NOT INITIALIZED")
             return
@@ -77,9 +77,9 @@ class TellingViewModel : ViewModel() {
         recordsCollectorJob?.cancel()
         recordsCollectorJob = viewModelScope.launch {
             try {
-                fileLogger.info("TellingViewModel: Start observatie uit Room DB (Telling: $tellingId)")
+                fileLogger.info("TellingViewModel: Start observatie uit Room DB (Telling: $tellingId, Online: $onlineId)")
                 
-                hybridRepository.getWaarnemingenFlow(tellingId)
+                hybridRepository.getWaarnemingenFlow(tellingId, onlineId)
                     .map { roomRecords -> roomRecords.map { it.toServerItem() } }
                     .distinctUntilChanged()
                     .flowOn(Dispatchers.Default)
@@ -99,6 +99,11 @@ class TellingViewModel : ViewModel() {
                 } catch (_: Exception) {}
             }
         }
+    }
+
+    fun stopObservingRecords() {
+        recordsCollectorJob?.cancel()
+        recordsCollectorJob = null
     }
 
     fun setTiles(list: List<SoortRow>) { _tiles.value = list }
@@ -155,13 +160,14 @@ class TellingViewModel : ViewModel() {
     /**
      * Load base envelope from Room or SharedPreferences.
      */
-    fun loadBaseEnvelope(tellingId: String) {
+    fun loadBaseEnvelope(tellingId: String, onlineId: String = "") {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val dao = VoiceTallyDatabase.getDatabase(recordsBeheer.getContext()).tellingDao()
                 val header = dao.getHeader(tellingId)
                 if (header != null) {
-                    val roomRecords = dao.getWaarnemingenList(tellingId)
+                    val effectiveOnlineId = onlineId.trim().ifBlank { header.onlineid }
+                    val roomRecords = dao.getWaarnemingenList(tellingId, effectiveOnlineId)
                     val envelope = header.toServerEnvelope(roomRecords)
                     _activeEnvelope.value = envelope
                     fileLogger.info("TellingViewModel: Base envelope geladen uit Room voor $tellingId")

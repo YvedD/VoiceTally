@@ -136,14 +136,6 @@
             android:screenOrientation="sensorPortrait"
             tools:ignore="LockedOrientationActivity" />
 
-        <!-- TellingBeheerScherm -->
-        <activity
-            android:name=".features.telling.TellingBeheerScherm"
-            android:exported="false"
-            android:windowSoftInputMode="stateHidden|adjustResize"
-            android:screenOrientation="sensorPortrait"
-            tools:ignore="LockedOrientationActivity" />
-
         <!-- DatabaseBeheerScherm -->
         <activity
             android:name=".core.database.ui.DatabaseBeheerScherm"

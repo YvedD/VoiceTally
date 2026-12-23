@@ -351,7 +351,7 @@ class SoortSelectieScherm : AppCompatActivity() {
         lifecycleScope.launch {
             val cached = ServerDataCache.getCachedOrNull()?.takeIf { it.hasSpeciesData() }
             val dialog = if (cached == null) {
-                ProgressDialogHelper.show(this@SoortSelectieScherm, "Soorten laden…")
+                ProgressDialogHelper.show(this@SoortSelectieScherm, getString(R.string.telling_loading_species))
             } else {
                 null
             }

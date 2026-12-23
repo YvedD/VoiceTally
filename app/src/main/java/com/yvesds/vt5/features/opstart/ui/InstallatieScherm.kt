@@ -120,7 +120,10 @@ class InstallatieScherm : AppCompatActivity() {
                 updatePrecomputeButtonState()
             } catch (e: Exception) {
                 Log.e(TAG, "Error checking folders: ${e.message}", e)
-                dialogManager.showError("Fout bij controleren folders", e.message ?: "Onbekende fout")
+                dialogManager.showError(
+                    getString(R.string.install_error_check_folders_title),
+                    e.message ?: getString(R.string.common_unknown_error)
+                )
             } finally {
                 it.isEnabled = true
             }
@@ -220,7 +223,7 @@ class InstallatieScherm : AppCompatActivity() {
             val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:$packageName".toUri())
             startActivity(intent)
         } catch (e: Exception) {
-            Toast.makeText(this, "Kan installatie-instellingen niet openen.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.install_error_open_settings), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -229,14 +232,23 @@ class InstallatieScherm : AppCompatActivity() {
         binding.btnAliasPrecompute.isEnabled = false
         binding.btnAliasPrecompute.alpha = 0.5f
         lifecycleScope.launch {
-            val progressDialog = dialogManager.showProgress("Forceer heropbouw alias index...")
+            val progressDialog = dialogManager.showProgress(getString(R.string.install_progress_force_rebuild_alias))
             try {
                 val result = aliasManager.forceRebuildIndex(vt5Dir, authManager.generateIsoTimestamp())
                 progressDialog.dismiss()
-                if (result is AliasIndexManager.RegenerationResult.Success) dialogManager.showInfo("Succes", "Alias index is succesvol opnieuw opgebouwd")
-                else if (result is AliasIndexManager.RegenerationResult.Failure) dialogManager.showError("Fout bij forceer rebuild", result.error)
+                if (result is AliasIndexManager.RegenerationResult.Success) dialogManager.showInfo(
+                    getString(R.string.common_success),
+                    getString(R.string.install_alias_rebuild_success_msg)
+                )
+                else if (result is AliasIndexManager.RegenerationResult.Failure) dialogManager.showError(
+                    getString(R.string.install_error_force_rebuild_title),
+                    result.error
+                )
             } catch (e: Exception) {
-                dialogManager.showError("Fout bij forceer rebuild", e.message ?: "Onbekende fout")
+                dialogManager.showError(
+                    getString(R.string.install_error_force_rebuild_title),
+                    e.message ?: getString(R.string.common_unknown_error)
+                )
                 progressDialog.dismiss()
             } finally { updatePrecomputeButtonState() }
         }

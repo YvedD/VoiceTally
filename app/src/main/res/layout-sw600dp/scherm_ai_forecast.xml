@@ -27,7 +27,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:padding="18dp"
-            android:text="BSI Prognose komende 3 dagen"
+            android:text="@string/bsi_forecast_title_tablet"
             android:textAlignment="center"
             android:textColor="@color/vt5_glass_title_text"
             android:textSize="26sp"
@@ -74,7 +74,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:letterSpacing="0.06"
-                            android:text="PROGNOSE TELPOST"
+                            android:text="@string/bsi_forecast_site_label"
                             android:textColor="@color/vt5_glass_cyan_bright"
                             android:textSize="12sp"
                             android:textStyle="bold" />
@@ -84,7 +84,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:text="Laden telpost…"
+                            android:text="@string/bsi_forecast_loading_site"
                             android:textColor="@color/vt5_glass_title_text"
                             android:textSize="18sp"
                             android:textStyle="bold" />
@@ -95,7 +95,7 @@
                         style="@style/Widget.VT5.Button.Outlined"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Wijzig telpost"
+                        android:text="@string/common_change_site"
                         android:textAllCaps="false"
                         android:textSize="14sp" />
                 </LinearLayout>
@@ -114,7 +114,7 @@
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:minHeight="54dp"
-            android:text="Bereken 3-daagse prognose"
+            android:text="@string/bsi_forecast_btn_calculate"
             android:textAllCaps="false"
             android:textColor="@color/vt5_white"
             android:textSize="16sp"
@@ -156,7 +156,7 @@
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:minHeight="56dp"
-            android:text="Sluiten"
+            android:text="@string/sluiten"
             android:textAllCaps="false"
             android:textColor="@color/vt5_white"
             android:textSize="17sp"

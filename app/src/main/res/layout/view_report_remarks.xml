@@ -31,7 +31,7 @@
                 style="@style/Widget.VT5.TextInputLayout.Glass"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="Aantekeningen bij deze teldag">
+                android:hint="@string/bsi_report_remarks_hint">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/etRemarks"
@@ -54,7 +54,7 @@
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:minHeight="48dp"
-                android:text="Opmerkingen opslaan"
+                android:text="@string/bsi_report_remarks_save_btn"
                 android:textAllCaps="false"
                 android:textColor="@color/vt5_white"
                 android:textStyle="bold"

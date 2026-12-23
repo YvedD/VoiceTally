@@ -101,6 +101,34 @@ object AppDataStore {
     }
 
     /**
+     * Garandeert dat de record-ID teller voor een telling minstens op [minNextId] staat
+     * om idLocal-botsingen te voorkomen na heropening, herstel of import.
+     */
+    suspend fun ensureRecordIdAtLeast(context: Context, tellingId: String, minNextId: Long) {
+        val tid = tellingId.trim()
+        if (tid.isBlank() || minNextId <= 1L) return
+        val key = longPreferencesKey(PREFIX_RECORD_ID + tid)
+        context.dataStore.edit { prefs ->
+            val current = prefs[key] ?: 1L
+            if (current < minNextId) {
+                prefs[key] = minNextId
+            }
+        }
+    }
+
+    /**
+     * Verwijdert de record-ID teller van een telling (bijv. na definitief verwijderen).
+     */
+    suspend fun clearRecordIdCounter(context: Context, tellingId: String) {
+        val tid = tellingId.trim()
+        if (tid.isBlank()) return
+        val key = longPreferencesKey(PREFIX_RECORD_ID + tid)
+        context.dataStore.edit { prefs ->
+            prefs.remove(key)
+        }
+    }
+
+    /**
      * AI-gerelateerde instellingen.
      */
     suspend fun setAiEnabled(context: Context, enabled: Boolean) {

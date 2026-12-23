@@ -115,7 +115,7 @@ class BirdNetConfigActivity : AppCompatActivity() {
 
     private fun applyPresetHost(host: String) {
         etHost.setText(host)
-        Toast.makeText(this, "Host ingesteld op: $host", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.birdnet_host_set_toast, host), Toast.LENGTH_SHORT).show()
         testConnection()
     }
 
@@ -174,12 +174,12 @@ class BirdNetConfigActivity : AppCompatActivity() {
     private fun updateStatusDisplay() {
         val config = BirdNetConfig.load()
         val activeIp = BirdNetDiscovery.getLocalWifiIpAddress(this)
-        val ipInfo = if (activeIp != null) "\n📱 Tablet Wi-Fi IP: $activeIp" else ""
+        val ipInfo = if (activeIp != null) getString(R.string.birdnet_status_wifi_ip_suffix, activeIp) else ""
 
         val displayText = if (config.isConfigured) {
-            "✓ Geconfigureerd: ${config.displayLabel}\nURL: ${config.baseUrl}\nFilter: ≥ ${config.minConfidencePct}% betrouwbaarheid$ipInfo"
+            getString(R.string.birdnet_status_configured, config.displayLabel, config.baseUrl, config.minConfidencePct, ipInfo)
         } else {
-            "✗ Niet geconfigureerd - Voer een IP-adres in of gebruik Scan Netwerk$ipInfo"
+            getString(R.string.birdnet_status_unconfigured_hint, ipInfo)
         }
         tvStatus.text = displayText
     }
@@ -189,8 +189,8 @@ class BirdNetConfigActivity : AppCompatActivity() {
 
         progressBar.visibility = View.VISIBLE
         btnAutoDiscover.isEnabled = false
-        val tabletIp = BirdNetDiscovery.getLocalWifiIpAddress(this) ?: "onbekend"
-        tvDiscoveryResults.text = "Tablet IP is $tabletIp. Scannen op BirdNET-GO servers op lokaal netwerk..."
+        val tabletIp = BirdNetDiscovery.getLocalWifiIpAddress(this) ?: getString(R.string.birdnet_unknown_ip)
+        tvDiscoveryResults.text = getString(R.string.birdnet_discovery_scanning, tabletIp)
         llDiscoveryList.removeAllViews()
 
         lifecycleScope.launch {
@@ -200,24 +200,24 @@ class BirdNetConfigActivity : AppCompatActivity() {
                     context = this@BirdNetConfigActivity,
                     port = selectedPort,
                     onProgress = { message ->
-                        tvDiscoveryResults.text = "Tablet IP: $tabletIp\n$message"
+                        tvDiscoveryResults.text = getString(R.string.birdnet_discovery_progress, tabletIp, message)
                     }
                 )
 
                 currentDiscoveryResults = results
 
                 if (results.isEmpty()) {
-                    tvDiscoveryResults.text = "Geen servers gevonden via IP Scan (Tablet IP: $tabletIp).\n\nTip: Als je het IP-adres van de Raspberry Pi kent (bijv. via je router of laptop), voer het dan onderaan handmatig in bij Host/IP-adres en klik op 'Verbinding Testen'."
+                    tvDiscoveryResults.text = getString(R.string.birdnet_discovery_none_found, tabletIp)
                     btnApplyDiscoveryResult.isEnabled = false
                 } else {
-                    val summaryText = "✓ Gevonden: ${results.size} server(s) op poort $selectedPort (Tablet IP: $tabletIp). Klik op een knop hieronder:"
+                    val summaryText = getString(R.string.birdnet_discovery_found_summary, results.size, selectedPort, tabletIp)
                     tvDiscoveryResults.text = summaryText
                     btnApplyDiscoveryResult.isEnabled = true
 
                     renderDiscoveredIpButtons(results)
                 }
             } catch (e: Exception) {
-                tvDiscoveryResults.text = "Discovery fout: ${e.message}"
+                tvDiscoveryResults.text = getString(R.string.birdnet_discovery_error, e.message ?: "")
                 btnApplyDiscoveryResult.isEnabled = false
             } finally {
                 progressBar.visibility = View.GONE
@@ -231,7 +231,7 @@ class BirdNetConfigActivity : AppCompatActivity() {
 
         results.forEach { result ->
             val btn = MaterialButton(this).apply {
-                text = "✓ Verbinden met: ${result.displayLabel}"
+                text = getString(R.string.birdnet_connect_to_label, result.displayLabel)
                 setBackgroundColor(Color.parseColor("#2E7D32")) // Material Green
                 setTextColor(Color.WHITE)
                 setOnClickListener {
@@ -251,7 +251,7 @@ class BirdNetConfigActivity : AppCompatActivity() {
 
     private fun applyDiscoveryResult() {
         if (currentDiscoveryResults.isEmpty()) {
-            Toast.makeText(this, "Geen resultaten om toe te passen", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.birdnet_no_results_to_apply), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -263,7 +263,7 @@ class BirdNetConfigActivity : AppCompatActivity() {
 
         val items = currentDiscoveryResults.map { it.displayLabel }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("Kies BirdNET-GO Server")
+            .setTitle(getString(R.string.birdnet_choose_server_title))
             .setItems(items) { _, which ->
                 applyConfig(currentDiscoveryResults[which].toConfig())
                 testConnection()
@@ -278,14 +278,14 @@ class BirdNetConfigActivity : AppCompatActivity() {
         npPort.value = config.port
         npMinConfidence.value = config.minConfidencePct.coerceIn(10, 95)
 
-        Toast.makeText(this, "Toegepast: ${config.displayLabel}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.birdnet_applied_toast, config.displayLabel), Toast.LENGTH_SHORT).show()
         updateStatusDisplay()
     }
 
     private fun testConnection() {
         val host = etHost.text.toString().trim()
         if (host.isEmpty()) {
-            Toast.makeText(this, "Voer a.u.b. een IP-adres of host in", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.birdnet_enter_host_toast), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -295,28 +295,28 @@ class BirdNetConfigActivity : AppCompatActivity() {
         val config = BirdNetConfig(protocol = protocol, host = host, port = port, minConfidencePct = minConfidencePct)
 
         btnTestConnection.isEnabled = false
-        Toast.makeText(this, "Verbinding testen met ${config.displayLabel}...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.birdnet_testing_connection_toast, config.displayLabel), Toast.LENGTH_SHORT).show()
 
         lifecycleScope.launch {
             try {
                 val (isOk, detailReason) = BirdNetDiscovery.pingHostDetailed(config)
                 if (isOk) {
-                    Toast.makeText(this@BirdNetConfigActivity, "✓ Verbinding succesvol!", Toast.LENGTH_SHORT).show()
-                    tvStatus.text = "✓ Server is bereikbaar op ${config.displayLabel}\nURL: ${config.baseUrl}"
+                    Toast.makeText(this@BirdNetConfigActivity, getString(R.string.birdnet_connection_success_toast), Toast.LENGTH_SHORT).show()
+                    tvStatus.text = getString(R.string.birdnet_server_reachable_status, config.displayLabel, config.baseUrl)
                     BirdNetConfig.save(config)
                     updateHistoryDisplay()
                 } else {
                     val isLocalDomain = host.endsWith(".local")
                     val extraAdvice = if (isLocalDomain) {
-                        "\n\n⚠ Let op: Domeinnamen zoals 'birdnet.local' werken op veel Android-toestellen niet in apps. Gebruik het IP-adres (bijv. 192.168.1.x of 10.209.161.x via Scan Netwerk)."
+                        getString(R.string.birdnet_local_domain_advice)
                     } else ""
 
-                    Toast.makeText(this@BirdNetConfigActivity, "✗ Kan server niet bereiken", Toast.LENGTH_SHORT).show()
-                    tvStatus.text = "✗ Kan server niet bereiken op ${config.displayLabel}\nFoutmelding: $detailReason$extraAdvice"
+                    Toast.makeText(this@BirdNetConfigActivity, getString(R.string.birdnet_server_unreachable_toast), Toast.LENGTH_SHORT).show()
+                    tvStatus.text = getString(R.string.birdnet_server_unreachable_status, config.displayLabel, detailReason, extraAdvice)
                 }
             } catch (e: Exception) {
-                Toast.makeText(this@BirdNetConfigActivity, "✗ Fout: ${e.message}", Toast.LENGTH_SHORT).show()
-                tvStatus.text = "✗ Fout: ${e.message}"
+                Toast.makeText(this@BirdNetConfigActivity, getString(R.string.birdnet_error_cross_format, e.message ?: ""), Toast.LENGTH_SHORT).show()
+                tvStatus.text = getString(R.string.birdnet_error_cross_format, e.message ?: "")
             } finally {
                 btnTestConnection.isEnabled = true
             }
@@ -326,7 +326,7 @@ class BirdNetConfigActivity : AppCompatActivity() {
     private fun saveConfiguration() {
         val host = etHost.text.toString().trim()
         if (host.isEmpty()) {
-            Toast.makeText(this, "Voer a.u.b. een IP-adres of host in", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.birdnet_enter_host_toast), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -338,14 +338,14 @@ class BirdNetConfigActivity : AppCompatActivity() {
         BirdNetConfig.save(config)
         updateStatusDisplay()
         updateHistoryDisplay()
-        Toast.makeText(this, "Configuratie opgeslagen: ${config.displayLabel}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.birdnet_config_saved_toast, config.displayLabel), Toast.LENGTH_SHORT).show()
     }
 
     private fun clearConfiguration() {
         AlertDialog.Builder(this)
-            .setTitle("Configuratie Wissen?")
-            .setMessage("Dit wist de opgeslagen BirdNET-GO instellingen en de historie.")
-            .setPositiveButton("Wissen") { _, _ ->
+            .setTitle(getString(R.string.birdnet_clear_dialog_title))
+            .setMessage(getString(R.string.birdnet_clear_dialog_msg))
+            .setPositiveButton(getString(R.string.common_clear)) { _, _ ->
                 BirdNetConfig.clear()
                 etHost.setText("")
                 npPort.value = 8080
@@ -355,9 +355,9 @@ class BirdNetConfigActivity : AppCompatActivity() {
                 updateStatusDisplay()
                 updateHistoryDisplay()
                 tvDiscoveryResults.text = ""
-                Toast.makeText(this@BirdNetConfigActivity, "Configuratie gewist", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@BirdNetConfigActivity, getString(R.string.birdnet_config_cleared_toast), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Annuleren", null)
+            .setNegativeButton(getString(R.string.dlg_cancel), null)
             .show()
             .also { DialogStyler.apply(it) }
     }

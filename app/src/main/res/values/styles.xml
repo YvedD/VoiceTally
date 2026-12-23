@@ -20,6 +20,22 @@
     </style>
 
     <!-- OUTLINED: jouw huidige (donkere bg via selector, lichtblauwe rand, witte tekst) -->
+    <style name="Widget.VT5.YearPresetChip" parent="Widget.VT5">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">@drawable/bg_vt5_glass_chip_inactive</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:minHeight">34dp</item>
+        <item name="android:paddingHorizontal">12dp</item>
+        <item name="android:textColor">@color/vt5_glass_subtitle_text</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
     <style name="Widget.VT5.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
         <item name="android:background">@drawable/vt5_btn_selector</item>
         <item name="backgroundTint">@null</item>
@@ -217,5 +233,8 @@
         <item name="android:textColorPrimary">@color/vt5_glass_title_text</item>
         <item name="android:textColorSecondary">#DCE6EE</item>
     </style>
+
+    <!-- Lege basis voor de Widget.VT5.* namespace. -->
+    <style name="Widget.VT5" parent="android:Widget" />
 
 </resources>

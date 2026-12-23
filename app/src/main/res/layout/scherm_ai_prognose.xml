@@ -47,7 +47,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
                 android:layout_weight="1"
-                android:text="BSI Migratie Prognose"
+                android:text="@string/bsi_prognose_title"
                 android:textColor="@color/vt5_glass_title_text"
                 android:textSize="19sp"
                 android:textStyle="bold" />
@@ -84,7 +84,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Telpost: …"
+                    android:text="@string/bsi_prognose_site_loading"
                     android:textColor="@color/vt5_glass_title_text"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -95,7 +95,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:minHeight="40dp"
-                    android:text="Wijzig"
+                    android:text="@string/common_change"
                     android:textAllCaps="false"
                     android:textSize="12sp" />
             </LinearLayout>
