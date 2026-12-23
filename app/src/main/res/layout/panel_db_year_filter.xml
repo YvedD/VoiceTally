@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uitklappaneel (diagonale circular reveal vanuit de jaarfilter-pill) met teljaar-tegels. -->
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clickable="true"
+    android:focusable="true"
+    app:cardBackgroundColor="@color/vt5_glass_card_bg"
+    app:cardCornerRadius="16dp"
+    app:cardElevation="6dp"
+    app:strokeColor="@color/vt5_glass_cyan_bright"
+    app:strokeWidth="1.5dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/vt5_glass_overlay_bg_strong"
+        android:orientation="vertical">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:background="@drawable/bg_vt5_glass_top_highlight" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:padding="10dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:letterSpacing="0.08"
+                android:text="@string/db_beheer_year_panel_title"
+                android:textAllCaps="true"
+                android:textColor="@color/vt5_glass_cyan_bright"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvYearFilterSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/db_beheer_kpi_placeholder"
+                android:textColor="@color/vt5_glass_subtitle_text"
+                android:textSize="11sp" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="6dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btnYearPresetAll"
+                        style="@style/Widget.VT5.YearPresetChip"
+                        android:text="@string/db_beheer_year_preset_all" />
+
+                    <TextView
+                        android:id="@+id/btnYearPresetMinDays"
+                        style="@style/Widget.VT5.YearPresetChip"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/db_beheer_year_preset_min_days"
+                        android:textColor="@color/vt5_orange" />
+
+                    <TextView
+                        android:id="@+id/btnYearPresetLast10"
+                        style="@style/Widget.VT5.YearPresetChip"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/db_beheer_year_preset_last10" />
+
+                    <TextView
+                        android:id="@+id/btnYearPresetNone"
+                        style="@style/Widget.VT5.YearPresetChip"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/db_beheer_year_preset_none" />
+                </LinearLayout>
+            </HorizontalScrollView>
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvYearTiles"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:overScrollMode="never"
+                    android:scrollbars="vertical" />
+
+                <TextView
+                    android:id="@+id/tvYearFilterEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="@string/db_beheer_year_empty"
+                    android:textColor="@color/vt5_glass_subtitle_text"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/vt5_glass_divider" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/vt5_glass_subcard_bg"
+            android:orientation="horizontal"
+            android:padding="8dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnYearFilterCancel"
+                style="@style/Widget.Material3.Button"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/vt5_btn_glass_secondary"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="44dp"
+                android:text="@string/db_beheer_year_cancel"
+                android:textAllCaps="false"
+                android:textColor="@color/vt5_white"
+                app:backgroundTint="@null"
+                app:rippleColor="#40117CAF" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnYearFilterApply"
+                style="@style/Widget.Material3.Button"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/vt5_btn_glass_primary"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="44dp"
+                android:text="@string/db_beheer_year_apply"
+                android:textAllCaps="false"
+                android:textColor="@color/vt5_white"
+                android:textStyle="bold"
+                app:backgroundTint="@null"
+                app:rippleColor="#40D97A" />
+        </LinearLayout>
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>
